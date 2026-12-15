@@ -1,0 +1,160 @@
+
+"""
+AURA FLOW — Backtesting Engine
+Version 0.1.0
+Market: XAUUSD
+"""
+
+from dataclasses import dataclass
+from typing import Optional
+import pandas as pd
+
+
+@dataclass
+class MarketBias:
+    direction: str
+    last_bos: Optional[str] = None
+    reference_high: Optional[float] = None
+    reference_low: Optional[float] = None
+
+
+@dataclass
+class Trade:
+    direction: str
+    entry: float
+    stop_loss: float
+    take_profit: float
+    status: str = "OPEN"
+
+
+class AuraFlowEngine:
+
+    def __init__(self):
+        self.market = "XAUUSD"
+        self.bias = None
+        self.trades = []
+
+    def load_data(self, file_path):
+        """Load historical OHLC market data."""
+
+        data = pd.read_csv(file_path)
+
+        required = [
+            "time", "open", "high",
+            "low", "close"
+        ]
+
+        for column in required:
+            if column not in data.columns:
+                raise ValueError(
+                    f"Missing column: {column}"
+                )
+
+        data["time"] = pd.to_datetime(data["time"])
+
+        data = data.sort_values("time")
+        data = data.drop_duplicates("time")
+        data = data.dropna(subset=required)
+
+        return data.reset_index(drop=True)
+
+    def detect_bos(self, data, lookback=5):
+        """Basic structural break detection."""
+
+        if len(data) <= lookback:
+            return None
+
+        current = data.iloc[-1]
+        previous = data.iloc[-lookback-1:-1]
+
+        previous_high = previous["high"].max()
+        previous_low = previous["low"].min()
+
+        if current["close"] > previous_high:
+            return "BULLISH"
+
+        if current["close"] < previous_low:
+            return "BEARISH"
+
+        return None
+
+    def calculate_fibonacci(self, low, high):
+        """Calculate standard Fibonacci retracement levels."""
+
+        distance = high - low
+
+        return {
+            "0.0": low,
+            "0.236": low + distance * 0.236,
+            "0.382": low + distance * 0.382,
+            "0.5": low + distance * 0.5,
+            "0.618": low + distance * 0.618,
+            "0.705": low + distance * 0.705,
+            "0.786": low + distance * 0.786,
+            "1.0": high
+        }
+
+    def calculate_premium_discount(self, low, high):
+        """Identify equilibrium, premium and discount."""
+
+        equilibrium = (high + low) / 2
+
+        return {
+            "equilibrium": equilibrium,
+            "discount": (low, equilibrium),
+            "premium": (equilibrium, high)
+        }
+
+    def register_trade(
+        self, direction, entry,
+        stop_loss, take_profit
+    ):
+        """Register a simulated trade."""
+
+        if direction not in ["BUY", "SELL"]:
+            raise ValueError("Invalid direction")
+
+        if direction == "BUY":
+            if not stop_loss < entry < take_profit:
+                raise ValueError("Invalid BUY levels")
+
+        if direction == "SELL":
+            if not take_profit < entry < stop_loss:
+                raise ValueError("Invalid SELL levels")
+
+        trade = Trade(
+            direction=direction,
+            entry=entry,
+            stop_loss=stop_loss,
+            take_profit=take_profit
+        )
+
+        self.trades.append(trade)
+
+        return trade
+
+    def get_statistics(self):
+        """Return basic trade statistics."""
+
+        total = len(self.trades)
+
+        return {
+            "market": self.market,
+            "total_trades": total,
+            "open_trades": sum(
+                t.status == "OPEN" for t in self.trades
+            ),
+            "closed_trades": sum(
+                t.status != "OPEN" for t in self.trades
+            )
+        }
+
+
+if __name__ == "__main__":
+
+    engine = AuraFlowEngine()
+
+    print("AURA FLOW ENGINE")
+    print("Version: 0.1.0")
+    print("Market:", engine.market)
+    print("Status: INITIALIZED")
