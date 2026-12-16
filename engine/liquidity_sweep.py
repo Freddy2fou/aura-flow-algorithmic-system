@@ -1,6 +1,6 @@
 
 # AURA FLOW — Liquidity Sweep
-# Version 2.0.0
+# Version 3.0.0
 
 from engine.swings import detect_swings
 
@@ -29,17 +29,19 @@ def detect_liquidity_sweeps(data, swing_lookback=2):
 
     for i in range(len(result)):
 
-        # Les swings précédents sont déjà confirmés.
-        # Le swing de la bougie actuelle n'est pas utilisé.
-        if i > 0:
+        # Un swing devient utilisable seulement après
+        # la clôture de ses bougies de confirmation.
+        confirmed_index = i - swing_lookback
 
-            previous = result.iloc[i - 1]
+        if confirmed_index >= 0:
 
-            if previous["swing_high"]:
-                last_swing_high = previous["high"]
+            confirmed = result.iloc[confirmed_index]
 
-            if previous["swing_low"]:
-                last_swing_low = previous["low"]
+            if confirmed["swing_high"]:
+                last_swing_high = confirmed["high"]
+
+            if confirmed["swing_low"]:
+                last_swing_low = confirmed["low"]
 
         candle = result.iloc[i]
 
@@ -56,13 +58,11 @@ def detect_liquidity_sweeps(data, swing_lookback=2):
         )
 
         if swept_high and swept_low:
-
             result.at[
                 result.index[i], "liquidity_sweep"
             ] = "BOTH_SIDES"
 
         elif swept_high:
-
             result.at[
                 result.index[i], "liquidity_sweep"
             ] = "BUY_SIDE"
@@ -72,7 +72,6 @@ def detect_liquidity_sweeps(data, swing_lookback=2):
             ] = last_swing_high
 
         elif swept_low:
-
             result.at[
                 result.index[i], "liquidity_sweep"
             ] = "SELL_SIDE"
