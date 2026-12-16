@@ -1,0 +1,54 @@
+# AURA FLOW — Zone Detector
+
+def detect_fvg(data):
+
+    result = data.copy()
+
+    result["fvg"] = None
+    result["fvg_low"] = None
+    result["fvg_high"] = None
+
+    for i in range(2, len(result)):
+
+        candle_1 = result.iloc[i - 2]
+        candle_3 = result.iloc[i]
+
+        # FVG haussier
+        if candle_3["low"] > candle_1["high"]:
+
+            result.at[
+                result.index[i], "fvg"
+            ] = "BULLISH"
+
+            result.at[
+                result.index[i], "fvg_low"
+            ] = candle_1["high"]
+
+            result.at[
+                result.index[i], "fvg_high"
+            ] = candle_3["low"]
+
+        # FVG baissier
+        elif candle_3["high"] < candle_1["low"]:
+
+            result.at[
+                result.index[i], "fvg"
+            ] = "BEARISH"
+
+            result.at[
+                result.index[i], "fvg_low"
+            ] = candle_3["high"]
+
+            result.at[
+                result.index[i], "fvg_high"
+            ] = candle_1["low"]
+
+    return result
+
+
+def price_inside_zone(price, zone_low, zone_high):
+
+    if zone_low is None or zone_high is None:
+        return False
+
+    return zone_low <= price <= zone_high
