@@ -1,0 +1,49 @@
+# AURA FLOW — Backtest Results
+
+import pandas as pd
+
+
+class BacktestResults:
+
+    def __init__(self):
+        self.trades = []
+
+    def add_trade(self, trade):
+        self.trades.append(trade)
+
+    def get_report(self):
+
+        if not self.trades:
+            return {
+                "total_trades": 0,
+                "wins": 0,
+                "losses": 0,
+                "breakeven": 0,
+                "win_rate": 0.0,
+                "total_r": 0.0
+            }
+
+        data = pd.DataFrame(self.trades)
+
+        wins = (data["result_r"] > 0).sum()
+        losses = (data["result_r"] < 0).sum()
+        breakeven = (data["result_r"] == 0).sum()
+
+        total = len(data)
+
+        return {
+            "total_trades": total,
+            "wins": int(wins),
+            "losses": int(losses),
+            "breakeven": int(breakeven),
+            "win_rate": round(wins / total * 100, 2),
+            "total_r": round(data["result_r"].sum(), 2),
+            "average_r": round(data["result_r"].mean(), 2)
+        }
+
+    def export_csv(self, filename="aura_backtest.csv"):
+
+        data = pd.DataFrame(self.trades)
+        data.to_csv(filename, index=False)
+
+        return filename
