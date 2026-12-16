@@ -1,107 +1,67 @@
 
-# AURA FLOW — Data Loader Tests
+# AURA FLOW — Historical Data Loader
+# Version 3.0.0
 
-import unittest
-import tempfile
-import os
 import pandas as pd
 
-from engine.data_loader import load_market_data
+
+REQUIRED_COLUMNS = [
+    "time",
+    "open",
+    "high",
+    "low",
+    "close"
+]
 
 
-class TestDataLoader(unittest.TestCase):
+def load_market_data(file_path):
+    """Charge, nettoie et vérifie les données historiques OHLC."""
 
-    def create_csv(self, data):
-        folder = tempfile.TemporaryDirectory()
-        path = os.path.join(folder.name, "market.csv")
-        data.to_csv(path, index=False)
-        return folder, path
+    data = pd.read_csv(file_path)
 
-    def test_load_valid_csv(self):
-        data = pd.DataFrame({
-            "time": ["2026-01-01 10:00", "2026-01-01 10:01"],
-            "open": [100, 101],
-            "high": [102, 103],
-            "low": [99, 100],
-            "close": [101, 102]
-        })
+    missing = [
+        column for column in REQUIRED_COLUMNS
+        if column not in data.columns
+    ]
 
-        folder, path = self.create_csv(data)
-        try:
-            result = load_market_data(path)
-            self.assertEqual(len(result), 2)
-            self.assertTrue(
-                pd.api.types.is_datetime64_any_dtype(result["time"])
-            )
-        finally:
-            folder.cleanup()
+    if missing:
+        raise ValueError(
+            f"Colonnes manquantes : {missing}"
+        )
 
-    def test_sort_by_time(self):
-        data = pd.DataFrame({
-            "time": ["2026-01-01 10:02", "2026-01-01 10:01"],
-            "open": [102, 101],
-            "high": [103, 102],
-            "low": [101, 100],
-            "close": [102, 101]
-        })
+    data["time"] = pd.to_datetime(
+        data["time"],
+        errors="coerce"
+    )
 
-        folder, path = self.create_csv(data)
-        try:
-            result = load_market_data(path)
-            self.assertTrue(result["time"].is_monotonic_increasing)
-        finally:
-            folder.cleanup()
+    numeric_columns = [
+        "open", "high", "low", "close"
+    ]
 
-    def test_remove_duplicate_times(self):
-        data = pd.DataFrame({
-            "time": ["2026-01-01 10:00", "2026-01-01 10:00"],
-            "open": [100, 101],
-            "high": [102, 103],
-            "low": [99, 100],
-            "close": [101, 102]
-        })
+    for column in numeric_columns:
+        data[column] = pd.to_numeric(
+            data[column],
+            errors="coerce"
+        )
 
-        folder, path = self.create_csv(data)
-        try:
-            result = load_market_data(path)
-            self.assertEqual(len(result), 1)
-        finally:
-            folder.cleanup()
+    data = data.dropna(subset=REQUIRED_COLUMNS)
+    data = data.sort_values("time")
+    data = data.drop_duplicates(subset="time", keep="last")
 
-    def test_invalid_candles_raise_error_when_no_data_remains(self):
-        data = pd.DataFrame({
-            "time": ["2026-01-01 10:00"],
-            "open": [100],
-            "high": [98],
-            "low": [99],
-            "close": [101]
-        })
+    invalid_candles = (
+        (data["high"] < data["low"]) |
+        (data["high"] < data["open"]) |
+        (data["high"] < data["close"]) |
+        (data["low"] > data["open"]) |
+        (data["low"] > data["close"])
+    )
 
-        folder, path = self.create_csv(data)
-        try:
-            with self.assertRaisesRegex(
-                ValueError,
-                "Aucune bougie OHLC exploitable"
-            ):
-                load_market_data(path)
-        finally:
-            folder.cleanup()
+    data = data.loc[~invalid_candles]
+    data = data.reset_index(drop=True)
 
-    def test_missing_column_raises_error(self):
-        data = pd.DataFrame({
-            "time": ["2026-01-01 10:00"],
-            "open": [100],
-            "high": [102],
-            "low": [99]
-        })
+    if data.empty:
+        raise ValueError(
+            "Aucune bougie OHLC exploitable dans le fichier."
+        )
 
-        folder, path = self.create_csv(data)
-        try:
-            with self.assertRaises(ValueError):
-                load_market_data(path)
-        finally:
-            folder.cleanup()
-
-
-if __name__ == "__main__":
-    unittest.main()
+    return data
