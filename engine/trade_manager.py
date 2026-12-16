@@ -1,5 +1,5 @@
 
-# AURA FLOW — Trade Manager V3
+# AURA FLOW — Trade Manager V4
 
 from dataclasses import dataclass
 
@@ -62,6 +62,20 @@ class TradeManager:
         self.trades.append(trade)
         return trade
 
+    def close_trade(self, trade, price, result):
+        exit_r = (
+            (price - trade.entry) / trade.initial_risk
+            if trade.direction == "BUY"
+            else (trade.entry - price) / trade.initial_risk
+        )
+
+        trade.realized_r += trade.remaining_volume * exit_r
+        trade.remaining_volume = 0
+        trade.exit_price = price
+        trade.status = "CLOSED"
+        trade.result = result
+        return trade
+
     def update_trade(self, trade, candle):
 
         if trade.status != "OPEN":
@@ -69,38 +83,25 @@ class TradeManager:
 
         high = candle["high"]
         low = candle["low"]
-
         buy = trade.direction == "BUY"
 
-        # Priorité conservatrice : SL avant les objectifs
+        # 1. Stop actuel prioritaire
         stop_hit = (
             low <= trade.stop_loss
             if buy else high >= trade.stop_loss
         )
 
         if stop_hit:
-            exit_r = (
-                (trade.stop_loss - trade.entry)
-                / trade.initial_risk
-                if buy else
-                (trade.entry - trade.stop_loss)
-                / trade.initial_risk
-            )
-
-            trade.realized_r += (
-                trade.remaining_volume * exit_r
-            )
-            trade.remaining_volume = 0
-            trade.exit_price = trade.stop_loss
-            trade.status = "CLOSED"
-            trade.result = (
-                "TP" if trade.realized_r > 0
-                else "SL" if trade.realized_r < 0
+            result = (
+                "TP" if trade.stop_loss > trade.entry
+                else "SL" if trade.stop_loss < trade.entry
                 else "BE"
             )
-            return trade
+            return self.close_trade(
+                trade, trade.stop_loss, result
+            )
 
-        # Niveaux calculés sur le risque initial
+        # 2. Niveaux calculés sur le risque initial
         one_r = trade.entry + (
             trade.initial_risk if buy else -trade.initial_risk
         )
@@ -111,32 +112,36 @@ class TradeManager:
             3 * trade.initial_risk if buy else -3 * trade.initial_risk
         )
 
-        # +1R : Break Even
-        reached_one = (
-            high >= one_r if buy else low <= one_r
-        )
+        reached_one = high >= one_r if buy else low <= one_r
 
+        # 3. Nouveau break-even et retour à l'entrée
         if reached_one and not trade.break_even_activated:
-            trade.stop_loss = trade.entry
-            trade.break_even_activated = True
 
-        # +2R : fermeture de 50 % du volume initial
-        reached_two = (
-            high >= two_r if buy else low <= two_r
-        )
+            returned_to_entry = (
+                low <= trade.entry
+                if buy else high >= trade.entry
+            )
+
+            trade.break_even_activated = True
+            trade.stop_loss = trade.entry
+
+            if returned_to_entry:
+                return self.close_trade(
+                    trade, trade.entry, "BE"
+                )
+
+        # 4. Prise partielle à +2R
+        reached_two = high >= two_r if buy else low <= two_r
 
         if reached_two and not trade.partial_closed:
             trade.realized_r += 1.0
             trade.remaining_volume = 0.5
             trade.partial_closed = True
 
-        # +3R : mémorisation
-        if (
-            high >= three_r if buy else low <= three_r
-        ):
+        # 5. Mémorisation des deux objectifs
+        if (high >= three_r if buy else low <= three_r):
             trade.reached_3r = True
 
-        # Cible structurelle : mémorisation
         target_hit = (
             high >= trade.structural_target
             if buy else low <= trade.structural_target
@@ -145,31 +150,19 @@ class TradeManager:
         if target_hit:
             trade.reached_structural_target = True
 
-        # Fermeture du solde quand les deux objectifs sont atteints
+        # 6. Fermeture seulement si les deux objectifs sont atteints
         if (
             trade.reached_3r
             and trade.reached_structural_target
         ):
             final_price = (
                 max(three_r, trade.structural_target)
-                if buy else
-                min(three_r, trade.structural_target)
+                if buy else min(three_r, trade.structural_target)
             )
 
-            final_r = (
-                (final_price - trade.entry) / trade.initial_risk
-                if buy else
-                (trade.entry - final_price) / trade.initial_risk
+            return self.close_trade(
+                trade, final_price, "TP"
             )
-
-            trade.realized_r += (
-                trade.remaining_volume * final_r
-            )
-
-            trade.remaining_volume = 0
-            trade.exit_price = final_price
-            trade.status = "CLOSED"
-            trade.result = "TP"
 
         return trade
 
