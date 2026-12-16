@@ -1,5 +1,5 @@
 
-# AURA FLOW — Data Loader Tests
+# AURA FLOW — Data Loader Tests V2
 
 import unittest
 import tempfile
@@ -99,6 +99,35 @@ class TestDataLoader(unittest.TestCase):
         try:
             with self.assertRaises(ValueError):
                 load_market_data(path)
+        finally:
+            folder.cleanup()
+
+    def test_load_mt5_tab_separated_export(self):
+        content = (
+            "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t"
+            "<CLOSE>\t<TICKVOL>\n"
+            "2026.01.01\t10:00:00\t100.0\t102.0\t"
+            "99.0\t101.0\t250\n"
+            "2026.01.01\t10:01:00\t101.0\t103.0\t"
+            "100.0\t102.0\t300\n"
+        )
+
+        folder = tempfile.TemporaryDirectory()
+        path = os.path.join(folder.name, "mt5_export.csv")
+
+        try:
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(content)
+
+            result = load_market_data(path)
+
+            self.assertEqual(len(result), 2)
+            self.assertEqual(result.iloc[0]["open"], 100.0)
+            self.assertEqual(result.iloc[1]["close"], 102.0)
+            self.assertEqual(result.iloc[0]["tick_volume"], 250)
+            self.assertTrue(
+                pd.api.types.is_datetime64_any_dtype(result["time"])
+            )
         finally:
             folder.cleanup()
 
