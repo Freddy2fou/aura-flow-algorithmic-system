@@ -1,8 +1,9 @@
 
-# AURA FLOW — Signal Engine V2
+# AURA FLOW — Signal Engine V3
 
 from engine.scenario_selector import select_scenario
 from engine.trade_filter import TradeSetup, validate_trade
+from engine.structure_sequence import validate_mss_bos_sequence
 
 
 def generate_signal(
@@ -12,14 +13,29 @@ def generate_signal(
     m15_sweep,
     m1_mss,
     m1_bos,
-    m1_sequence_valid,
-    entry,
-    stop_loss,
-    structural_target
+    m1_sequence_valid=None,
+    entry=None,
+    stop_loss=None,
+    structural_target=None,
+    m1_data=None
 ):
 
-    # 1. Sécurité : la séquence MSS puis BOS doit être validée
-    if not m1_sequence_valid:
+    # 1. Vérification de la séquence M1
+    if m1_data is not None:
+        direction = (
+            h4_bias
+            if price_in_h4_zone and m15_direction != h4_bias
+            else m15_direction
+        )
+
+        sequence_valid = validate_mss_bos_sequence(
+            m1_data,
+            direction
+        )
+    else:
+        sequence_valid = m1_sequence_valid is True
+
+    if not sequence_valid:
         return {
             "signal": None,
             "status": "WAIT_FOR_M1_SEQUENCE",
@@ -43,14 +59,24 @@ def generate_signal(
             "reason": scenario["reason"]
         }
 
-    # 3. Détermination du sens du trade
+    # 3. Vérification des prix
+    if any(value is None for value in (
+        entry, stop_loss, structural_target
+    )):
+        return {
+            "signal": None,
+            "status": "INVALID_PRICES",
+            "reason": "Prix d'entrée, stop ou cible manquant."
+        }
+
+    # 4. Détermination du sens
     direction = (
         "BUY"
         if scenario["direction"] == "BULLISH"
         else "SELL"
     )
 
-    # 4. Validation du risque et de la cible structurelle
+    # 5. Validation du risque
     setup = TradeSetup(
         direction=direction,
         entry=entry,
@@ -67,7 +93,7 @@ def generate_signal(
             "reason": validation["errors"]
         }
 
-    # 5. Signal validé
+    # 6. Signal validé
     return {
         "signal": direction,
         "status": "ENTRY_CONFIRMED",
