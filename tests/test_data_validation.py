@@ -64,6 +64,20 @@ class TestDataValidation(unittest.TestCase):
         result = validate_market_data(data)
         self.assertFalse(result["valid"])
 
+    def test_zero_price_is_rejected(self):
+        data = self.valid_data()
+        data.loc[0, "open"] = 0
+
+        result = validate_market_data(data)
+        self.assertFalse(result["valid"])
+
+    def test_negative_price_is_rejected(self):
+        data = self.valid_data()
+        data.loc[0, "close"] = -10
+
+        result = validate_market_data(data)
+        self.assertFalse(result["valid"])
+
     def test_missing_minute_warning(self):
         data = self.valid_data()
         data = data.drop(index=1).reset_index(drop=True)
