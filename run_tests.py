@@ -1,6 +1,8 @@
+
 # AURA FLOW — Test Launcher
 
 import unittest
+import sys
 
 
 if __name__ == "__main__":
@@ -20,5 +22,7 @@ if __name__ == "__main__":
 
     if result.wasSuccessful():
         print("\nAURA FLOW: ALL TESTS PASSED")
-    else:
-        print("\nAURA FLOW: TESTS FAILED")
+        sys.exit(0)
+
+    print("\nAURA FLOW: TESTS FAILED")
+    sys.exit(1)
