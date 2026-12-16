@@ -1,0 +1,41 @@
+# AURA FLOW — Candle Confirmation
+
+import pandas as pd
+
+
+def is_candle_closed(
+    candle_time,
+    timeframe_minutes,
+    current_time
+):
+    """
+    Vérifie si une bougie est entièrement clôturée.
+    """
+
+    candle_time = pd.Timestamp(candle_time)
+    current_time = pd.Timestamp(current_time)
+
+    candle_close_time = (
+        candle_time
+        + pd.Timedelta(minutes=timeframe_minutes)
+    )
+
+    return current_time >= candle_close_time
+
+
+def confirm_signal_candle(
+    candle,
+    timeframe_minutes,
+    current_time
+):
+
+    closed = is_candle_closed(
+        candle["time"],
+        timeframe_minutes,
+        current_time
+    )
+
+    return {
+        "confirmed": closed,
+        "status": "CLOSED" if closed else "WAIT"
+    }
