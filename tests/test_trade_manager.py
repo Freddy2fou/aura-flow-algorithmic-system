@@ -1,5 +1,5 @@
 
-# AURA FLOW — Trade Manager Tests V2
+# AURA FLOW — Trade Manager Tests V3
 
 import unittest
 
@@ -24,6 +24,27 @@ class TestTradeManager(unittest.TestCase):
         })
         self.assertTrue(self.trade.break_even_activated)
         self.assertEqual(self.trade.stop_loss, 100)
+
+    def test_buy_returns_to_entry_same_candle(self):
+        self.manager.update_trade(self.trade, {
+            "high": 101,
+            "low": 100
+        })
+        self.assertEqual(self.trade.status, "CLOSED")
+        self.assertEqual(self.trade.result, "BE")
+        self.assertEqual(self.trade.realized_r, 0)
+
+    def test_sell_returns_to_entry_same_candle(self):
+        trade = self.manager.open_trade(
+            "SELL", 100, 101, 96
+        )
+        self.manager.update_trade(trade, {
+            "high": 100,
+            "low": 99
+        })
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.result, "BE")
+        self.assertEqual(trade.realized_r, 0)
 
     def test_partial_close_at_2r(self):
         self.manager.update_trade(self.trade, {
