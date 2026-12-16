@@ -1,5 +1,5 @@
 
-# AURA FLOW — Trade Manager V4
+# AURA FLOW — Trade Manager V5
 
 from dataclasses import dataclass
 
@@ -173,12 +173,36 @@ class TradeManager:
             if t.status == "CLOSED"
         ]
 
+        wins = sum(t.realized_r > 0 for t in closed)
+        losses = sum(t.realized_r < 0 for t in closed)
+        breakeven = sum(
+            t.result == "BE" for t in closed
+        )
+
+        closed_count = len(closed)
+        total_r = sum(t.realized_r for t in self.trades)
+        closed_r = sum(t.realized_r for t in closed)
+
+        win_rate = (
+            round(wins / closed_count * 100, 2)
+            if closed_count else 0.0
+        )
+
+        average_r = (
+            round(closed_r / closed_count, 2)
+            if closed_count else 0.0
+        )
+
         return {
             "total_trades": len(self.trades),
-            "wins": sum(t.realized_r > 0 for t in closed),
-            "losses": sum(t.realized_r < 0 for t in closed),
+            "closed_trades": closed_count,
+            "wins": wins,
+            "losses": losses,
+            "breakeven": breakeven,
             "open_trades": sum(
                 t.status == "OPEN" for t in self.trades
             ),
-            "total_r": sum(t.realized_r for t in self.trades)
+            "win_rate": win_rate,
+            "total_r": round(total_r, 2),
+            "average_r": average_r
         }
