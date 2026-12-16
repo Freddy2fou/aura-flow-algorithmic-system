@@ -64,6 +64,22 @@ class TestDataValidation(unittest.TestCase):
         result = validate_market_data(data)
         self.assertFalse(result["valid"])
 
+    def test_missing_minute_warning(self):
+        data = self.valid_data()
+        data = data.drop(index=1).reset_index(drop=True)
+
+        result = validate_market_data(data)
+
+        self.assertTrue(result["valid"])
+        self.assertTrue(result["warnings"])
+
+    def test_continuous_data_no_warning(self):
+        data = self.valid_data()
+
+        result = validate_market_data(data)
+
+        self.assertEqual(result["warnings"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
