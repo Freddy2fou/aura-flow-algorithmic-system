@@ -1,40 +1,84 @@
-# AURA FLOW — Liquidity Sweep
 
-import pandas as pd
+# AURA FLOW — Liquidity Sweep
+# Version 2.0.0
+
+from engine.swings import detect_swings
 
 
 def detect_liquidity_sweeps(data, swing_lookback=2):
 
-    result = data.copy()
+    required = ["high", "low", "close"]
+
+    if not all(column in data.columns for column in required):
+        raise ValueError("Colonnes High/Low/Close manquantes.")
+
+    if swing_lookback < 1:
+        raise ValueError("swing_lookback doit être positif.")
+
+    result = detect_swings(
+        data,
+        left=swing_lookback,
+        right=swing_lookback
+    )
 
     result["liquidity_sweep"] = None
     result["swept_level"] = None
 
-    for i in range(swing_lookback, len(result)):
+    last_swing_high = None
+    last_swing_low = None
 
-        previous = result.iloc[:i]
+    for i in range(len(result)):
 
-        previous_high = previous["high"].max()
-        previous_low = previous["low"].min()
+        # Les swings précédents sont déjà confirmés.
+        # Le swing de la bougie actuelle n'est pas utilisé.
+        if i > 0:
+
+            previous = result.iloc[i - 1]
+
+            if previous["swing_high"]:
+                last_swing_high = previous["high"]
+
+            if previous["swing_low"]:
+                last_swing_low = previous["low"]
 
         candle = result.iloc[i]
 
-        # Prise de liquidité au-dessus d'un High
-        if (
-            candle["high"] > previous_high
-            and candle["close"] < previous_high
-        ):
-            result.at[result.index[i], "liquidity_sweep"] = "BUY_SIDE"
+        swept_high = (
+            last_swing_high is not None
+            and candle["high"] > last_swing_high
+            and candle["close"] < last_swing_high
+        )
 
-            result.at[result.index[i], "swept_level"] = previous_high
+        swept_low = (
+            last_swing_low is not None
+            and candle["low"] < last_swing_low
+            and candle["close"] > last_swing_low
+        )
 
-        # Prise de liquidité sous un Low
-        elif (
-            candle["low"] < previous_low
-            and candle["close"] > previous_low
-        ):
-            result.at[result.index[i], "liquidity_sweep"] = "SELL_SIDE"
+        if swept_high and swept_low:
 
-            result.at[result.index[i], "swept_level"] = previous_low
+            result.at[
+                result.index[i], "liquidity_sweep"
+            ] = "BOTH_SIDES"
+
+        elif swept_high:
+
+            result.at[
+                result.index[i], "liquidity_sweep"
+            ] = "BUY_SIDE"
+
+            result.at[
+                result.index[i], "swept_level"
+            ] = last_swing_high
+
+        elif swept_low:
+
+            result.at[
+                result.index[i], "liquidity_sweep"
+            ] = "SELL_SIDE"
+
+            result.at[
+                result.index[i], "swept_level"
+            ] = last_swing_low
 
     return result
