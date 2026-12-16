@@ -1,0 +1,37 @@
+# AURA FLOW — Entry Confirmation
+
+from engine.market_structure import detect_market_structure
+
+
+def detect_entry_confirmation(data):
+
+    result = detect_market_structure(data)
+
+    result["entry_confirmation"] = None
+
+    for i in range(1, len(result)):
+
+        previous = result.iloc[i - 1]
+        current = result.iloc[i]
+
+        # Confirmation haussière
+        if (
+            previous["mss"] == "BULLISH"
+            and current["bos"] == "BULLISH"
+        ):
+            result.at[
+                result.index[i],
+                "entry_confirmation"
+            ] = "BUY"
+
+        # Confirmation baissière
+        elif (
+            previous["mss"] == "BEARISH"
+            and current["bos"] == "BEARISH"
+        ):
+            result.at[
+                result.index[i],
+                "entry_confirmation"
+            ] = "SELL"
+
+    return result
