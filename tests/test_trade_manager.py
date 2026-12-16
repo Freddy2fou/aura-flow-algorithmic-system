@@ -1,5 +1,5 @@
 
-# AURA FLOW — Trade Manager Tests V3
+# AURA FLOW — Trade Manager Tests V4
 
 import unittest
 
@@ -128,6 +128,44 @@ class TestTradeManager(unittest.TestCase):
             self.manager.open_trade(
                 "BUY", 100, 99, 101.5
             )
+
+    def test_empty_summary(self):
+        summary = TradeManager().get_summary()
+
+        self.assertEqual(summary["total_trades"], 0)
+        self.assertEqual(summary["closed_trades"], 0)
+        self.assertEqual(summary["wins"], 0)
+        self.assertEqual(summary["losses"], 0)
+        self.assertEqual(summary["breakeven"], 0)
+        self.assertEqual(summary["win_rate"], 0)
+        self.assertEqual(summary["total_r"], 0)
+        self.assertEqual(summary["average_r"], 0)
+
+    def test_performance_statistics(self):
+        manager = TradeManager()
+
+        tp = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(tp, 103, "TP")
+
+        sl = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(sl, 99, "SL")
+
+        be = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(be, 100, "BE")
+
+        manager.open_trade("BUY", 100, 99, 104)
+
+        summary = manager.get_summary()
+
+        self.assertEqual(summary["total_trades"], 4)
+        self.assertEqual(summary["closed_trades"], 3)
+        self.assertEqual(summary["wins"], 1)
+        self.assertEqual(summary["losses"], 1)
+        self.assertEqual(summary["breakeven"], 1)
+        self.assertEqual(summary["open_trades"], 1)
+        self.assertEqual(summary["win_rate"], 33.33)
+        self.assertEqual(summary["total_r"], 2.0)
+        self.assertEqual(summary["average_r"], 0.67)
 
 
 if __name__ == "__main__":
