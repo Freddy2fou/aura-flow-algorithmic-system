@@ -1,6 +1,7 @@
+
 # AURA FLOW — Position Manager
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -11,20 +12,35 @@ class Position:
     structural_target: float
     initial_volume: float
 
-    remaining_volume: float = 1.0
+    remaining_volume: float = None
     break_even_activated: bool = False
     partial_closed: bool = False
     reached_3r: bool = False
     reached_structural_target: bool = False
     closed: bool = False
 
+    # Risque initial conservé pendant toute la position
+    initial_risk: float = field(init=False)
+
+    def __post_init__(self):
+        if self.direction not in ("BUY", "SELL"):
+            raise ValueError("Direction invalide.")
+
+        self.initial_risk = abs(self.entry - self.stop_loss)
+
+        if self.initial_risk <= 0:
+            raise ValueError("Stop-loss invalide.")
+
+        if self.initial_volume <= 0:
+            raise ValueError("Volume initial invalide.")
+
+        if self.remaining_volume is None:
+            self.remaining_volume = self.initial_volume
+
 
 def validate_structural_target(position):
 
-    risk = abs(position.entry - position.stop_loss)
-
-    if risk <= 0:
-        return False
+    risk = position.initial_risk
 
     if position.direction == "BUY":
         reward = position.structural_target - position.entry
@@ -41,17 +57,34 @@ def update_position(position, current_price):
 
     actions = []
 
-    risk = abs(position.entry - position.stop_loss)
-
-    if risk <= 0:
-        raise ValueError("Stop-loss invalide.")
+    # Le risque reste toujours celui du départ
+    risk = position.initial_risk
 
     if position.direction == "BUY":
         r_multiple = (current_price - position.entry) / risk
-    elif position.direction == "SELL":
-        r_multiple = (position.entry - current_price) / risk
+
+        # Stop Loss touché
+        if current_price <= position.stop_loss:
+            position.remaining_volume = 0
+            position.closed = True
+            return ["CLOSE_POSITION_STOP_LOSS"]
+
+        # Cible structurelle atteinte
+        if current_price >= position.structural_target:
+            position.reached_structural_target = True
+
     else:
-        raise ValueError("Direction invalide.")
+        r_multiple = (position.entry - current_price) / risk
+
+        # Stop Loss touché
+        if current_price >= position.stop_loss:
+            position.remaining_volume = 0
+            position.closed = True
+            return ["CLOSE_POSITION_STOP_LOSS"]
+
+        # Cible structurelle atteinte
+        if current_price <= position.structural_target:
+            position.reached_structural_target = True
 
     # +1R : Break Even
     if r_multiple >= 1 and not position.break_even_activated:
@@ -59,25 +92,17 @@ def update_position(position, current_price):
         position.break_even_activated = True
         actions.append("MOVE_SL_TO_BE")
 
-    # +2R : fermeture de 50 %
+    # +2R : fermeture de 50 % du volume initial
     if r_multiple >= 2 and not position.partial_closed:
         position.remaining_volume = position.initial_volume * 0.5
         position.partial_closed = True
         actions.append("CLOSE_50_PERCENT")
 
-    # Vérification de la cible structurelle
-    if position.direction == "BUY":
-        if current_price >= position.structural_target:
-            position.reached_structural_target = True
-    else:
-        if current_price <= position.structural_target:
-            position.reached_structural_target = True
-
     # +3R atteint
     if r_multiple >= 3:
         position.reached_3r = True
 
-    # Sortie finale : les deux conditions obligatoires
+    # Sortie finale : +3R ET cible structurelle
     if (
         position.reached_3r
         and position.reached_structural_target
