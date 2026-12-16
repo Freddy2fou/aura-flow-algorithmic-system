@@ -1,6 +1,6 @@
 
 # AURA FLOW — Data Validation
-# Version 2.0.0
+# Version 3.0.0
 
 import pandas as pd
 
@@ -19,27 +19,26 @@ def validate_market_data(data):
     errors = []
     warnings = []
 
-    # 1. Vérifier les colonnes
+    # 1. Vérifier les colonnes obligatoires
     missing = [
         col for col in REQUIRED_COLUMNS
         if col not in data.columns
     ]
 
     if missing:
-        errors.append(f"Colonnes manquantes : {missing}")
         return {
             "valid": False,
-            "errors": errors,
-            "warnings": warnings
+            "candles": len(data),
+            "errors": [f"Colonnes manquantes : {missing}"],
+            "warnings": []
         }
 
     if data.empty:
-        errors.append("Aucune donnée disponible.")
         return {
             "valid": False,
             "candles": 0,
-            "errors": errors,
-            "warnings": warnings
+            "errors": ["Aucune donnée disponible."],
+            "warnings": []
         }
 
     # 2. Vérifier les dates
@@ -65,7 +64,13 @@ def validate_market_data(data):
         )
 
     else:
-        # 4. Vérifier la cohérence des bougies
+        # 4. Vérifier les prix positifs
+        if (numeric <= 0).any().any():
+            errors.append(
+                "Prix nuls ou négatifs détectés."
+            )
+
+        # 5. Vérifier la cohérence des bougies
         invalid_high = (
             numeric["high"]
             < numeric[["open", "close"]].max(axis=1)
@@ -89,7 +94,7 @@ def validate_market_data(data):
         if invalid_range.any():
             errors.append("Bougies avec une amplitude incorrecte.")
 
-    # 5. Détecter les interruptions temporelles
+    # 6. Détecter les interruptions temporelles
     valid_times = timestamps.dropna().sort_values()
 
     gaps = valid_times.diff().dropna()
