@@ -68,7 +68,7 @@ class TestDataLoader(unittest.TestCase):
         finally:
             folder.cleanup()
 
-    def test_remove_invalid_candles(self):
+    def test_invalid_candles_raise_error_when_no_data_remains(self):
         data = pd.DataFrame({
             "time": ["2026-01-01 10:00"],
             "open": [100],
@@ -79,8 +79,11 @@ class TestDataLoader(unittest.TestCase):
 
         folder, path = self.create_csv(data)
         try:
-            result = load_market_data(path)
-            self.assertEqual(len(result), 0)
+            with self.assertRaisesRegex(
+                ValueError,
+                "Aucune bougie OHLC exploitable"
+            ):
+                load_market_data(path)
         finally:
             folder.cleanup()
 
