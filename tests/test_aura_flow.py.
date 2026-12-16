@@ -1,4 +1,5 @@
-# AURA FLOW — Automated Tests
+
+# AURA FLOW — Automated Tests V2
 
 import unittest
 import pandas as pd
@@ -12,12 +13,12 @@ from engine.data_validation import validate_market_data
 class TestAuraFlow(unittest.TestCase):
 
     def test_h4_m15_alignment(self):
-
         result = select_scenario(
             h4_bias="BULLISH",
             m15_direction="BULLISH",
             price_in_h4_zone=False,
-            m1_confirmation="BULLISH"
+            m1_mss="BULLISH",
+            m1_bos="BULLISH"
         )
 
         self.assertEqual(
@@ -25,14 +26,54 @@ class TestAuraFlow(unittest.TestCase):
             "ENTRY_CONFIRMED"
         )
 
-    def test_h4_reversal_requires_sweep(self):
+    def test_wait_for_mss(self):
+        result = select_scenario(
+            h4_bias="BULLISH",
+            m15_direction="BULLISH",
+            price_in_h4_zone=False,
+            m1_mss=None,
+            m1_bos=None
+        )
 
+        self.assertEqual(
+            result["status"],
+            "WAIT_FOR_M1_MSS"
+        )
+
+    def test_wait_for_bos(self):
+        result = select_scenario(
+            h4_bias="BULLISH",
+            m15_direction="BULLISH",
+            price_in_h4_zone=False,
+            m1_mss="BULLISH",
+            m1_bos=None
+        )
+
+        self.assertEqual(
+            result["status"],
+            "WAIT_FOR_M1_BOS"
+        )
+
+    def test_wrong_bos_direction(self):
+        result = select_scenario(
+            h4_bias="BULLISH",
+            m15_direction="BULLISH",
+            price_in_h4_zone=False,
+            m1_mss="BULLISH",
+            m1_bos="BEARISH"
+        )
+
+        self.assertEqual(
+            result["status"],
+            "WAIT_FOR_M1_BOS"
+        )
+
+    def test_h4_reversal_requires_sweep(self):
         result = select_scenario(
             h4_bias="BULLISH",
             m15_direction="BEARISH",
             price_in_h4_zone=True,
-            m15_sweep=None,
-            m1_confirmation="BULLISH"
+            m15_sweep=None
         )
 
         self.assertEqual(
@@ -40,8 +81,7 @@ class TestAuraFlow(unittest.TestCase):
             "WAIT_FOR_M15_SWEEP"
         )
 
-    def test_trade_with_less_than_2r_is_rejected(self):
-
+    def test_trade_below_2r_is_rejected(self):
         setup = TradeSetup(
             direction="BUY",
             entry=100,
@@ -54,7 +94,6 @@ class TestAuraFlow(unittest.TestCase):
         self.assertFalse(result["valid"])
 
     def test_trade_with_3r_is_accepted(self):
-
         setup = TradeSetup(
             direction="BUY",
             entry=100,
@@ -67,7 +106,6 @@ class TestAuraFlow(unittest.TestCase):
         self.assertTrue(result["valid"])
 
     def test_market_structure_columns(self):
-
         data = pd.DataFrame({
             "high": [10, 12, 11, 13, 12, 14, 13],
             "low": [8, 9, 8.5, 10, 9.5, 11, 10],
@@ -81,7 +119,6 @@ class TestAuraFlow(unittest.TestCase):
         self.assertIn("structure", result.columns)
 
     def test_valid_market_data(self):
-
         data = pd.DataFrame({
             "time": pd.date_range(
                 "2026-01-01",
