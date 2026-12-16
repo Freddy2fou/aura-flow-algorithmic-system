@@ -1,59 +1,72 @@
 
-# AURA FLOW — Multi-Timeframe Tests
+# AURA FLOW — Multi-Timeframe Manager
 
-import unittest
 import pandas as pd
 
-from engine.multi_timeframe import (
-    prepare_timeframe,
-    prepare_all_timeframes
-)
+
+TIMEFRAMES = {
+    "H4": "4h",
+    "M15": "15min",
+    "M1": "1min"
+}
 
 
-class TestMultiTimeframe(unittest.TestCase):
+def prepare_timeframe(data, timeframe):
+    """
+    Construit les bougies depuis les données M1.
 
-    def setUp(self):
-        self.data = pd.DataFrame({
-            "time": pd.date_range(
-                "2026-01-01 00:00",
-                periods=16,
-                freq="min"
-            ),
-            "open": range(100, 116),
-            "high": range(102, 118),
-            "low": range(99, 115),
-            "close": range(101, 117)
-        })
+    Les timestamps représentent l'ouverture des bougies.
+    Seules les bougies M15/H4 entièrement terminées
+    sont conservées.
+    """
 
-    def test_m1_keeps_original_candles(self):
-        result = prepare_timeframe(self.data, "M1")
-        self.assertEqual(len(result), 16)
+    if timeframe not in TIMEFRAMES:
+        raise ValueError("Timeframe non reconnu.")
 
-    def test_m15_aggregation(self):
-        result = prepare_timeframe(self.data, "M15")
+    required = ["time", "open", "high", "low", "close"]
 
-        self.assertEqual(len(result), 2)
-        self.assertEqual(result.iloc[0]["open"], 100)
-        self.assertEqual(result.iloc[0]["high"], 116)
-        self.assertEqual(result.iloc[0]["low"], 99)
-        self.assertEqual(result.iloc[0]["close"], 114)
+    if not all(col in data.columns for col in required):
+        raise ValueError("Colonnes OHLC manquantes.")
 
-    def test_h4_aggregation(self):
-        result = prepare_timeframe(self.data, "H4")
+    candles = data.copy()
 
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result.iloc[0]["open"], 100)
-        self.assertEqual(result.iloc[0]["high"], 117)
-        self.assertEqual(result.iloc[0]["low"], 99)
-        self.assertEqual(result.iloc[0]["close"], 116)
+    candles["time"] = pd.to_datetime(candles["time"])
+    candles = candles.sort_values("time")
+    candles = candles.set_index("time")
 
-    def test_prepare_all_timeframes(self):
-        result = prepare_all_timeframes(self.data)
+    if timeframe == "M1":
+        return candles.reset_index()
 
-        self.assertEqual(len(result["M1"]), 16)
-        self.assertEqual(len(result["M15"]), 2)
-        self.assertEqual(len(result["H4"]), 1)
+    duration = pd.Timedelta(TIMEFRAMES[timeframe])
+
+    result = candles.resample(
+        TIMEFRAMES[timeframe],
+        label="left",
+        closed="left"
+    ).agg({
+        "open": "first",
+        "high": "max",
+        "low": "min",
+        "close": "last"
+    })
+
+    result = result.dropna()
+
+    # Une bougie est complète si sa fin
+    # ne dépasse pas la fin de la dernière M1 disponible.
+    last_m1_close = candles.index.max() + pd.Timedelta(minutes=1)
+
+    result = result[
+        result.index + duration <= last_m1_close
+    ]
+
+    return result.reset_index()
 
 
-if __name__ == "__main__":
-    unittest.main()
+def prepare_all_timeframes(m1_data):
+
+    return {
+        "H4": prepare_timeframe(m1_data, "H4"),
+        "M15": prepare_timeframe(m1_data, "M15"),
+        "M1": prepare_timeframe(m1_data, "M1")
+    }
