@@ -1,10 +1,15 @@
 
-# AURA FLOW — Backtest Runner Tests V3
+# AURA FLOW — Backtest Runner Tests V4
 
 import unittest
 import pandas as pd
+from io import StringIO
+from contextlib import redirect_stdout
 
-from engine.backtest_runner import run_backtest
+from engine.backtest_runner import (
+    run_backtest,
+    print_backtest_report
+)
 
 
 class TestBacktestRunner(unittest.TestCase):
@@ -19,7 +24,6 @@ class TestBacktestRunner(unittest.TestCase):
             if index == 0:
                 return {
                     "signal": "BUY",
-                    "entry": 99.8,
                     "stop_loss": 99,
                     "structural_target": 104
                 }
@@ -38,10 +42,7 @@ class TestBacktestRunner(unittest.TestCase):
             {"open": 99.5, "high": 101, "low": 99.2, "close": 100}
         ])
 
-        def signal_function(index, history):
-            return None
-
-        results = run_backtest(data, signal_function)
+        results = run_backtest(data, lambda index, history: None)
 
         self.assertEqual(results["total_trades"], 0)
         self.assertEqual(results["wins"], 0)
@@ -113,6 +114,41 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["total_trades"], 1)
         self.assertEqual(results["open_trades"], 1)
         self.assertEqual(calls, [0])
+
+    def test_report_displays_all_performance_metrics(self):
+
+        results = {
+            "total_trades": 10,
+            "closed_trades": 8,
+            "wins": 5,
+            "losses": 2,
+            "breakeven": 1,
+            "open_trades": 2,
+            "win_rate": 62.5,
+            "total_r": 7.5,
+            "average_r": 0.9375
+        }
+
+        output = StringIO()
+
+        with redirect_stdout(output):
+            print_backtest_report(results)
+
+        report = output.getvalue()
+
+        expected_values = [
+            "10", "8", "5", "2", "1",
+            "7.5", "0.9375",
+            "62.5"
+        ]
+
+        for value in expected_values:
+            self.assertIn(value, report)
+
+        self.assertIn("AURA FLOW BACKTEST", report)
+        self.assertIn("Trades clôturés", report)
+        self.assertIn("Taux de réussite", report)
+        self.assertIn("Résultat total", report)
 
 
 if __name__ == "__main__":
