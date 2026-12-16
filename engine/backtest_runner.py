@@ -1,6 +1,6 @@
 
 # AURA FLOW — Backtest Runner
-# Version 4.0.0
+# Version 5.0.0
 
 from engine.trade_manager import TradeManager
 
@@ -54,12 +54,12 @@ def run_backtest(data, signal_function):
 
         pending_signal = None
 
-        # 2. Mise à jour des positions avec la bougie actuelle
+        # 2. Mise à jour des positions
         for trade in manager.trades[:]:
             if trade.status == "OPEN":
                 manager.update_trade(trade, candle)
 
-        # 3. Une position encore ouverte interdit un nouveau signal
+        # 3. Pas de nouveau signal si une position est ouverte
         if any(t.status == "OPEN" for t in manager.trades):
             continue
 
@@ -75,10 +75,20 @@ def run_backtest(data, signal_function):
 
 def print_backtest_report(results):
 
-    print("\n===== AURA FLOW BACKTEST =====")
-    print("Total trades :", results["total_trades"])
+    print("\n================================")
+    print("       AURA FLOW BACKTEST")
+    print("================================")
+
+    print("Total des trades :", results["total_trades"])
+    print("Trades clôturés :", results["closed_trades"])
     print("Trades gagnants :", results["wins"])
     print("Trades perdants :", results["losses"])
+    print("Breakeven :", results["breakeven"])
     print("Trades ouverts :", results["open_trades"])
+
+    print("--------------------------------")
+    print("Taux de réussite :", results["win_rate"], "%")
     print("Résultat total :", results["total_r"], "R")
-    print("==============================")
+    print("Moyenne par trade :", results["average_r"], "R")
+
+    print("================================\n")
