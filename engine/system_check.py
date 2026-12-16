@@ -1,4 +1,5 @@
-# AURA FLOW — System Check
+
+# AURA FLOW — System Check V2
 
 from engine.backtest_config import validate_config
 from engine.data_validation import validate_market_data
@@ -18,22 +19,22 @@ def run_system_check(data):
 
     # 2. Données historiques
     validation = validate_market_data(data)
-
     checks["market_data"] = validation
 
-    # 3. Scénario de test
+    # 3. Test du moteur de scénario
     scenario = select_scenario(
         h4_bias="BULLISH",
         m15_direction="BULLISH",
         price_in_h4_zone=False,
-        m1_confirmation="BULLISH"
+        m1_mss="BULLISH",
+        m1_bos="BULLISH"
     )
 
     checks["scenario_engine"] = (
         scenario["status"] == "ENTRY_CONFIRMED"
     )
 
-    # 4. Filtre de risque
+    # 4. Test du filtre de risque
     setup = TradeSetup(
         direction="BUY",
         entry=100,
@@ -42,9 +43,9 @@ def run_system_check(data):
     )
 
     trade = validate_trade(setup)
-
     checks["trade_filter"] = trade["valid"]
 
+    # 5. État général
     checks["ready"] = (
         checks["configuration"] is True
         and validation["valid"]
