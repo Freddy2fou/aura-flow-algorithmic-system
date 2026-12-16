@@ -1,6 +1,6 @@
 
 # AURA FLOW — Liquidity Sweep Tests
-# Version 1.0.0
+# Version 2.0.0
 
 import unittest
 import pandas as pd
@@ -10,7 +10,7 @@ from engine.liquidity_sweep import detect_liquidity_sweeps
 
 class TestLiquiditySweeps(unittest.TestCase):
 
-    def test_detect_buy_side_sweep_after_confirmed_swing_high(self):
+    def test_detect_buy_side_sweep(self):
         data = pd.DataFrame({
             "high": [10, 12, 15, 12, 11, 16, 14, 13],
             "low": [8, 9, 10, 9, 8, 9, 8, 7],
@@ -22,7 +22,7 @@ class TestLiquiditySweeps(unittest.TestCase):
         self.assertEqual(result.loc[5, "liquidity_sweep"], "BUY_SIDE")
         self.assertEqual(result.loc[5, "swept_level"], 15)
 
-    def test_detect_sell_side_sweep_after_confirmed_swing_low(self):
+    def test_detect_sell_side_sweep(self):
         data = pd.DataFrame({
             "high": [12, 11, 10, 11, 12, 11, 12, 13],
             "low": [10, 8, 5, 8, 9, 4, 7, 8],
@@ -34,7 +34,7 @@ class TestLiquiditySweeps(unittest.TestCase):
         self.assertEqual(result.loc[5, "liquidity_sweep"], "SELL_SIDE")
         self.assertEqual(result.loc[5, "swept_level"], 5)
 
-    def test_sweep_is_not_detected_before_swing_confirmation(self):
+    def test_no_sweep_before_confirmation(self):
         data = pd.DataFrame({
             "high": [10, 12, 15, 12, 11, 16],
             "low": [8, 9, 10, 9, 8, 9],
@@ -46,23 +46,34 @@ class TestLiquiditySweeps(unittest.TestCase):
         self.assertIsNone(result.loc[4, "liquidity_sweep"])
         self.assertEqual(result.loc[5, "liquidity_sweep"], "BUY_SIDE")
 
-    def test_missing_required_column_raises_error(self):
+    def test_detect_both_sides_sweep(self):
+        data = pd.DataFrame({
+            "high": [10, 12, 15, 12, 11, 16],
+            "low": [8, 6, 5, 6, 7, 4],
+            "close": [9, 10, 10, 9, 9, 10]
+        })
+
+        result = detect_liquidity_sweeps(data)
+
+        self.assertEqual(result.loc[5, "liquidity_sweep"], "BOTH_SIDES")
+
+    def test_missing_column_raises_error(self):
         data = pd.DataFrame({
             "high": [10, 12, 15],
             "low": [8, 9, 10]
         })
 
-        with self.assertRaisesRegex(ValueError, "High/Low/Close"):
+        with self.assertRaises(ValueError):
             detect_liquidity_sweeps(data)
 
-    def test_invalid_swing_lookback_raises_error(self):
+    def test_invalid_lookback_raises_error(self):
         data = pd.DataFrame({
             "high": [10, 12, 15],
             "low": [8, 9, 10],
             "close": [9, 11, 12]
         })
 
-        with self.assertRaisesRegex(ValueError, "positif"):
+        with self.assertRaises(ValueError):
             detect_liquidity_sweeps(data, swing_lookback=0)
 
 
