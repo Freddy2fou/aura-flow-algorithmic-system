@@ -1,35 +1,47 @@
-# AURA FLOW — Entry Validation
-# Version 0.1.0
+
+# AURA FLOW — Entry Confirmation V2
+
+from engine.market_structure import detect_market_structure
 
 
-def validate_entry(
-    h4_bias,
-    price_in_zone,
-    m1_mss,
-    m1_bos,
-    mss_candle_closed,
-    bos_candle_closed
-):
-    """
-    Valide une entrée AURA FLOW sur M1.
+def detect_entry_confirmation(data):
 
-    Conditions :
-    - Prix dans une zone d'intérêt.
-    - MSS confirmé à la clôture.
-    - BOS distinct confirmé à la clôture.
-    - Entrée dans le sens du biais H4.
-    """
+    result = detect_market_structure(data)
 
-    if not price_in_zone:
-        return False
+    result["entry_confirmation"] = None
 
-    if not mss_candle_closed or not bos_candle_closed:
-        return False
+    # MSS en attente d'un BOS distinct
+    pending_mss = None
 
-    if h4_bias == "BULLISH":
-        return m1_mss == "BULLISH" and m1_bos == "BULLISH"
+    for index, row in result.iterrows():
 
-    if h4_bias == "BEARISH":
-        return m1_mss == "BEARISH" and m1_bos == "BEARISH"
+        mss = row["mss"]
+        bos = row["bos"]
 
-    return False
+        # 1. Détection d'un nouveau MSS
+        if mss in ("BULLISH", "BEARISH"):
+
+            # Un nouveau MSS remplace l'ancien
+            pending_mss = mss
+
+            # Le BOS doit être ultérieur au MSS
+            continue
+
+        # 2. Attendre un BOS dans le même sens
+        if pending_mss is not None:
+
+            if bos == pending_mss:
+
+                result.at[
+                    index,
+                    "entry_confirmation"
+                ] = (
+                    "BUY"
+                    if pending_mss == "BULLISH"
+                    else "SELL"
+                )
+
+                # Confirmation consommée
+                pending_mss = None
+
+    return result
