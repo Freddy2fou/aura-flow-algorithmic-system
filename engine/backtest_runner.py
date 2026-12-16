@@ -1,18 +1,18 @@
-# AURA FLOW — Backtest Runner
-# Version 0.1.0
+
+# AURA FLOW — Backtest Runner V2
 
 from engine.trade_manager import TradeManager
 
 
 def run_backtest(data, signal_function):
     """
-    Lance un backtest historique sur les bougies disponibles.
+    Lance un backtest historique.
 
     signal_function reçoit :
     - index : position de la bougie
-    - data : historique disponible jusqu'à cette bougie
+    - history : historique disponible jusqu'à cette bougie
 
-    Elle doit retourner un signal ou None.
+    Elle retourne un signal ou None.
     """
 
     manager = TradeManager()
@@ -21,16 +21,16 @@ def run_backtest(data, signal_function):
 
         candle = data.iloc[index]
 
-        # Mise à jour des trades ouverts
+        # 1. Mise à jour des positions ouvertes
         for trade in manager.trades[:]:
             manager.update_trade(trade, candle)
 
-        # Aucun nouveau trade si une position est ouverte
+        # 2. Une seule position à la fois
         if any(t.status == "OPEN" for t in manager.trades):
             continue
 
-        # Analyse du marché
-        history = data.iloc[:index + 1]
+        # 3. Historique disponible à cet instant
+        history = data.iloc[:index + 1].copy()
 
         signal = signal_function(index, history)
 
@@ -41,29 +41,31 @@ def run_backtest(data, signal_function):
             "direction",
             "entry",
             "stop_loss",
-            "take_profit"
+            "structural_target"
         ]
 
         if not all(key in signal for key in required):
-            raise ValueError("Incomplete trading signal")
+            raise ValueError(
+                "Signal incomplet : données obligatoires manquantes."
+            )
 
-        # Ouverture de la simulation
+        # 4. Ouverture de la position simulée
         manager.open_trade(
             direction=signal["direction"],
             entry=signal["entry"],
             stop_loss=signal["stop_loss"],
-            take_profit=signal["take_profit"]
+            structural_target=signal["structural_target"]
         )
 
     return manager.get_summary()
 
 
 def print_backtest_report(results):
-    """Affiche le résumé du backtest."""
 
     print("\n===== AURA FLOW BACKTEST =====")
     print("Total trades :", results["total_trades"])
     print("Trades gagnants :", results["wins"])
     print("Trades perdants :", results["losses"])
     print("Trades ouverts :", results["open_trades"])
+    print("Résultat total :", results["total_r"], "R")
     print("==============================")
