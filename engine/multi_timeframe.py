@@ -1,3 +1,4 @@
+
 # AURA FLOW — Multi-Timeframe Manager
 
 import pandas as pd
@@ -12,9 +13,9 @@ TIMEFRAMES = {
 
 def prepare_timeframe(data, timeframe):
     """
-    Transforme les données M1 en H4 ou M15.
-    Les données doivent contenir :
-    time, open, high, low, close.
+    Construit les bougies depuis les données M1.
+    Les timestamps représentent l'ouverture des bougies.
+    Seules les bougies H4/M15 terminées sont conservées.
     """
 
     if timeframe not in TIMEFRAMES:
@@ -26,13 +27,13 @@ def prepare_timeframe(data, timeframe):
         raise ValueError("Colonnes OHLC manquantes.")
 
     candles = data.copy()
-
     candles["time"] = pd.to_datetime(candles["time"])
-    candles = candles.sort_values("time")
-    candles = candles.set_index("time")
+    candles = candles.sort_values("time").set_index("time")
 
     if timeframe == "M1":
         return candles.reset_index()
+
+    duration = pd.Timedelta(TIMEFRAMES[timeframe])
 
     result = candles.resample(
         TIMEFRAMES[timeframe],
@@ -43,15 +44,18 @@ def prepare_timeframe(data, timeframe):
         "high": "max",
         "low": "min",
         "close": "last"
-    })
+    }).dropna()
 
-    result = result.dropna().reset_index()
+    last_m1_close = candles.index.max() + pd.Timedelta(minutes=1)
 
-    return result
+    result = result[
+        result.index + duration <= last_m1_close
+    ]
+
+    return result.reset_index()
 
 
 def prepare_all_timeframes(m1_data):
-
     return {
         "H4": prepare_timeframe(m1_data, "H4"),
         "M15": prepare_timeframe(m1_data, "M15"),
