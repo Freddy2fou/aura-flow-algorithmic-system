@@ -65,11 +65,20 @@ class TestAuraPositionManager(unittest.TestCase):
 
     def test_3r_before_structural_target(self):
         position = self.create_buy()
+        position.structural_target = 150
 
-        update_position(position, 120)
         update_position(position, 130)
 
+        self.assertTrue(position.reached_3r)
+        self.assertFalse(position.reached_structural_target)
+        self.assertFalse(position.closed)
+        self.assertEqual(position.remaining_volume, 0.5)
+
+        update_position(position, 150)
+
+        self.assertTrue(position.reached_structural_target)
         self.assertTrue(position.closed)
+        self.assertEqual(position.remaining_volume, 0)
 
     def test_structural_target_before_3r(self):
         position = self.create_buy()
@@ -82,6 +91,7 @@ class TestAuraPositionManager(unittest.TestCase):
 
         update_position(position, 130)
 
+        self.assertTrue(position.reached_3r)
         self.assertTrue(position.closed)
 
     def test_stop_loss_closes_position(self):
