@@ -1,72 +1,64 @@
 
-# AURA FLOW — Multi-Timeframe Manager
+# AURA FLOW — Multi-Timeframe Tests
 
+import unittest
 import pandas as pd
 
-
-TIMEFRAMES = {
-    "H4": "4h",
-    "M15": "15min",
-    "M1": "1min"
-}
+from engine.multi_timeframe import (
+    prepare_timeframe,
+    prepare_all_timeframes
+)
 
 
-def prepare_timeframe(data, timeframe):
-    """
-    Construit les bougies depuis les données M1.
-
-    Les timestamps représentent l'ouverture des bougies.
-    Seules les bougies M15/H4 entièrement terminées
-    sont conservées.
-    """
-
-    if timeframe not in TIMEFRAMES:
-        raise ValueError("Timeframe non reconnu.")
-
-    required = ["time", "open", "high", "low", "close"]
-
-    if not all(col in data.columns for col in required):
-        raise ValueError("Colonnes OHLC manquantes.")
-
-    candles = data.copy()
-
-    candles["time"] = pd.to_datetime(candles["time"])
-    candles = candles.sort_values("time")
-    candles = candles.set_index("time")
-
-    if timeframe == "M1":
-        return candles.reset_index()
-
-    duration = pd.Timedelta(TIMEFRAMES[timeframe])
-
-    result = candles.resample(
-        TIMEFRAMES[timeframe],
-        label="left",
-        closed="left"
-    ).agg({
-        "open": "first",
-        "high": "max",
-        "low": "min",
-        "close": "last"
+def make_data(periods):
+    return pd.DataFrame({
+        "time": pd.date_range(
+            "2026-01-01 00:00",
+            periods=periods,
+            freq="min"
+        ),
+        "open": range(100, 100 + periods),
+        "high": range(102, 102 + periods),
+        "low": range(99, 99 + periods),
+        "close": range(101, 101 + periods)
     })
 
-    result = result.dropna()
 
-    # Une bougie est complète si sa fin
-    # ne dépasse pas la fin de la dernière M1 disponible.
-    last_m1_close = candles.index.max() + pd.Timedelta(minutes=1)
+class TestMultiTimeframe(unittest.TestCase):
 
-    result = result[
-        result.index + duration <= last_m1_close
-    ]
+    def test_m1_keeps_original_candles(self):
+        data = make_data(240)
+        result = prepare_timeframe(data, "M1")
+        self.assertEqual(len(result), 240)
 
-    return result.reset_index()
+    def test_m15_only_complete_candles(self):
+        data = make_data(31)
+        result = prepare_timeframe(data, "M15")
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result.iloc[0]["open"], 100)
+        self.assertEqual(result.iloc[0]["high"], 116)
+        self.assertEqual(result.iloc[0]["low"], 99)
+        self.assertEqual(result.iloc[0]["close"], 115)
+
+    def test_h4_only_complete_candles(self):
+        data = make_data(241)
+        result = prepare_timeframe(data, "H4")
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result.iloc[0]["open"], 100)
+        self.assertEqual(result.iloc[0]["high"], 341)
+        self.assertEqual(result.iloc[0]["low"], 99)
+        self.assertEqual(result.iloc[0]["close"], 340)
+
+    def test_prepare_all_timeframes(self):
+        data = make_data(240)
+        result = prepare_all_timeframes(data)
+
+        self.assertEqual(len(result["M1"]), 240)
+        self.assertEqual(len(result["M15"]), 16)
+        self.assertEqual(len(result["H4"]), 1)
 
 
-def prepare_all_timeframes(m1_data):
-
-    return {
-        "H4": prepare_timeframe(m1_data, "H4"),
-        "M15": prepare_timeframe(m1_data, "M15"),
-        "M1": prepare_timeframe(m1_data, "M1")
-    }
+if __name__ == "__main__":
+    unittest.main()
