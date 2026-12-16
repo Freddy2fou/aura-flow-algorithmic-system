@@ -1,4 +1,5 @@
-# AURA FLOW — Scenario Selector
+
+# AURA FLOW — Scenario Selector V2
 
 
 def select_scenario(
@@ -6,10 +7,13 @@ def select_scenario(
     m15_direction,
     price_in_h4_zone,
     m15_sweep=None,
-    m1_confirmation=None
+    m1_mss=None,
+    m1_bos=None
 ):
+
     valid = ["BULLISH", "BEARISH"]
 
+    # 1. Vérification des directions
     if h4_bias not in valid or m15_direction not in valid:
         return {
             "scenario": "NO_SCENARIO",
@@ -18,17 +22,15 @@ def select_scenario(
             "reason": "Biais H4 ou direction M15 invalide."
         }
 
-    # 1. M15 aligné avec H4
+    # 2. Sélection du scénario
     if m15_direction == h4_bias:
         direction = m15_direction
         scenario = "M15_ALIGNED"
 
-    # 2. M15 opposé, hors zone H4
     elif not price_in_h4_zone:
         direction = m15_direction
         scenario = "M15_INDEPENDENT"
 
-    # 3. M15 opposé, dans une zone H4
     else:
         direction = h4_bias
         scenario = "H4_ZONE_REVERSAL"
@@ -47,18 +49,28 @@ def select_scenario(
                 "reason": "Prise de liquidité M15 attendue."
             }
 
-    # Confirmation M1 obligatoire
-    if m1_confirmation != direction:
+    # 3. Attente du MSS sur M1
+    if m1_mss != direction:
         return {
             "scenario": scenario,
             "direction": direction,
-            "status": "WAIT_FOR_M1_CONFIRMATION",
-            "reason": "Attente du MSS puis BOS confirmé sur M1."
+            "status": "WAIT_FOR_M1_MSS",
+            "reason": "Attente d'un MSS confirmé sur M1."
         }
 
+    # 4. Attente du BOS distinct sur M1
+    if m1_bos != direction:
+        return {
+            "scenario": scenario,
+            "direction": direction,
+            "status": "WAIT_FOR_M1_BOS",
+            "reason": "MSS validé. Attente d'un BOS distinct dans le même sens."
+        }
+
+    # 5. Entrée confirmée
     return {
         "scenario": scenario,
         "direction": direction,
         "status": "ENTRY_CONFIRMED",
-        "reason": "Scénario validé par la confirmation M1."
+        "reason": "MSS puis BOS confirmés sur M1."
     }
