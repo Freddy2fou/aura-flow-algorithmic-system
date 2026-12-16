@@ -1,5 +1,6 @@
+
 # AURA FLOW — Historical Data Loader
-# Version 0.1.0
+# Version 2.0.0
 
 import pandas as pd
 
@@ -14,7 +15,7 @@ REQUIRED_COLUMNS = [
 
 
 def load_market_data(file_path):
-    """Charge et vérifie les données historiques OHLC."""
+    """Charge et nettoie les données historiques OHLC."""
 
     data = pd.read_csv(file_path)
 
@@ -25,14 +26,16 @@ def load_market_data(file_path):
 
     if missing:
         raise ValueError(
-            f"Missing columns: {missing}"
+            f"Colonnes manquantes : {missing}"
         )
 
+    # Conversion des dates
     data["time"] = pd.to_datetime(
         data["time"],
         errors="coerce"
     )
 
+    # Conversion des prix
     numeric_columns = [
         "open", "high", "low", "close"
     ]
@@ -43,17 +46,21 @@ def load_market_data(file_path):
             errors="coerce"
         )
 
+    # Supprimer les lignes inexploitables
     data = data.dropna(
         subset=REQUIRED_COLUMNS
     )
 
+    # Trier chronologiquement
     data = data.sort_values("time")
 
+    # Supprimer les doublons
     data = data.drop_duplicates(
         subset="time",
         keep="last"
     )
 
+    # Vérifier la cohérence OHLC
     invalid_candles = (
         (data["high"] < data["low"]) |
         (data["high"] < data["open"]) |
