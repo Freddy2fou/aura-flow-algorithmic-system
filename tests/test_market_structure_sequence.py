@@ -34,8 +34,8 @@ class TestRealMarketStructureSequence(unittest.TestCase):
 
         result = detect_market_structure(data)
 
-        self.assertIsNone(result.loc[4, "mss"])
-        self.assertEqual(result.loc[4, "bos"], "BULLISH")
+        self.assertIsNone(result.loc[6, "mss"])
+        self.assertEqual(result.loc[6, "bos"], "BULLISH")
 
         self.assertFalse(
             validate_mss_bos_sequence(result, "BULLISH")
