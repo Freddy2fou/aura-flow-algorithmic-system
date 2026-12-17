@@ -1,5 +1,5 @@
 
-# AURA FLOW — Trade Manager Tests V4
+# AURA FLOW — Trade Manager Tests V5
 
 import unittest
 
@@ -35,9 +35,7 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.realized_r, 0)
 
     def test_sell_returns_to_entry_same_candle(self):
-        trade = self.manager.open_trade(
-            "SELL", 100, 101, 96
-        )
+        trade = self.manager.open_trade("SELL", 100, 101, 96)
         self.manager.update_trade(trade, {
             "high": 100,
             "low": 99
@@ -55,6 +53,29 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.remaining_volume, 0.5)
         self.assertEqual(self.trade.realized_r, 1.0)
 
+    def test_swing_at_2r_remaining_half_closes_at_3r(self):
+        trade = self.manager.open_trade("BUY", 100, 99, 102)
+
+        self.manager.update_trade(trade, {
+            "high": 102,
+            "low": 101
+        })
+
+        self.assertTrue(trade.partial_closed)
+        self.assertTrue(trade.reached_structural_target)
+        self.assertFalse(trade.reached_3r)
+        self.assertEqual(trade.status, "OPEN")
+        self.assertEqual(trade.remaining_volume, 0.5)
+
+        self.manager.update_trade(trade, {
+            "high": 103,
+            "low": 102.5
+        })
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 103)
+        self.assertEqual(trade.realized_r, 2.5)
+
     def test_3r_alone_does_not_close_trade(self):
         self.manager.update_trade(self.trade, {
             "high": 103,
@@ -63,9 +84,7 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.status, "OPEN")
 
     def test_target_alone_does_not_close_trade(self):
-        trade = self.manager.open_trade(
-            "BUY", 100, 99, 102.5
-        )
+        trade = self.manager.open_trade("BUY", 100, 99, 102.5)
         self.manager.update_trade(trade, {
             "high": 102.5,
             "low": 101
@@ -89,9 +108,8 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.realized_r, 3.0)
 
     def test_sell_trade_management(self):
-        trade = self.manager.open_trade(
-            "SELL", 100, 101, 96
-        )
+        trade = self.manager.open_trade("SELL", 100, 101, 96)
+
         self.manager.update_trade(trade, {
             "high": 99,
             "low": 97
@@ -119,15 +137,11 @@ class TestTradeManager(unittest.TestCase):
 
     def test_invalid_risk_is_rejected(self):
         with self.assertRaises(ValueError):
-            self.manager.open_trade(
-                "BUY", 100, 100, 104
-            )
+            self.manager.open_trade("BUY", 100, 100, 104)
 
     def test_target_below_2r_is_rejected(self):
         with self.assertRaises(ValueError):
-            self.manager.open_trade(
-                "BUY", 100, 99, 101.5
-            )
+            self.manager.open_trade("BUY", 100, 99, 101.5)
 
     def test_empty_summary(self):
         summary = TradeManager().get_summary()
