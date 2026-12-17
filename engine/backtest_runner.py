@@ -1,5 +1,5 @@
 
-# AURA FLOW — Backtest Runner V7
+# AURA FLOW — Backtest Runner V8
 
 from math import isfinite
 
@@ -95,18 +95,23 @@ def run_backtest(data, signal_function):
     return manager.get_summary()
 
 
-def run_backtest_with_timeframes(data, signal_function):
+def run_backtest_with_timeframes(data, signal_function=None):
     """
-    Version multi-timeframe du backtester.
+    Backtest multi-timeframe H4/M15/M1.
 
-    Le signal_function reçoit :
-    index, historique M1 disponible, dictionnaire H4/M15/M1.
+    Si aucune fonction n'est fournie,
+    le moteur AURA FLOW est utilisé automatiquement.
     """
 
     if "time" not in data.columns:
         raise ValueError(
             "La colonne time est obligatoire pour le backtest multi-timeframe."
         )
+
+    if signal_function is None:
+        from engine.aura_flow_strategy import generate_aura_flow_signal
+
+        signal_function = generate_aura_flow_signal
 
     def timeframe_signal(index, history):
         current_time = history.iloc[-1]["time"]
