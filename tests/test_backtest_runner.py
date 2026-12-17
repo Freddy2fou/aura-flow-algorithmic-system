@@ -1,5 +1,5 @@
 
-# AURA FLOW — Backtest Runner Tests V7
+# AURA FLOW — Backtest Runner Tests V8
 
 import unittest
 import pandas as pd
@@ -17,8 +17,8 @@ class TestBacktestRunner(unittest.TestCase):
     def test_runner_enters_at_next_candle_open(self):
         data = pd.DataFrame([
             {"open": 99.5, "high": 100, "low": 99.2, "close": 99.8},
-            {"open": 100, "high": 101, "low": 100.1, "close": 100.8},
-            {"open": 100.8, "high": 104, "low": 100.5, "close": 103.5}
+            {"open": 100, "high": 100.8, "low": 99.5, "close": 100.5},
+            {"open": 100.8, "high": 104, "low": 100.1, "close": 103.5}
         ])
 
         def signal_function(index, history):
