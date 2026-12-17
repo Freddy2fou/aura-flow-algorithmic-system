@@ -27,9 +27,9 @@ class TestRealMarketStructureSequence(unittest.TestCase):
 
     def test_first_break_without_previous_trend_is_not_mss(self):
         data = pd.DataFrame({
-            "high": [10, 12, 11, 10, 13, 12, 14],
-            "low": [8, 9, 9, 8, 10, 9, 11],
-            "close": [9, 11, 10, 9, 12, 11, 13]
+            "high": [9, 10, 12, 10, 11, 12, 14],
+            "low": [8, 9, 10, 8, 9, 10, 11],
+            "close": [8.5, 9.5, 11, 9, 10, 11, 13]
         })
 
         result = detect_market_structure(data)
