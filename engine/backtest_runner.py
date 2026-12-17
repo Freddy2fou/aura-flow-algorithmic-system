@@ -1,7 +1,10 @@
-# AURA FLOW — Backtest Runner V6
+
+# AURA FLOW — Backtest Runner V7
 
 from math import isfinite
+
 from engine.trade_manager import TradeManager
+from engine.multi_timeframe import prepare_timeframes_at
 
 
 def validate_market_data(data):
@@ -60,7 +63,7 @@ def run_backtest(data, signal_function):
             required = ["stop_loss", "structural_target"]
 
             if direction in ("BUY", "SELL") and all(
-                k in pending_signal for k in required
+                key in pending_signal for key in required
             ):
                 try:
                     manager.open_trade(
@@ -90,6 +93,36 @@ def run_backtest(data, signal_function):
             pending_signal = signal_data
 
     return manager.get_summary()
+
+
+def run_backtest_with_timeframes(data, signal_function):
+    """
+    Version multi-timeframe du backtester.
+
+    Le signal_function reçoit :
+    index, historique M1 disponible, dictionnaire H4/M15/M1.
+    """
+
+    if "time" not in data.columns:
+        raise ValueError(
+            "La colonne time est obligatoire pour le backtest multi-timeframe."
+        )
+
+    def timeframe_signal(index, history):
+        current_time = history.iloc[-1]["time"]
+
+        timeframes = prepare_timeframes_at(
+            history,
+            current_time
+        )
+
+        return signal_function(
+            index,
+            history,
+            timeframes
+        )
+
+    return run_backtest(data, timeframe_signal)
 
 
 def print_backtest_report(results):
