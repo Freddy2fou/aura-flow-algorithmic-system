@@ -1,11 +1,11 @@
-
-# AURA FLOW — Signal Engine V6
+# AURA FLOW — Signal Engine V7
 
 from engine.scenario_selector import select_scenario
 from engine.trade_filter import TradeSetup, validate_trade
 from engine.structure_sequence import validate_mss_bos_sequence
 from engine.m1_risk_levels import calculate_m1_stop_loss
 from engine.market_structure import detect_market_structure
+from engine.targets import identify_structural_target
 
 
 def generate_signal(
@@ -19,18 +19,19 @@ def generate_signal(
     entry=None,
     stop_loss=None,
     structural_target=None,
-    m1_data=None
+    m1_data=None,
+    h4_data=None,
+    m15_data=None
 ):
 
-    # 1. Déterminer la direction attendue
-    direction = (
-        h4_bias
-        if price_in_h4_zone and m15_direction != h4_bias
-        else m15_direction
-    )
-
-    # 2. Vérifier la séquence MSS puis BOS
+    # 1. Vérifier la séquence MSS puis BOS sur M1
     if m1_data is not None:
+
+        direction = (
+            h4_bias
+            if price_in_h4_zone and m15_direction != h4_bias
+            else m15_direction
+        )
 
         if direction not in ("BULLISH", "BEARISH"):
             sequence_valid = False
@@ -62,7 +63,6 @@ def generate_signal(
                 )
             )
 
-            # La séquence validée alimente le scénario.
             if sequence_valid:
                 m1_mss = direction
                 m1_bos = direction
@@ -77,7 +77,7 @@ def generate_signal(
             "reason": "Séquence MSS puis BOS non confirmée."
         }
 
-    # 3. Sélection du scénario
+    # 2. Sélection du scénario
     scenario = select_scenario(
         h4_bias=h4_bias,
         m15_direction=m15_direction,
@@ -94,46 +94,90 @@ def generate_signal(
             "reason": scenario["reason"]
         }
 
-    # 4. Déterminer BUY ou SELL
-    direction = (
-        "BUY"
-        if scenario["direction"] == "BULLISH"
-        else "SELL"
+    direction = scenario["direction"]
+
+    # 3. Déterminer BUY ou SELL
+    trade_direction = (
+        "BUY" if direction == "BULLISH" else "SELL"
     )
 
-    # 5. Calcul automatique du Stop Loss M1
+    # 4. Calcul automatique du Stop Loss M1
     if stop_loss is None and m1_data is not None:
 
         risk = calculate_m1_stop_loss(
             m1_data,
-            direction
+            trade_direction
         )
 
         if risk["status"] != "STOP_LOSS_CONFIRMED":
             return {
                 "signal": None,
                 "status": risk["status"],
-                "reason": (
-                    "Aucun swing M1 confirmé "
-                    "pour placer le Stop Loss."
-                )
+                "reason": "Aucun swing M1 confirmé pour le Stop Loss."
             }
 
         stop_loss = risk["stop_loss"]
 
-    # 6. Vérifier les prix
+    # 5. Choisir le timeframe de la cible
+    target_timeframe = (
+        "H4"
+        if scenario["scenario"] == "H4_ZONE_REVERSAL"
+        else "M15"
+    )
+
+    target_data = (
+        h4_data
+        if target_timeframe == "H4"
+        else m15_data
+    )
+
+    # 6. Calculer automatiquement la cible structurelle
+    if structural_target is None:
+
+        if target_data is None:
+            return {
+                "signal": None,
+                "status": "WAIT_FOR_STRUCTURAL_TARGET",
+                "reason": (
+                    "Historique "
+                    + target_timeframe
+                    + " nécessaire pour calculer la cible."
+                )
+            }
+
+        target_result = identify_structural_target(
+            target_data,
+            direction
+        )
+
+        if target_result["status"] != "STRUCTURAL_TARGET_CONFIRMED":
+            return {
+                "signal": None,
+                "status": "WAIT_FOR_STRUCTURAL_TARGET",
+                "reason": target_result.get(
+                    "reason",
+                    "Cible structurelle non confirmée."
+                ),
+                "target_timeframe": target_timeframe
+            }
+
+        structural_target = target_result["target"]
+
+    # 7. Vérifier les prix
     if any(value is None for value in (
-        entry, stop_loss, structural_target
+        entry,
+        stop_loss,
+        structural_target
     )):
         return {
             "signal": None,
             "status": "INVALID_PRICES",
-            "reason": "Prix d'entrée, stop ou cible manquant."
+            "reason": "Prix d'entrée, Stop Loss ou cible manquant."
         }
 
-    # 7. Valider le risque
+    # 8. Valider le risque
     setup = TradeSetup(
-        direction=direction,
+        direction=trade_direction,
         entry=entry,
         stop_loss=stop_loss,
         structural_target=structural_target
@@ -148,13 +192,14 @@ def generate_signal(
             "reason": validation["errors"]
         }
 
-    # 8. Signal confirmé
+    # 9. Signal confirmé
     return {
-        "signal": direction,
+        "signal": trade_direction,
         "status": "ENTRY_CONFIRMED",
         "scenario": scenario["scenario"],
         "entry": entry,
         "stop_loss": stop_loss,
         "structural_target": structural_target,
+        "target_timeframe": target_timeframe,
         "risk_reward": validation["risk_reward"]
     }
