@@ -1,16 +1,73 @@
 
-# AURA FLOW — Backtest Runner
-# Version 5.0.0
+# AURA FLOW — Backtest Runner V6
+
+from math import isfinite
 
 from engine.trade_manager import TradeManager
 
 
+def validate_market_data(data):
+
+    required = ["open", "high", "low", "close"]
+
+    missing = [
+        column for column in required
+        if column not in data.columns
+    ]
+
+    if missing:
+        raise ValueError(
+            f"Colonnes OHLC manquantes : {missing}"
+        )
+
+    if data.empty:
+        raise ValueError("Le fichier historique est vide.")
+
+    for index, candle in data.iterrows():
+
+        try:
+            open_price = float(candle["open"])
+            high_price = float(candle["high"])
+            low_price = float(candle["low"])
+            close_price = float(candle["close"])
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"Valeur OHLC non numérique à la ligne {index}."
+            )
+
+        prices = [
+            open_price,
+            high_price,
+            low_price,
+            close_price
+        ]
+
+        if not all(isfinite(price) for price in prices):
+            raise ValueError(
+                f"Valeur OHLC invalide à la ligne {index}."
+            )
+
+        if high_price < max(open_price, close_price):
+            raise ValueError(
+                f"High incohérent à la ligne {index}."
+            )
+
+        if low_price > min(open_price, close_price):
+            raise ValueError(
+                f"Low incohérent à la ligne {index}."
+            )
+
+        if high_price < low_price:
+            raise ValueError(
+                f"Bougie OHLC incohérente à la ligne {index}."
+            )
+
+    return True
+
+
 def run_backtest(data, signal_function):
 
-    if "open" not in data.columns:
-        raise ValueError(
-            "Les données doivent contenir une colonne open."
-        )
+    validate_market_data(data)
 
     manager = TradeManager()
     pending_signal = None
