@@ -41,6 +41,16 @@ class TestRealMarketStructureSequence(unittest.TestCase):
             validate_mss_bos_sequence(result, "BULLISH")
         )
 
+    def test_opposite_bos_cancels_pending_mss(self):
+        data = pd.DataFrame({
+            "mss": ["BULLISH", None, None],
+            "bos": [None, "BEARISH", "BULLISH"]
+        })
+
+        self.assertFalse(
+            validate_mss_bos_sequence(data, "BULLISH")
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
