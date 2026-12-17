@@ -1,0 +1,31 @@
+
+name: AURA FLOW Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      data_file:
+        description: "Chemin du fichier CSV XAUUSD dans le dépôt"
+        required: true
+        type: string
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get repository
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run AURA FLOW Backtest
+        run: python run_backtest.py "${{ inputs.data_file }}"
