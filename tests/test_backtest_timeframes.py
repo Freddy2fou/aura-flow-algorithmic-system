@@ -1,5 +1,5 @@
 
-# AURA FLOW — Backtest Multi-Timeframe Tests
+# AURA FLOW — Multi-Timeframe Tests V2
 
 import unittest
 import pandas as pd
@@ -82,6 +82,14 @@ class TestBacktestTimeframes(unittest.TestCase):
 
         for index, m1_length in observations:
             self.assertEqual(m1_length, index + 1)
+
+    def test_default_runner_imports_aura_flow_connector(self):
+        data = make_data(10)
+
+        results = run_backtest_with_timeframes(data)
+
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["closed_trades"], 0)
 
 
 if __name__ == "__main__":
