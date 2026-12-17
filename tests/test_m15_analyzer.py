@@ -1,5 +1,5 @@
 
-# AURA FLOW — M15 Analyzer Tests
+# AURA FLOW — M15 Analyzer Tests V2
 
 import unittest
 from unittest.mock import patch
@@ -97,6 +97,27 @@ class TestM15Analyzer(unittest.TestCase):
 
         self.assertEqual(result["sweep"], "BUY_SIDE")
         self.assertEqual(result["direction"], "BEARISH")
+
+    @patch("engine.m15_analyzer.detect_market_structure")
+    @patch("engine.m15_analyzer.detect_liquidity_sweeps")
+    def test_new_opposite_mss_invalidates_old_direction(
+        self, mock_sweep, mock_structure
+    ):
+        mock_sweep.return_value = pd.DataFrame({
+            "liquidity_sweep": [
+                None, None, "SELL_SIDE", None, None
+            ]
+        })
+
+        mock_structure.return_value = pd.DataFrame({
+            "mss": [None, None, None, "BULLISH", "BEARISH"]
+        })
+
+        result = analyze_m15(self.data)
+
+        self.assertIsNone(result["direction"])
+        self.assertEqual(result["status"], "WAIT_FOR_M15_MSS")
+        self.assertEqual(result["last_mss"], "BEARISH")
 
     def test_empty_data_waits(self):
         result = analyze_m15(self.data.iloc[0:0])
