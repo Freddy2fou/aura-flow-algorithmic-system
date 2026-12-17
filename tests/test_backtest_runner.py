@@ -1,5 +1,5 @@
 
-# AURA FLOW — Backtest Runner Tests V4
+# AURA FLOW — Backtest Runner Tests V6
 
 import unittest
 import pandas as pd
@@ -17,7 +17,8 @@ class TestBacktestRunner(unittest.TestCase):
     def test_runner_enters_at_next_candle_open(self):
         data = pd.DataFrame([
             {"open": 99.5, "high": 100, "low": 99.2, "close": 99.8},
-            {"open": 100, "high": 104, "low": 101.5, "close": 103.5}
+            {"open": 100, "high": 101, "low": 99.5, "close": 100.8},
+            {"open": 100, "high": 104, "low": 99.5, "close": 103.5}
         ])
 
         def signal_function(index, history):
@@ -116,7 +117,6 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(calls, [0])
 
     def test_report_displays_all_performance_metrics(self):
-
         results = {
             "total_trades": 10,
             "closed_trades": 8,
@@ -138,8 +138,7 @@ class TestBacktestRunner(unittest.TestCase):
 
         expected_values = [
             "10", "8", "5", "2", "1",
-            "7.5", "0.9375",
-            "62.5"
+            "7.5", "0.9375", "62.5"
         ]
 
         for value in expected_values:
