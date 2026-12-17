@@ -1,5 +1,5 @@
 
-# AURA FLOW — Backtest Runner Tests V9
+# AURA FLOW — Backtest Runner Tests V10
 
 import unittest
 import pandas as pd
@@ -83,6 +83,26 @@ class TestBacktestRunner(unittest.TestCase):
 
         self.assertEqual(results["total_trades"], 0)
 
+    def test_gap_at_next_open_rejects_trade_below_2r(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 101, "low": 99.5, "close": 100.5},
+            {"open": 102, "high": 103, "low": 101.5, "close": 102.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["closed_trades"], 0)
+
     def test_runner_does_not_open_second_trade_while_first_is_open(self):
         data = pd.DataFrame([
             {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
@@ -136,17 +156,14 @@ class TestBacktestRunner(unittest.TestCase):
         run_backtest(data, signal_function)
 
         self.assertEqual(len(observations), 3)
-
         self.assertEqual(
             [item["index"] for item in observations],
             [0, 1, 2]
         )
-
         self.assertEqual(
             [item["length"] for item in observations],
             [1, 2, 3]
         )
-
         self.assertEqual(
             [item["last_close"] for item in observations],
             [10, 11, 12]
