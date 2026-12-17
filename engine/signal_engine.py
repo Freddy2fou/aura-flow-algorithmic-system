@@ -1,5 +1,5 @@
 
-# AURA FLOW — Signal Engine V5
+# AURA FLOW — Signal Engine V6
 
 from engine.scenario_selector import select_scenario
 from engine.trade_filter import TradeSetup, validate_trade
@@ -22,16 +22,19 @@ def generate_signal(
     m1_data=None
 ):
 
-    # 1. Vérification de la séquence MSS puis BOS
+    # 1. Déterminer la direction attendue
+    direction = (
+        h4_bias
+        if price_in_h4_zone and m15_direction != h4_bias
+        else m15_direction
+    )
+
+    # 2. Vérifier la séquence MSS puis BOS
     if m1_data is not None:
-        direction = (
-            h4_bias
-            if price_in_h4_zone and m15_direction != h4_bias
-            else m15_direction
-        )
 
         if direction not in ("BULLISH", "BEARISH"):
             sequence_valid = False
+
         else:
             sequence_data = m1_data
 
@@ -59,6 +62,11 @@ def generate_signal(
                 )
             )
 
+            # La séquence validée alimente le scénario.
+            if sequence_valid:
+                m1_mss = direction
+                m1_bos = direction
+
     else:
         sequence_valid = m1_sequence_valid is True
 
@@ -69,7 +77,7 @@ def generate_signal(
             "reason": "Séquence MSS puis BOS non confirmée."
         }
 
-    # 2. Sélection du scénario
+    # 3. Sélection du scénario
     scenario = select_scenario(
         h4_bias=h4_bias,
         m15_direction=m15_direction,
@@ -86,15 +94,16 @@ def generate_signal(
             "reason": scenario["reason"]
         }
 
-    # 3. Détermination du sens
+    # 4. Déterminer BUY ou SELL
     direction = (
         "BUY"
         if scenario["direction"] == "BULLISH"
         else "SELL"
     )
 
-    # 4. Calcul automatique du Stop Loss M1
+    # 5. Calcul automatique du Stop Loss M1
     if stop_loss is None and m1_data is not None:
+
         risk = calculate_m1_stop_loss(
             m1_data,
             direction
@@ -112,19 +121,17 @@ def generate_signal(
 
         stop_loss = risk["stop_loss"]
 
-    # 5. Vérification des prix
+    # 6. Vérifier les prix
     if any(value is None for value in (
         entry, stop_loss, structural_target
     )):
         return {
             "signal": None,
             "status": "INVALID_PRICES",
-            "reason": (
-                "Prix d'entrée, stop ou cible manquant."
-            )
+            "reason": "Prix d'entrée, stop ou cible manquant."
         }
 
-    # 6. Validation du risque
+    # 7. Valider le risque
     setup = TradeSetup(
         direction=direction,
         entry=entry,
@@ -141,7 +148,7 @@ def generate_signal(
             "reason": validation["errors"]
         }
 
-    # 7. Signal validé
+    # 8. Signal confirmé
     return {
         "signal": direction,
         "status": "ENTRY_CONFIRMED",
