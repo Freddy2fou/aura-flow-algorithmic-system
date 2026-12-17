@@ -1,5 +1,5 @@
 
-# AURA FLOW — Backtest Runner Tests V8
+# AURA FLOW — Backtest Runner Tests V9
 
 import unittest
 import pandas as pd
@@ -115,6 +115,42 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["total_trades"], 1)
         self.assertEqual(results["open_trades"], 1)
         self.assertEqual(calls, [0])
+
+    def test_signal_function_never_receives_future_candles(self):
+        data = pd.DataFrame([
+            {"open": 10, "high": 11, "low": 9, "close": 10},
+            {"open": 11, "high": 12, "low": 10, "close": 11},
+            {"open": 12, "high": 13, "low": 11, "close": 12}
+        ])
+
+        observations = []
+
+        def signal_function(index, history):
+            observations.append({
+                "index": index,
+                "length": len(history),
+                "last_close": history.iloc[-1]["close"]
+            })
+            return None
+
+        run_backtest(data, signal_function)
+
+        self.assertEqual(len(observations), 3)
+
+        self.assertEqual(
+            [item["index"] for item in observations],
+            [0, 1, 2]
+        )
+
+        self.assertEqual(
+            [item["length"] for item in observations],
+            [1, 2, 3]
+        )
+
+        self.assertEqual(
+            [item["last_close"] for item in observations],
+            [10, 11, 12]
+        )
 
     def test_report_displays_all_performance_metrics(self):
         results = {
