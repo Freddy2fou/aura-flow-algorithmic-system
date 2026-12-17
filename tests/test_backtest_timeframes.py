@@ -1,8 +1,9 @@
 
-# AURA FLOW — Multi-Timeframe Tests V2
+# AURA FLOW — Multi-Timeframe Tests V3
 
 import unittest
 import pandas as pd
+from unittest.mock import patch
 
 from engine.backtest_runner import run_backtest_with_timeframes
 
@@ -83,13 +84,37 @@ class TestBacktestTimeframes(unittest.TestCase):
         for index, m1_length in observations:
             self.assertEqual(m1_length, index + 1)
 
-    def test_default_runner_imports_aura_flow_connector(self):
-        data = make_data(10)
+    def test_default_runner_calls_real_strategy_connector(self):
+        data = make_data(241)
+        observations = []
 
-        results = run_backtest_with_timeframes(data)
+        def connector_spy(index, history, timeframes):
+            observations.append({
+                "index": index,
+                "h4": len(timeframes["H4"]),
+                "m15": len(timeframes["M15"]),
+                "m1": len(timeframes["M1"])
+            })
+            return None
+
+        with patch(
+            "engine.aura_flow_strategy.generate_aura_flow_signal",
+            side_effect=connector_spy
+        ) as connector:
+
+            results = run_backtest_with_timeframes(data)
+
+        self.assertTrue(connector.called)
+        self.assertTrue(observations)
+
+        last = observations[-1]
+
+        self.assertEqual(last["index"], 240)
+        self.assertEqual(last["h4"], 1)
+        self.assertEqual(last["m15"], 16)
+        self.assertEqual(last["m1"], 241)
 
         self.assertEqual(results["total_trades"], 0)
-        self.assertEqual(results["closed_trades"], 0)
 
 
 if __name__ == "__main__":
