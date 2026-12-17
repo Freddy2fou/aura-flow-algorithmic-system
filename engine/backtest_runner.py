@@ -1,151 +1,156 @@
 
-# AURA FLOW — Backtest Runner V6
+# AURA FLOW — Backtest Runner Tests V5
 
-from math import isfinite
+import unittest
+import pandas as pd
+from io import StringIO
+from contextlib import redirect_stdout
 
-from engine.trade_manager import TradeManager
+from engine.backtest_runner import (
+    run_backtest,
+    print_backtest_report
+)
 
 
-def validate_market_data(data):
+class TestBacktestRunner(unittest.TestCase):
 
-    required = ["open", "high", "low", "close"]
+    def test_runner_enters_at_next_candle_open(self):
+        data = pd.DataFrame([
+            {"open": 99.5, "high": 100, "low": 99.2, "close": 99.8},
+            {"open": 100, "high": 101, "low": 100.5, "close": 100.8},
+            {"open": 101, "high": 104, "low": 101.5, "close": 103.5}
+        ])
 
-    missing = [
-        column for column in required
-        if column not in data.columns
-    ]
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104
+                }
+            return None
 
-    if missing:
-        raise ValueError(
-            f"Colonnes OHLC manquantes : {missing}"
-        )
+        results = run_backtest(data, signal_function)
 
-    if data.empty:
-        raise ValueError("Le fichier historique est vide.")
+        self.assertEqual(results["total_trades"], 1)
+        self.assertEqual(results["wins"], 1)
+        self.assertEqual(results["losses"], 0)
+        self.assertEqual(results["total_r"], 3.0)
 
-    for index, candle in data.iterrows():
+    def test_runner_ignores_no_signal(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100, "low": 99, "close": 99.5},
+            {"open": 99.5, "high": 101, "low": 99.2, "close": 100}
+        ])
 
-        try:
-            open_price = float(candle["open"])
-            high_price = float(candle["high"])
-            low_price = float(candle["low"])
-            close_price = float(candle["close"])
-        except (TypeError, ValueError):
-            raise ValueError(
-                f"Valeur OHLC non numérique à la ligne {index}."
-            )
+        results = run_backtest(data, lambda index, history: None)
 
-        prices = [
-            open_price,
-            high_price,
-            low_price,
-            close_price
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["wins"], 0)
+
+    def test_signal_on_last_candle_is_not_executed(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 101, "low": 99, "close": 100.5}
+        ])
+
+        def signal_function(index, history):
+            return {
+                "signal": "BUY",
+                "stop_loss": 99,
+                "structural_target": 104
+            }
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+
+    def test_invalid_signal_is_rejected(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"open": 100, "high": 101, "low": 99.5, "close": 100.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 100,
+                    "structural_target": 104
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+
+    def test_runner_does_not_open_second_trade_while_first_is_open(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"open": 100, "high": 100.8, "low": 99.5, "close": 100.5}
+        ])
+
+        calls = []
+
+        def signal_function(index, history):
+            calls.append(index)
+
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104
+                }
+
+            if index == 1:
+                return {
+                    "signal": "SELL",
+                    "stop_loss": 101,
+                    "structural_target": 96
+                }
+
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 1)
+        self.assertEqual(results["open_trades"], 1)
+        self.assertEqual(calls, [0])
+
+    def test_report_displays_all_performance_metrics(self):
+
+        results = {
+            "total_trades": 10,
+            "closed_trades": 8,
+            "wins": 5,
+            "losses": 2,
+            "breakeven": 1,
+            "open_trades": 2,
+            "win_rate": 62.5,
+            "total_r": 7.5,
+            "average_r": 0.9375
+        }
+
+        output = StringIO()
+
+        with redirect_stdout(output):
+            print_backtest_report(results)
+
+        report = output.getvalue()
+
+        expected_values = [
+            "10", "8", "5", "2", "1",
+            "7.5", "0.9375",
+            "62.5"
         ]
 
-        if not all(isfinite(price) for price in prices):
-            raise ValueError(
-                f"Valeur OHLC invalide à la ligne {index}."
-            )
+        for value in expected_values:
+            self.assertIn(value, report)
 
-        if high_price < max(open_price, close_price):
-            raise ValueError(
-                f"High incohérent à la ligne {index}."
-            )
-
-        if low_price > min(open_price, close_price):
-            raise ValueError(
-                f"Low incohérent à la ligne {index}."
-            )
-
-        if high_price < low_price:
-            raise ValueError(
-                f"Bougie OHLC incohérente à la ligne {index}."
-            )
-
-    return True
+        self.assertIn("AURA FLOW BACKTEST", report)
+        self.assertIn("Trades clôturés", report)
+        self.assertIn("Taux de réussite", report)
+        self.assertIn("Résultat total", report)
 
 
-def run_backtest(data, signal_function):
-
-    validate_market_data(data)
-
-    manager = TradeManager()
-    pending_signal = None
-
-    for index in range(len(data)):
-
-        candle = data.iloc[index]
-
-        # 1. Exécution du signal précédent à l'ouverture
-        if (
-            pending_signal is not None
-            and not any(
-                t.status == "OPEN" for t in manager.trades
-            )
-        ):
-            direction = pending_signal.get(
-                "direction",
-                pending_signal.get("signal")
-            )
-
-            required = [
-                "stop_loss",
-                "structural_target"
-            ]
-
-            if (
-                direction in ("BUY", "SELL")
-                and all(k in pending_signal for k in required)
-            ):
-                try:
-                    manager.open_trade(
-                        direction=direction,
-                        entry=float(candle["open"]),
-                        stop_loss=float(pending_signal["stop_loss"]),
-                        structural_target=float(
-                            pending_signal["structural_target"]
-                        )
-                    )
-                except (ValueError, TypeError):
-                    pass
-
-        pending_signal = None
-
-        # 2. Mise à jour des positions
-        for trade in manager.trades[:]:
-            if trade.status == "OPEN":
-                manager.update_trade(trade, candle)
-
-        # 3. Pas de nouveau signal si une position est ouverte
-        if any(t.status == "OPEN" for t in manager.trades):
-            continue
-
-        # 4. Analyse à la clôture de la bougie
-        history = data.iloc[:index + 1].copy()
-        signal_data = signal_function(index, history)
-
-        if signal_data is not None:
-            pending_signal = signal_data
-
-    return manager.get_summary()
-
-
-def print_backtest_report(results):
-
-    print("\n================================")
-    print("       AURA FLOW BACKTEST")
-    print("================================")
-
-    print("Total des trades :", results["total_trades"])
-    print("Trades clôturés :", results["closed_trades"])
-    print("Trades gagnants :", results["wins"])
-    print("Trades perdants :", results["losses"])
-    print("Breakeven :", results["breakeven"])
-    print("Trades ouverts :", results["open_trades"])
-
-    print("--------------------------------")
-    print("Taux de réussite :", results["win_rate"], "%")
-    print("Résultat total :", results["total_r"], "R")
-    print("Moyenne par trade :", results["average_r"], "R")
-
-    print("================================\n")
+if __name__ == "__main__":
+    unittest.main()
