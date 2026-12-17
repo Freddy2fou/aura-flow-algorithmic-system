@@ -1,129 +1,96 @@
 
-# AURA FLOW — M15 Analyzer Tests V2
+# AURA FLOW — M15 Analyzer
+# Version 1.1.0
 
-import unittest
-from unittest.mock import patch
-
-import pandas as pd
-
-from engine.m15_analyzer import analyze_m15
+from engine.liquidity_sweep import detect_liquidity_sweeps
+from engine.market_structure import detect_market_structure
 
 
-class TestM15Analyzer(unittest.TestCase):
+def analyze_m15(data, swing_lookback=2):
+    """
+    Détermine la direction M15 à partir :
+    1. De la dernière prise de liquidité.
+    2. Du dernier MSS confirmé après cette prise.
 
-    def setUp(self):
-        self.data = pd.DataFrame({
-            "high": [10, 12, 11, 13, 14],
-            "low": [8, 9, 8, 10, 11],
-            "close": [9, 11, 10, 12, 13]
-        })
+    Le dernier MSS confirmé est prioritaire.
+    Un ancien MSS ne peut pas maintenir un scénario
+    si un MSS opposé apparaît ensuite.
+    """
 
-    @patch("engine.m15_analyzer.detect_market_structure")
-    @patch("engine.m15_analyzer.detect_liquidity_sweeps")
-    def test_sell_side_sweep_then_bullish_mss(
-        self, mock_sweep, mock_structure
-    ):
-        mock_sweep.return_value = pd.DataFrame({
-            "liquidity_sweep": [
-                None, None, "SELL_SIDE", None, None
-            ]
-        })
+    required = ["high", "low", "close"]
 
-        mock_structure.return_value = pd.DataFrame({
-            "mss": [None, None, None, None, "BULLISH"]
-        })
+    if not all(column in data.columns for column in required):
+        raise ValueError("Colonnes High/Low/Close manquantes.")
 
-        result = analyze_m15(self.data)
+    if data.empty:
+        return {
+            "direction": None,
+            "sweep": None,
+            "status": "WAIT_FOR_M15_DATA"
+        }
 
-        self.assertEqual(result["direction"], "BULLISH")
-        self.assertEqual(result["status"], "M15_CONFIRMED")
+    sweeps = detect_liquidity_sweeps(
+        data,
+        swing_lookback=swing_lookback
+    )
 
-    @patch("engine.m15_analyzer.detect_market_structure")
-    @patch("engine.m15_analyzer.detect_liquidity_sweeps")
-    def test_buy_side_sweep_then_bearish_mss(
-        self, mock_sweep, mock_structure
-    ):
-        mock_sweep.return_value = pd.DataFrame({
-            "liquidity_sweep": [
-                None, "BUY_SIDE", None, None, None
-            ]
-        })
+    structure = detect_market_structure(
+        data,
+        left=swing_lookback,
+        right=swing_lookback
+    )
 
-        mock_structure.return_value = pd.DataFrame({
-            "mss": [None, None, "BEARISH", None, None]
-        })
+    valid_sweeps = [
+        (index, row["liquidity_sweep"])
+        for index, row in sweeps.iterrows()
+        if row["liquidity_sweep"] in ("BUY_SIDE", "SELL_SIDE")
+    ]
 
-        result = analyze_m15(self.data)
+    if not valid_sweeps:
+        return {
+            "direction": None,
+            "sweep": None,
+            "status": "WAIT_FOR_M15_SWEEP"
+        }
 
-        self.assertEqual(result["direction"], "BEARISH")
-        self.assertEqual(result["status"], "M15_CONFIRMED")
+    sweep_index, sweep_type = valid_sweeps[-1]
 
-    @patch("engine.m15_analyzer.detect_market_structure")
-    @patch("engine.m15_analyzer.detect_liquidity_sweeps")
-    def test_mss_before_sweep_is_rejected(
-        self, mock_sweep, mock_structure
-    ):
-        mock_sweep.return_value = pd.DataFrame({
-            "liquidity_sweep": [
-                None, None, "SELL_SIDE", None, None
-            ]
-        })
+    expected_direction = (
+        "BEARISH" if sweep_type == "BUY_SIDE"
+        else "BULLISH"
+    )
 
-        mock_structure.return_value = pd.DataFrame({
-            "mss": ["BULLISH", None, None, None, None]
-        })
+    later_mss = structure.loc[
+        structure.index > sweep_index
+    ]
 
-        result = analyze_m15(self.data)
+    confirmed_mss = later_mss[
+        later_mss["mss"].isin(("BULLISH", "BEARISH"))
+    ]
 
-        self.assertIsNone(result["direction"])
-        self.assertEqual(result["status"], "WAIT_FOR_M15_MSS")
+    if confirmed_mss.empty:
+        return {
+            "direction": None,
+            "sweep": sweep_type,
+            "status": "WAIT_FOR_M15_MSS"
+        }
 
-    @patch("engine.m15_analyzer.detect_market_structure")
-    @patch("engine.m15_analyzer.detect_liquidity_sweeps")
-    def test_latest_sweep_is_used(
-        self, mock_sweep, mock_structure
-    ):
-        mock_sweep.return_value = pd.DataFrame({
-            "liquidity_sweep": [
-                None, "SELL_SIDE", None, "BUY_SIDE", None
-            ]
-        })
+    last_mss = confirmed_mss.iloc[-1]["mss"]
+    last_mss_index = confirmed_mss.index[-1]
 
-        mock_structure.return_value = pd.DataFrame({
-            "mss": [None, None, "BULLISH", None, "BEARISH"]
-        })
+    if last_mss != expected_direction:
+        return {
+            "direction": None,
+            "sweep": sweep_type,
+            "status": "WAIT_FOR_M15_MSS",
+            "last_mss": last_mss,
+            "mss_index": last_mss_index
+        }
 
-        result = analyze_m15(self.data)
-
-        self.assertEqual(result["sweep"], "BUY_SIDE")
-        self.assertEqual(result["direction"], "BEARISH")
-
-    @patch("engine.m15_analyzer.detect_market_structure")
-    @patch("engine.m15_analyzer.detect_liquidity_sweeps")
-    def test_new_opposite_mss_invalidates_old_direction(
-        self, mock_sweep, mock_structure
-    ):
-        mock_sweep.return_value = pd.DataFrame({
-            "liquidity_sweep": [
-                None, None, "SELL_SIDE", None, None
-            ]
-        })
-
-        mock_structure.return_value = pd.DataFrame({
-            "mss": [None, None, None, "BULLISH", "BEARISH"]
-        })
-
-        result = analyze_m15(self.data)
-
-        self.assertIsNone(result["direction"])
-        self.assertEqual(result["status"], "WAIT_FOR_M15_MSS")
-        self.assertEqual(result["last_mss"], "BEARISH")
-
-    def test_empty_data_waits(self):
-        result = analyze_m15(self.data.iloc[0:0])
-
-        self.assertEqual(result["status"], "WAIT_FOR_M15_DATA")
-
-
-if __name__ == "__main__":
-    unittest.main()
+    return {
+        "direction": expected_direction,
+        "sweep": sweep_type,
+        "status": "M15_CONFIRMED",
+        "sweep_index": sweep_index,
+        "mss_index": last_mss_index
+    }
