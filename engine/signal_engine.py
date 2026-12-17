@@ -1,10 +1,11 @@
 
-# AURA FLOW — Signal Engine V4
+# AURA FLOW — Signal Engine V5
 
 from engine.scenario_selector import select_scenario
 from engine.trade_filter import TradeSetup, validate_trade
 from engine.structure_sequence import validate_mss_bos_sequence
 from engine.m1_risk_levels import calculate_m1_stop_loss
+from engine.market_structure import detect_market_structure
 
 
 def generate_signal(
@@ -21,7 +22,7 @@ def generate_signal(
     m1_data=None
 ):
 
-    # 1. Vérification de la séquence M1
+    # 1. Vérification de la séquence MSS puis BOS
     if m1_data is not None:
         direction = (
             h4_bias
@@ -29,10 +30,35 @@ def generate_signal(
             else m15_direction
         )
 
-        sequence_valid = validate_mss_bos_sequence(
-            m1_data,
-            direction
-        )
+        if direction not in ("BULLISH", "BEARISH"):
+            sequence_valid = False
+        else:
+            sequence_data = m1_data
+
+            if not all(
+                column in sequence_data.columns
+                for column in ("mss", "bos")
+            ):
+                required = ("high", "low", "close")
+
+                if all(
+                    column in sequence_data.columns
+                    for column in required
+                ):
+                    sequence_data = detect_market_structure(
+                        sequence_data
+                    )
+                else:
+                    sequence_data = None
+
+            sequence_valid = (
+                sequence_data is not None
+                and validate_mss_bos_sequence(
+                    sequence_data,
+                    direction
+                )
+            )
+
     else:
         sequence_valid = m1_sequence_valid is True
 
@@ -78,7 +104,10 @@ def generate_signal(
             return {
                 "signal": None,
                 "status": risk["status"],
-                "reason": "Aucun swing M1 confirmé pour placer le Stop Loss."
+                "reason": (
+                    "Aucun swing M1 confirmé "
+                    "pour placer le Stop Loss."
+                )
             }
 
         stop_loss = risk["stop_loss"]
@@ -90,7 +119,9 @@ def generate_signal(
         return {
             "signal": None,
             "status": "INVALID_PRICES",
-            "reason": "Prix d'entrée, stop ou cible manquant."
+            "reason": (
+                "Prix d'entrée, stop ou cible manquant."
+            )
         }
 
     # 6. Validation du risque
