@@ -1,9 +1,10 @@
 
-# AURA FLOW — Signal Engine V3
+# AURA FLOW — Signal Engine V4
 
 from engine.scenario_selector import select_scenario
 from engine.trade_filter import TradeSetup, validate_trade
 from engine.structure_sequence import validate_mss_bos_sequence
+from engine.m1_risk_levels import calculate_m1_stop_loss
 
 
 def generate_signal(
@@ -59,7 +60,30 @@ def generate_signal(
             "reason": scenario["reason"]
         }
 
-    # 3. Vérification des prix
+    # 3. Détermination du sens
+    direction = (
+        "BUY"
+        if scenario["direction"] == "BULLISH"
+        else "SELL"
+    )
+
+    # 4. Calcul automatique du Stop Loss M1
+    if stop_loss is None and m1_data is not None:
+        risk = calculate_m1_stop_loss(
+            m1_data,
+            direction
+        )
+
+        if risk["status"] != "STOP_LOSS_CONFIRMED":
+            return {
+                "signal": None,
+                "status": risk["status"],
+                "reason": "Aucun swing M1 confirmé pour placer le Stop Loss."
+            }
+
+        stop_loss = risk["stop_loss"]
+
+    # 5. Vérification des prix
     if any(value is None for value in (
         entry, stop_loss, structural_target
     )):
@@ -69,14 +93,7 @@ def generate_signal(
             "reason": "Prix d'entrée, stop ou cible manquant."
         }
 
-    # 4. Détermination du sens
-    direction = (
-        "BUY"
-        if scenario["direction"] == "BULLISH"
-        else "SELL"
-    )
-
-    # 5. Validation du risque
+    # 6. Validation du risque
     setup = TradeSetup(
         direction=direction,
         entry=entry,
@@ -93,7 +110,7 @@ def generate_signal(
             "reason": validation["errors"]
         }
 
-    # 6. Signal validé
+    # 7. Signal validé
     return {
         "signal": direction,
         "status": "ENTRY_CONFIRMED",
