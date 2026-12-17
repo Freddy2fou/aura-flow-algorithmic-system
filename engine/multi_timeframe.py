@@ -1,5 +1,5 @@
 
-# AURA FLOW — Multi-Timeframe Manager
+# AURA FLOW — Multi-Timeframe Manager V2
 
 import pandas as pd
 
@@ -15,7 +15,7 @@ def prepare_timeframe(data, timeframe):
     """
     Construit les bougies depuis les données M1.
     Les timestamps représentent l'ouverture des bougies.
-    Seules les bougies H4/M15 terminées sont conservées.
+    Seules les bougies terminées sont conservées.
     """
 
     if timeframe not in TIMEFRAMES:
@@ -61,3 +61,27 @@ def prepare_all_timeframes(m1_data):
         "M15": prepare_timeframe(m1_data, "M15"),
         "M1": prepare_timeframe(m1_data, "M1")
     }
+
+
+def prepare_timeframes_at(m1_data, current_time):
+    """
+    Prépare les timeframes uniquement avec les données
+    disponibles à l'instant de la décision M1.
+    """
+
+    if "time" not in m1_data.columns:
+        raise ValueError("Colonne time manquante.")
+
+    candles = m1_data.copy()
+    candles["time"] = pd.to_datetime(candles["time"])
+
+    decision_time = pd.to_datetime(current_time)
+
+    available_data = candles[
+        candles["time"] <= decision_time
+    ].copy()
+
+    if available_data.empty:
+        raise ValueError("Aucune donnée disponible à cet instant.")
+
+    return prepare_all_timeframes(available_data)
