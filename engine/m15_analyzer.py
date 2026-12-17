@@ -1,6 +1,6 @@
 
 # AURA FLOW — M15 Analyzer
-# Version 1.0.0
+# Version 1.1.0
 
 from engine.liquidity_sweep import detect_liquidity_sweeps
 from engine.market_structure import detect_market_structure
@@ -9,8 +9,12 @@ from engine.market_structure import detect_market_structure
 def analyze_m15(data, swing_lookback=2):
     """
     Détermine la direction M15 à partir :
-    1. D'une prise de liquidité confirmée.
-    2. D'un MSS confirmé après cette prise.
+    1. De la dernière prise de liquidité.
+    2. Du dernier MSS confirmé après cette prise.
+
+    Le dernier MSS confirmé est prioritaire.
+    Un ancien MSS ne peut pas maintenir un scénario
+    si un MSS opposé apparaît ensuite.
     """
 
     required = ["high", "low", "close"]
@@ -61,7 +65,7 @@ def analyze_m15(data, swing_lookback=2):
     ]
 
     confirmed_mss = later_mss[
-        later_mss["mss"] == expected_direction
+        later_mss["mss"].isin(("BULLISH", "BEARISH"))
     ]
 
     if confirmed_mss.empty:
@@ -71,10 +75,22 @@ def analyze_m15(data, swing_lookback=2):
             "status": "WAIT_FOR_M15_MSS"
         }
 
+    last_mss = confirmed_mss.iloc[-1]["mss"]
+    last_mss_index = confirmed_mss.index[-1]
+
+    if last_mss != expected_direction:
+        return {
+            "direction": None,
+            "sweep": sweep_type,
+            "status": "WAIT_FOR_M15_MSS",
+            "last_mss": last_mss,
+            "mss_index": last_mss_index
+        }
+
     return {
         "direction": expected_direction,
         "sweep": sweep_type,
         "status": "M15_CONFIRMED",
         "sweep_index": sweep_index,
-        "mss_index": confirmed_mss.index[-1]
+        "mss_index": last_mss_index
     }
