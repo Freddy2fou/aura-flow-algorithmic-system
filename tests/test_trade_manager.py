@@ -404,5 +404,34 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.realized_r, 2.25)
 
 
+
+    def test_non_finite_exit_price_is_rejected_without_mutating_trade(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            manager = TradeManager()
+            trade = manager.open_trade("BUY", 100, 99, 104)
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "Exit price"):
+                    manager.close_trade(trade, value, "TP")
+                self.assertEqual(trade.status, "OPEN")
+                self.assertEqual(manager.balance, 1000.0)
+
+    def test_invalid_candle_range_is_rejected_without_mutating_trade(self):
+        invalid_candles = [
+            {"high": 100, "low": 101},
+            {"high": float("inf"), "low": 99},
+            {"high": float("nan"), "low": 99},
+            {"low": 99},
+        ]
+        for candle in invalid_candles:
+            manager = TradeManager()
+            trade = manager.open_trade("BUY", 100, 99, 104)
+            with self.subTest(candle=candle):
+                with self.assertRaises(ValueError):
+                    manager.update_trade(trade, candle)
+                self.assertEqual(trade.status, "OPEN")
+                self.assertEqual(trade.realized_r, 0.0)
+                self.assertEqual(manager.balance, 1000.0)
+
+
 if __name__ == "__main__":
     unittest.main()
