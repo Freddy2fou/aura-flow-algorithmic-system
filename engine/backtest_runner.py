@@ -38,6 +38,30 @@ def validate_market_data(data):
 
     open_prices, high_prices, low_prices, close_prices = values.T
 
+    if (values <= 0).any():
+        row, column = np.argwhere(values <= 0)[0]
+        raise ValueError(
+            f"Prix OHLC nul ou négatif à la ligne {data.index[row]} "
+            f"({required[column]})."
+        )
+
+    if "time" in data.columns:
+        timestamps = pd.to_datetime(data["time"], errors="coerce")
+        if timestamps.isna().any():
+            row = int(np.flatnonzero(timestamps.isna().to_numpy())[0])
+            raise ValueError(
+                f"Horodatage invalide ou manquant à la ligne {data.index[row]}."
+            )
+        if timestamps.duplicated().any():
+            row = int(np.flatnonzero(timestamps.duplicated().to_numpy())[0])
+            raise ValueError(
+                f"Horodatage en double à la ligne {data.index[row]}."
+            )
+        if not timestamps.is_monotonic_increasing:
+            raise ValueError(
+                "Les données doivent être strictement chronologiques."
+            )
+
     bad_high = high_prices < np.maximum(open_prices, close_prices)
     if bad_high.any():
         row = int(np.flatnonzero(bad_high)[0])
