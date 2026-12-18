@@ -104,7 +104,11 @@ def run_backtest(data, signal_function, signal_indices=None):
             "open": opens[index],
             "high": highs[index],
             "low": lows[index],
-            "close": closes[index]
+            "close": closes[index],
+            "time": (
+                pd.Timestamp(timestamps[index]).isoformat()
+                if timestamps is not None else None
+            )
         }
 
         is_gap = (
@@ -121,7 +125,8 @@ def run_backtest(data, signal_function, signal_indices=None):
                     active_trade,
                     float(candle["open"]),
                     "GAP_EXIT",
-                    exit_reason="GAP_EXIT"
+                    exit_reason="GAP_EXIT",
+                    exit_time=candle["time"]
                 )
                 gap_exits += 1
             active_trade = None
@@ -147,7 +152,8 @@ def run_backtest(data, signal_function, signal_indices=None):
                         stop_loss=float(pending_signal["stop_loss"]),
                         structural_target=float(
                             pending_signal["structural_target"]
-                        )
+                        ),
+                        entry_time=candle["time"]
                     )
                 except (ValueError, TypeError):
                     active_trade = None
