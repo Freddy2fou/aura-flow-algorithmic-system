@@ -204,6 +204,72 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.exit_reason, "TP")
         self.assertEqual(trade.realized_r, 1.0)
 
+    def test_buy_stop_gap_fills_at_candle_open_not_stop(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {
+            "open": 97,
+            "high": 98,
+            "low": 96,
+            "time": "2025-01-02T10:01:00"
+        })
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 97)
+        self.assertEqual(trade.exit_reason, "GAP_STOP")
+        self.assertEqual(trade.realized_r, -3.0)
+        self.assertEqual(manager.balance, 970.0)
+
+    def test_sell_stop_gap_fills_at_candle_open_not_stop(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("SELL", 100, 101, 96)
+
+        manager.update_trade(trade, {
+            "open": 103,
+            "high": 104,
+            "low": 102,
+            "time": "2025-01-02T10:01:00"
+        })
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 103)
+        self.assertEqual(trade.exit_reason, "GAP_STOP")
+        self.assertEqual(trade.realized_r, -3.0)
+        self.assertEqual(manager.balance, 970.0)
+
+    def test_break_even_stop_gap_can_realize_a_loss(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+        trade.stop_loss = 100
+        trade.break_even_activated = True
+
+        manager.update_trade(trade, {
+            "open": 99.5,
+            "high": 100.5,
+            "low": 99,
+        })
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 99.5)
+        self.assertEqual(trade.exit_reason, "GAP_STOP")
+        self.assertEqual(trade.realized_r, -0.5)
+        self.assertEqual(manager.balance, 995.0)
+
+    def test_invalid_candle_open_is_rejected_without_mutation(self):
+        manager = TradeManager()
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        with self.assertRaisesRegex(ValueError, "Invalid candle open"):
+            manager.update_trade(trade, {
+                "open": 105,
+                "high": 104,
+                "low": 99.5
+            })
+
+        self.assertEqual(trade.status, "OPEN")
+        self.assertEqual(manager.balance, 1000.0)
+
     def test_stop_loss_priority(self):
         self.manager.update_trade(self.trade, {
             "high": 104,
