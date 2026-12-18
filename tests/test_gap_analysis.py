@@ -1,6 +1,5 @@
-
 # AURA FLOW — Gap Analysis Tests
-# Version 1.2.0
+# Version 1.3.0
 
 import unittest
 import pandas as pd
@@ -12,49 +11,49 @@ class TestGapAnalysis(unittest.TestCase):
 
     def test_no_gap(self):
         self.assertEqual(
-            classify_gap("2026-01-06 12:00", "2026-01-06 12:01"),
+            classify_gap("2026-01-06 15:00", "2026-01-06 15:01"),
             "no_gap"
         )
 
     def test_daily_closure_winter(self):
         self.assertEqual(
-            classify_gap("2026-01-06 16:59", "2026-01-06 18:00"),
+            classify_gap("2026-01-06 21:59", "2026-01-06 23:00"),
             "daily_closure_candidate"
         )
 
     def test_daily_closure_summer(self):
         self.assertEqual(
-            classify_gap("2026-07-07 15:59", "2026-07-07 17:00"),
+            classify_gap("2026-07-07 20:59", "2026-07-07 22:00"),
             "daily_closure_candidate"
         )
 
     def test_weekend_closure_summer(self):
         self.assertEqual(
-            classify_gap("2026-07-10 15:59", "2026-07-12 17:00"),
+            classify_gap("2026-07-10 20:59", "2026-07-12 21:00"),
             "weekend_closure_candidate"
         )
 
     def test_weekend_closure_winter(self):
         self.assertEqual(
-            classify_gap("2026-01-09 16:59", "2026-01-11 18:00"),
+            classify_gap("2026-01-09 21:59", "2026-01-11 22:00"),
             "weekend_closure_candidate"
         )
 
     def test_late_daily_reopening_is_data_gap(self):
         self.assertEqual(
-            classify_gap("2026-01-06 16:59", "2026-01-06 18:16"),
+            classify_gap("2026-01-06 21:59", "2026-01-06 23:16"),
             "data_gap"
         )
 
     def test_gap_before_closure_threshold(self):
         self.assertEqual(
-            classify_gap("2026-01-06 16:54", "2026-01-06 18:00"),
+            classify_gap("2026-01-06 21:54", "2026-01-06 23:00"),
             "data_gap"
         )
 
     def test_unexpected_gap(self):
         self.assertEqual(
-            classify_gap("2026-01-06 10:00", "2026-01-06 10:10"),
+            classify_gap("2026-01-06 15:00", "2026-01-06 15:10"),
             "data_gap"
         )
 
@@ -69,34 +68,34 @@ class TestGapAnalysis(unittest.TestCase):
 
     def test_daily_closure_not_on_weekend(self):
         self.assertEqual(
-            classify_gap("2026-01-10 16:59", "2026-01-10 18:00"),
+            classify_gap("2026-01-10 21:59", "2026-01-10 23:00"),
             "data_gap"
         )
 
     def test_weekend_gap_must_reopen_sunday(self):
         self.assertEqual(
-            classify_gap("2026-01-09 16:59", "2026-01-12 18:00"),
+            classify_gap("2026-01-09 21:59", "2026-01-12 23:00"),
             "data_gap"
         )
 
     def test_weekend_gap_wrong_reopening_hour(self):
         self.assertEqual(
-            classify_gap("2026-01-09 16:59", "2026-01-11 17:00"),
+            classify_gap("2026-01-09 21:59", "2026-01-11 23:00"),
             "data_gap"
         )
 
     def test_daily_gap_wrong_reopening_hour(self):
         self.assertEqual(
-            classify_gap("2026-01-06 16:59", "2026-01-06 19:00"),
+            classify_gap("2026-01-06 21:59", "2026-01-06 00:00"),
             "data_gap"
         )
 
     def test_analyze_gaps(self):
         data = pd.DataFrame({
             "time": pd.to_datetime([
-                "2026-01-06 10:00",
-                "2026-01-06 10:01",
-                "2026-01-06 10:10"
+                "2026-01-06 15:00",
+                "2026-01-06 15:01",
+                "2026-01-06 15:10"
             ])
         })
 
@@ -109,9 +108,9 @@ class TestGapAnalysis(unittest.TestCase):
     def test_analyze_gaps_sorts_timestamps(self):
         data = pd.DataFrame({
             "time": pd.to_datetime([
-                "2026-01-06 10:10",
-                "2026-01-06 10:00",
-                "2026-01-06 10:01"
+                "2026-01-06 15:10",
+                "2026-01-06 15:00",
+                "2026-01-06 15:01"
             ])
         })
 
