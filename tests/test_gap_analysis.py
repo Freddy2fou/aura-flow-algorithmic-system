@@ -166,6 +166,24 @@ class TestGapAnalysis(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze_gaps(pd.DataFrame({"time": ["not-a-date"]}))
 
+    def test_daily_closure_alternate_seasonal_schedule(self):
+        self.assertEqual(
+            classify_gap("2025-03-10 15:59", "2025-03-10 17:00"),
+            "daily_closure_candidate"
+        )
+
+    def test_weekend_closure_alternate_seasonal_schedule(self):
+        self.assertEqual(
+            classify_gap("2025-03-14 15:59", "2025-03-16 17:00"),
+            "weekend_closure_candidate"
+        )
+
+    def test_weekend_closure_transition_schedule(self):
+        self.assertEqual(
+            classify_gap("2025-03-07 16:59", "2025-03-09 17:00"),
+            "weekend_closure_candidate"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
