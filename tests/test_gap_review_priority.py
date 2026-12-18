@@ -45,7 +45,7 @@ class TestGapReviewPriority(unittest.TestCase):
         }
         self.assertEqual(
             gap_review_assessment(gap),
-            "HOLIDAY_AND_WEEKEND_OVERLAP_VERIFY_EXACT_FEED_HOURS"
+            "HOLIDAY_OVERLAP_VERIFY_EXACT_FEED_HOURS"
         )
 
     def test_gap_boundary_price_context_calculates_price_discontinuity(self):
