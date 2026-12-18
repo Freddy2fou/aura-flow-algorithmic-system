@@ -271,6 +271,10 @@ def run_backtest_with_timeframes(data, signal_function=None):
             "La colonne time est obligatoire pour le backtest multi-timeframe."
         )
 
+    # Refuser les historiques invalides avant toute préparation H4/M15/M1,
+    # qui peut être coûteuse sur plusieurs centaines de milliers de bougies.
+    validate_market_data(data)
+
     uses_default_strategy = signal_function is None
     cache_reset = None
     if signal_function is None:
