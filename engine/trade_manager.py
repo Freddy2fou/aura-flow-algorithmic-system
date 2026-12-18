@@ -61,7 +61,9 @@ class TradeManager:
 
     def __init__(
         self, initial_balance=1000.0, risk_percent=1.0,
-        max_simultaneous_trades=1
+        max_simultaneous_trades=1, minimum_structural_rr=2.0,
+        break_even_at_r=1.0, partial_close_at_r=2.0,
+        partial_close_percent=50.0, final_target_r=3.0
     ):
         try:
             initial_balance = float(initial_balance)
@@ -83,8 +85,40 @@ class TradeManager:
         ):
             raise ValueError("Invalid maximum simultaneous trades")
 
+        numeric_settings = {
+            "minimum_structural_rr": minimum_structural_rr,
+            "break_even_at_r": break_even_at_r,
+            "partial_close_at_r": partial_close_at_r,
+            "partial_close_percent": partial_close_percent,
+            "final_target_r": final_target_r,
+        }
+        try:
+            numeric_settings = {
+                name: float(value) for name, value in numeric_settings.items()
+            }
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Invalid trade management settings")
+
+        if not all(isfinite(value) for value in numeric_settings.values()):
+            raise ValueError("Trade management settings must be finite")
+        if numeric_settings["minimum_structural_rr"] < 2:
+            raise ValueError("Minimum structural RR must be at least 2")
+        if numeric_settings["break_even_at_r"] <= 0:
+            raise ValueError("Break-even threshold must be positive")
+        if numeric_settings["partial_close_at_r"] <= numeric_settings["break_even_at_r"]:
+            raise ValueError("Partial close must follow break-even")
+        if not 0 < numeric_settings["partial_close_percent"] < 100:
+            raise ValueError("Partial close percent must be between 0 and 100")
+        if numeric_settings["final_target_r"] <= numeric_settings["partial_close_at_r"]:
+            raise ValueError("Final target must follow partial close")
+
         self.risk_percent = risk_percent
         self.max_simultaneous_trades = max_simultaneous_trades
+        self.minimum_structural_rr = numeric_settings["minimum_structural_rr"]
+        self.break_even_at_r = numeric_settings["break_even_at_r"]
+        self.partial_close_at_r = numeric_settings["partial_close_at_r"]
+        self.partial_close_percent = numeric_settings["partial_close_percent"]
+        self.final_target_r = numeric_settings["final_target_r"]
         self.trades = []
 
     def _ensure_owned_trade(self, trade):
@@ -127,7 +161,7 @@ class TradeManager:
             if not structural_target < entry < stop_loss:
                 raise ValueError("Invalid SELL levels")
 
-        if reward < 2 * risk:
+        if reward < self.minimum_structural_rr * risk:
             raise ValueError("Structural target below 2R")
 
         if not isfinite(self.balance) or self.balance <= 0:
@@ -268,13 +302,16 @@ class TradeManager:
 
         # 2. Niveaux calculés sur le risque initial
         one_r = trade.entry + (
-            trade.initial_risk if buy else -trade.initial_risk
+            self.break_even_at_r * trade.initial_risk
+            if buy else -self.break_even_at_r * trade.initial_risk
         )
         two_r = trade.entry + (
-            2 * trade.initial_risk if buy else -2 * trade.initial_risk
+            self.partial_close_at_r * trade.initial_risk
+            if buy else -self.partial_close_at_r * trade.initial_risk
         )
         three_r = trade.entry + (
-            3 * trade.initial_risk if buy else -3 * trade.initial_risk
+            self.final_target_r * trade.initial_risk
+            if buy else -self.final_target_r * trade.initial_risk
         )
 
         reached_one = high >= one_r if buy else low <= one_r
@@ -300,15 +337,17 @@ class TradeManager:
         reached_two = high >= two_r if buy else low <= two_r
 
         if reached_two and not trade.partial_closed:
-            trade.realized_r += 1.0
-            partial_cash = trade.risk_amount
+            partial_fraction = self.partial_close_percent / 100.0
+            partial_r = self.partial_close_at_r * partial_fraction
+            trade.realized_r += partial_r
+            partial_cash = partial_r * trade.risk_amount
             trade.realized_cash += partial_cash
             self.balance += partial_cash
             trade.partial_exit_price = two_r
             if candle.get("time") is not None:
                 trade.partial_exit_time = str(candle.get("time"))
             trade.balance_after = self.balance
-            trade.remaining_volume = 0.5
+            trade.remaining_volume = 1.0 - partial_fraction
             trade.partial_closed = True
 
         # 5. Mémorisation des deux objectifs
