@@ -23,6 +23,7 @@ class SimulatedTrade:
     initial_risk: float = 0.0
     remaining_volume: float = 1.0
     realized_r: float = 0.0
+    balance_before: float = 0.0
     risk_amount: float = 0.0
     realized_cash: float = 0.0
     partial_exit_price: float = None
@@ -81,6 +82,8 @@ class TradeManager:
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
+        if diagnostics is not None and not isinstance(diagnostics, dict):
+            raise ValueError("Diagnostics must be a dictionary or None")
 
         try:
             entry = float(entry)
@@ -126,6 +129,7 @@ class TradeManager:
             structural_target=structural_target,
             entry_time=entry_time,
             initial_risk=risk,
+            balance_before=self.balance,
             risk_amount=risk_amount,
             h4_bias=(diagnostics or {}).get("h4_bias"),
             m15_direction=(diagnostics or {}).get("m15_direction"),
@@ -375,6 +379,7 @@ class TradeManager:
                 "result": trade.result,
                 "exit_reason": trade.exit_reason or None,
                 "realized_r": round(trade.realized_r, 4),
+                "balance_before": round(trade.balance_before, 2),
                 "risk_amount": round(trade.risk_amount, 2),
                 "realized_cash": round(trade.realized_cash, 2),
                 "remaining_volume": trade.remaining_volume,
