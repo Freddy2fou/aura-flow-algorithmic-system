@@ -37,6 +37,51 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["losses"], 0)
         self.assertEqual(results["total_r"], 3.0)
 
+    def test_open_trade_is_closed_at_first_open_after_data_gap(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"time": "2025-01-06 10:01", "open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"time": "2025-01-06 10:05", "open": 101, "high": 102, "low": 100.5, "close": 101.5},
+            {"time": "2025-01-06 10:06", "open": 101.5, "high": 102, "low": 101, "close": 101.8}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 1)
+        self.assertEqual(results["closed_trades"], 1)
+        self.assertEqual(results["gap_exits"], 1)
+        self.assertEqual(results["open_trades"], 0)
+        self.assertEqual(results["total_r"], 1.0)
+
+    def test_pending_signal_is_cancelled_across_data_gap(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"time": "2025-01-06 10:05", "open": 100, "high": 101, "low": 99.5, "close": 100.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["gap_exits"], 0)
+
     def test_runner_ignores_no_signal(self):
         data = pd.DataFrame([
             {"open": 100, "high": 100, "low": 99, "close": 99.5},
