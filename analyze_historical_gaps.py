@@ -55,8 +55,10 @@ def main():
             gap["us_holiday_calendar_overlap"] = holiday_calendar_overlap(
                 gap["start"], gap["end"]
             )
-            gap["review_priority"] = gap_review_priority(
-                gap["duration_minutes"]
+            gap["review_priority"] = (
+                gap_review_priority(gap["duration_minutes"])
+                if gap["classification"] == "data_gap"
+                else "NOT_REQUIRED"
             )
 
         categories = {
