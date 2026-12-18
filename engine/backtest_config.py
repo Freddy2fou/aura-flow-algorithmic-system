@@ -86,9 +86,11 @@ def validate_config():
     if (
         isinstance(MAX_SIMULTANEOUS_TRADES, bool)
         or not isinstance(MAX_SIMULTANEOUS_TRADES, int)
-        or MAX_SIMULTANEOUS_TRADES < 1
+        or MAX_SIMULTANEOUS_TRADES != 1
     ):
-        errors.append("Nombre de positions invalide.")
+        errors.append(
+            "Cette version du runner ne gère qu'une seule position simultanée."
+        )
 
     if (
         not isinstance(TIMEFRAMES, (list, tuple))
