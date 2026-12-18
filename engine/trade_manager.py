@@ -25,6 +25,9 @@ class SimulatedTrade:
     realized_r: float = 0.0
     risk_amount: float = 0.0
     realized_cash: float = 0.0
+    partial_exit_price: float = None
+    partial_exit_time: str = None
+    balance_after: float = None
 
     break_even_activated: bool = False
     partial_closed: bool = False
@@ -171,6 +174,7 @@ class TradeManager:
         )
         trade.realized_cash += closing_cash
         self.balance += closing_cash
+        trade.balance_after = self.balance
         return trade
 
     def update_trade(self, trade, candle):
@@ -275,6 +279,10 @@ class TradeManager:
             partial_cash = trade.risk_amount
             trade.realized_cash += partial_cash
             self.balance += partial_cash
+            trade.partial_exit_price = two_r
+            if candle.get("time") is not None:
+                trade.partial_exit_time = str(candle.get("time"))
+            trade.balance_after = self.balance
             trade.remaining_volume = 0.5
             trade.partial_closed = True
 
@@ -367,6 +375,15 @@ class TradeManager:
                 "result": trade.result,
                 "exit_reason": trade.exit_reason or None,
                 "realized_r": round(trade.realized_r, 4),
+                "risk_amount": round(trade.risk_amount, 2),
+                "realized_cash": round(trade.realized_cash, 2),
+                "remaining_volume": trade.remaining_volume,
+                "partial_exit_price": trade.partial_exit_price,
+                "partial_exit_time": trade.partial_exit_time,
+                "balance_after": (
+                    round(trade.balance_after, 2)
+                    if trade.balance_after is not None else None
+                ),
                 "partial_closed": trade.partial_closed,
                 "break_even_activated": trade.break_even_activated,
                 "reached_3r": trade.reached_3r,
