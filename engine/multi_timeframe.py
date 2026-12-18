@@ -4,6 +4,8 @@
 
 import pandas as pd
 
+from engine.market_structure import detect_market_structure
+
 
 TIMEFRAMES = {
     "H4": "4h",
@@ -134,10 +136,14 @@ def prepare_timeframe(data, timeframe):
 
 
 def prepare_all_timeframes(m1_data):
+    m1 = prepare_timeframe(m1_data, "M1")
     return {
         "H4": prepare_timeframe(m1_data, "H4"),
         "M15": prepare_timeframe(m1_data, "M15"),
-        "M1": prepare_timeframe(m1_data, "M1")
+        "M1": m1,
+        # Structure M1 calculée une seule fois sur tout l'historique.
+        # L'algorithme ne confirme un swing qu'après ses bougies de droite.
+        "M1_STRUCTURED": detect_market_structure(m1)
     }
 
 
@@ -164,6 +170,7 @@ def prepare_timeframes_at(
         h4 = prepared_timeframes["H4"]
         m15 = prepared_timeframes["M15"]
         m1 = prepared_timeframes["M1"]
+        m1_structured = prepared_timeframes.get("M1_STRUCTURED", m1)
 
         h4_end = h4["time"].searchsorted(
             available_close - pd.Timedelta(hours=4),
@@ -181,7 +188,8 @@ def prepare_timeframes_at(
         return {
             "H4": h4.iloc[:h4_end],
             "M15": m15.iloc[:m15_end],
-            "M1": m1.iloc[:m1_end]
+            "M1": m1.iloc[:m1_end],
+            "M1_STRUCTURED": m1_structured.iloc[:m1_end]
         }
 
     candles = m1_data.copy()
