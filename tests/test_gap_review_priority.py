@@ -2,7 +2,10 @@ import unittest
 
 import pandas as pd
 
-from analyze_historical_gaps import gap_review_priority
+from analyze_historical_gaps import (
+    gap_review_priority,
+    gap_boundary_price_context
+)
 from engine.gap_analysis import analyze_gaps
 
 
@@ -19,6 +22,44 @@ class TestGapReviewPriority(unittest.TestCase):
     def test_low_priority_for_short_gaps(self):
         self.assertEqual(gap_review_priority(59), "LOW")
         self.assertEqual(gap_review_priority(1), "LOW")
+
+    def test_gap_boundary_price_context_calculates_price_discontinuity(self):
+        data = pd.DataFrame({
+            "time": pd.to_datetime([
+                "2025-01-06 10:00",
+                "2025-01-06 10:01",
+                "2025-01-06 12:00"
+            ]),
+            "open": [99.0, 100.0, 102.0],
+            "close": [100.0, 101.0, 103.0]
+        })
+        gap = {
+            "start": pd.Timestamp("2025-01-06 10:01"),
+            "end": pd.Timestamp("2025-01-06 12:00")
+        }
+
+        result = gap_boundary_price_context(data, gap)
+
+        self.assertEqual(result["last_close_before_gap"], 101.0)
+        self.assertEqual(result["first_open_after_gap"], 102.0)
+        self.assertEqual(result["price_gap"], 1.0)
+        self.assertAlmostEqual(result["price_gap_percent"], 0.9901, places=4)
+
+    def test_gap_boundary_price_context_handles_missing_boundaries(self):
+        data = pd.DataFrame({
+            "time": pd.to_datetime(["2025-01-06 10:00"]),
+            "open": [100.0],
+            "close": [101.0]
+        })
+        gap = {
+            "start": pd.Timestamp("2025-01-06 09:00"),
+            "end": pd.Timestamp("2025-01-06 12:00")
+        }
+
+        result = gap_boundary_price_context(data, gap)
+
+        self.assertIsNone(result["price_gap"])
+        self.assertIsNone(result["price_gap_percent"])
 
     def test_recognized_market_closures_are_classified_separately(self):
         data = pd.DataFrame({
