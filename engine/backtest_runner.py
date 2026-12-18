@@ -61,11 +61,10 @@ def run_backtest(data, signal_function, signal_indices=None):
         risk_percent=RISK_PERCENT
     )
     pending_signal = None
-
+    active_trade = None
     gap_exits = 0
 
-    # Extraction vectorisée : évite de construire une Series pandas à chaque
-    # minute sur les historiques annuels de plusieurs centaines de milliers de lignes.
+    # Extraction vectorisée pour les historiques annuels volumineux.
     opens = pd.to_numeric(data["open"], errors="coerce").to_numpy(dtype=float)
     highs = pd.to_numeric(data["high"], errors="coerce").to_numpy(dtype=float)
     lows = pd.to_numeric(data["low"], errors="coerce").to_numpy(dtype=float)
@@ -83,8 +82,6 @@ def run_backtest(data, signal_function, signal_indices=None):
             "close": closes[index]
         }
 
-        # Aucune position ne traverse une interruption de cotation.
-        # Liquidation au premier prix observe, sans fabriquer de bougie.
         is_gap = (
             timestamps is not None
             and index > 0
@@ -94,33 +91,31 @@ def run_backtest(data, signal_function, signal_indices=None):
 
         if is_gap:
             pending_signal = None
-            for trade in manager.trades[:]:
-                if trade.status == "OPEN":
-                    manager.close_trade(
-                        trade,
-                        float(candle["open"]),
-                        "GAP_EXIT",
-                        exit_reason="GAP_EXIT"
-                    )
-                    gap_exits += 1
-            # Pas d'entree ni de nouveau signal sur la bougie de reprise.
+            if active_trade is not None and active_trade.status == "OPEN":
+                manager.close_trade(
+                    active_trade,
+                    float(candle["open"]),
+                    "GAP_EXIT",
+                    exit_reason="GAP_EXIT"
+                )
+                gap_exits += 1
+            active_trade = None
             continue
 
         if (
             pending_signal is not None
-            and not any(t.status == "OPEN" for t in manager.trades)
+            and (active_trade is None or active_trade.status != "OPEN")
         ):
             direction = pending_signal.get(
                 "direction", pending_signal.get("signal")
             )
-
             required = ["stop_loss", "structural_target"]
 
             if direction in ("BUY", "SELL") and all(
                 key in pending_signal for key in required
             ):
                 try:
-                    manager.open_trade(
+                    active_trade = manager.open_trade(
                         direction=direction,
                         entry=float(candle["open"]),
                         stop_loss=float(pending_signal["stop_loss"]),
@@ -129,15 +124,16 @@ def run_backtest(data, signal_function, signal_indices=None):
                         )
                     )
                 except (ValueError, TypeError):
-                    pass
+                    active_trade = None
 
         pending_signal = None
 
-        for trade in manager.trades[:]:
-            if trade.status == "OPEN":
-                manager.update_trade(trade, candle)
+        if active_trade is not None and active_trade.status == "OPEN":
+            manager.update_trade(active_trade, candle)
+            if active_trade.status != "OPEN":
+                active_trade = None
 
-        if any(t.status == "OPEN" for t in manager.trades):
+        if active_trade is not None and active_trade.status == "OPEN":
             continue
 
         if signal_indices is not None and index not in signal_indices:
