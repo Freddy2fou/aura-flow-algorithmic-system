@@ -384,5 +384,25 @@ class TestTradeManager(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     TradeManager(risk_percent=value)
 
+
+    def test_buy_same_candle_dual_target_uses_conservative_nearer_level(self):
+        trade = self.manager.open_trade("BUY", 100, 99, 102.5)
+
+        self.manager.update_trade(trade, {"high": 103, "low": 101})
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 102.5)
+        self.assertEqual(trade.realized_r, 2.25)
+
+    def test_sell_same_candle_dual_target_uses_conservative_nearer_level(self):
+        trade = self.manager.open_trade("SELL", 100, 101, 97.5)
+
+        self.manager.update_trade(trade, {"high": 99, "low": 97})
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 97.5)
+        self.assertEqual(trade.realized_r, 2.25)
+
+
 if __name__ == "__main__":
     unittest.main()
