@@ -23,9 +23,19 @@ def ensure_no_unclassified_gaps(data):
     ]
 
     if unresolved:
+        examples = "; ".join(
+            f'{gap["start"]} -> {gap["end"]} '
+            f'({gap["duration_minutes"]} min)'
+            for gap in unresolved[:5]
+        )
+        suffix = (
+            f" Exemples : {examples}."
+            if examples else ""
+        )
         raise ValueError(
             f"Backtest bloqué : {len(unresolved)} interruption(s) "
             "non classée(s) doivent être vérifiées avant le test."
+            + suffix
         )
 
     return True
