@@ -57,6 +57,7 @@ jobs:
         env:
           AURA_FLOW_REQUIRE_H4_ALIGNMENT: "0"
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_baseline_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_A_progress.log
         run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
       - name: Upload A — baseline ledger
@@ -67,10 +68,19 @@ jobs:
           path: aura_flow_xauusd_2025_baseline_ledger.csv
           if-no-files-found: warn
 
+      - name: Upload A — progress report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-A-progress
+          path: aura_flow_A_progress.log
+          if-no-files-found: warn
+
       - name: Run B — require H4 alignment outside H4 zones
         env:
           AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4-filtered_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_B_progress.log
         timeout-minutes: 45
         run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
@@ -80,4 +90,12 @@ jobs:
         with:
           name: aura-flow-xauusd-2025-h4-filtered-ledger
           path: aura_flow_xauusd_2025_h4-filtered_ledger.csv
+          if-no-files-found: warn
+
+      - name: Upload B — progress report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-B-progress
+          path: aura_flow_B_progress.log
           if-no-files-found: warn
