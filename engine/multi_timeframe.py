@@ -141,16 +141,48 @@ def prepare_all_timeframes(m1_data):
     }
 
 
-def prepare_timeframes_at(m1_data, current_time):
-    """Utilise uniquement les données disponibles à la décision."""
+def prepare_timeframes_at(
+    m1_data,
+    current_time,
+    prepared_timeframes=None
+):
+    """Retourne les seules bougies disponibles à l'instant de décision.
+
+    Les timeframes peuvent être pré-calculés une seule fois pour éviter
+    de recalculer tout l'historique à chaque minute du backtest.
+    """
 
     if "time" not in m1_data.columns:
         raise ValueError("Colonne time manquante.")
 
+    decision_time = pd.to_datetime(current_time)
+    available_close = decision_time + pd.Timedelta(minutes=1)
+
+    if prepared_timeframes is not None:
+        h4 = prepared_timeframes["H4"].copy()
+        m15 = prepared_timeframes["M15"].copy()
+        m1 = prepared_timeframes["M1"].copy()
+
+        h4["time"] = pd.to_datetime(h4["time"])
+        m15["time"] = pd.to_datetime(m15["time"])
+        m1["time"] = pd.to_datetime(m1["time"])
+
+        return {
+            "H4": h4[
+                h4["time"] + pd.Timedelta(hours=4)
+                <= available_close
+            ].reset_index(drop=True),
+            "M15": m15[
+                m15["time"] + pd.Timedelta(minutes=15)
+                <= available_close
+            ].reset_index(drop=True),
+            "M1": m1[
+                m1["time"] <= decision_time
+            ].reset_index(drop=True)
+        }
+
     candles = m1_data.copy()
     candles["time"] = pd.to_datetime(candles["time"])
-
-    decision_time = pd.to_datetime(current_time)
 
     available_data = candles[
         candles["time"] <= decision_time
