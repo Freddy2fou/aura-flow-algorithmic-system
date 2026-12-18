@@ -197,9 +197,10 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(summary["final_balance"], 1005.0)
 
     def test_swing_at_2r_remaining_half_closes_at_3r(self):
-        trade = self.manager.open_trade("BUY", 100, 99, 102)
+        manager = TradeManager()
+        trade = manager.open_trade("BUY", 100, 99, 102)
 
-        self.manager.update_trade(trade, {
+        manager.update_trade(trade, {
             "high": 102,
             "low": 101
         })
@@ -264,7 +265,7 @@ class TestTradeManager(unittest.TestCase):
         self.assertTrue(trade.reached_3r)
         self.assertEqual(trade.status, "OPEN")
 
-        self.manager.update_trade(trade, {
+        manager.update_trade(trade, {
             "high": 98,
             "low": 96
         })
@@ -272,9 +273,10 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.realized_r, 3.0)
 
     def test_sell_initial_stop_is_recorded_as_stop_loss(self):
-        trade = self.manager.open_trade("SELL", 100, 101, 96)
+        manager = TradeManager()
+        trade = manager.open_trade("SELL", 100, 101, 96)
 
-        self.manager.update_trade(trade, {
+        manager.update_trade(trade, {
             "high": 101,
             "low": 99
         })
@@ -541,9 +543,10 @@ class TestTradeManager(unittest.TestCase):
 
     def test_sell_ambiguous_candle_prefers_break_even_before_partial(self):
         # Mirror of the BUY case for SELL positions.
-        trade = self.manager.open_trade("SELL", 100, 101, 96)
+        manager = TradeManager()
+        trade = manager.open_trade("SELL", 100, 101, 96)
 
-        self.manager.update_trade(trade, {"high": 100, "low": 98})
+        manager.update_trade(trade, {"high": 100, "low": 98})
 
         self.assertEqual(trade.status, "CLOSED")
         self.assertEqual(trade.result, "BE")
