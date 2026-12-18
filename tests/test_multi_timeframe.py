@@ -1,5 +1,5 @@
 
-# AURA FLOW — Multi-Timeframe Tests V4
+# AURA FLOW — Multi-Timeframe Tests V5
 
 import unittest
 import pandas as pd
@@ -11,13 +11,9 @@ from engine.multi_timeframe import (
 )
 
 
-def make_data(periods):
+def make_data(periods, start="2026-01-01 22:00"):
     return pd.DataFrame({
-        "time": pd.date_range(
-            "2026-01-01 22:00",
-            periods=periods,
-            freq="min"
-        ),
+        "time": pd.date_range(start, periods=periods, freq="min"),
         "open": range(100, 100 + periods),
         "high": range(102, 102 + periods),
         "low": range(99, 99 + periods),
@@ -28,14 +24,12 @@ def make_data(periods):
 class TestMultiTimeframe(unittest.TestCase):
 
     def test_m1_keeps_original_candles(self):
-        data = make_data(240)
-        result = prepare_timeframe(data, "M1")
-        self.assertEqual(len(result), 240)
+        self.assertEqual(
+            len(prepare_timeframe(make_data(240), "M1")), 240
+        )
 
     def test_m15_only_complete_candles(self):
-        data = make_data(31)
-        result = prepare_timeframe(data, "M15")
-
+        result = prepare_timeframe(make_data(31), "M15")
         self.assertEqual(len(result), 2)
         self.assertEqual(result.iloc[0]["open"], 100)
         self.assertEqual(result.iloc[0]["high"], 116)
@@ -43,9 +37,7 @@ class TestMultiTimeframe(unittest.TestCase):
         self.assertEqual(result.iloc[0]["close"], 115)
 
     def test_h4_only_complete_candles(self):
-        data = make_data(241)
-        result = prepare_timeframe(data, "H4")
-
+        result = prepare_timeframe(make_data(241), "H4")
         self.assertEqual(len(result), 1)
         self.assertEqual(result.iloc[0]["open"], 100)
         self.assertEqual(result.iloc[0]["high"], 341)
@@ -53,71 +45,74 @@ class TestMultiTimeframe(unittest.TestCase):
         self.assertEqual(result.iloc[0]["close"], 340)
 
     def test_prepare_all_timeframes(self):
-        data = make_data(240)
-        result = prepare_all_timeframes(data)
-
+        result = prepare_all_timeframes(make_data(240))
         self.assertEqual(len(result["M1"]), 240)
         self.assertEqual(len(result["M15"]), 16)
         self.assertEqual(len(result["H4"]), 1)
 
     def test_no_future_m15_candle_is_used(self):
-        data = make_data(31)
         result = prepare_timeframes_at(
-            data, "2026-01-01 22:13"
+            make_data(31), "2026-01-01 22:13"
         )
         self.assertEqual(len(result["M15"]), 0)
 
     def test_completed_m15_candle_becomes_available(self):
-        data = make_data(31)
         result = prepare_timeframes_at(
-            data, "2026-01-01 22:14"
+            make_data(31), "2026-01-01 22:14"
         )
         self.assertEqual(len(result["M15"]), 1)
 
     def test_no_future_h4_candle_is_used(self):
-        data = make_data(241)
         result = prepare_timeframes_at(
-            data, "2026-01-02 01:58"
+            make_data(241), "2026-01-02 01:58"
         )
         self.assertEqual(len(result["H4"]), 0)
 
     def test_completed_h4_candle_becomes_available(self):
-        data = make_data(241)
         result = prepare_timeframes_at(
-            data, "2026-01-02 01:59"
+            make_data(241), "2026-01-02 01:59"
         )
         self.assertEqual(len(result["H4"]), 1)
 
-    def test_m15_rejects_candle_with_missing_minute(self):
-        data = make_data(31)
-        data = data.drop(index=7).reset_index(drop=True)
-
+    def test_m15_rejects_missing_minute(self):
+        data = make_data(31).drop(index=7).reset_index(drop=True)
         result = prepare_timeframe(data, "M15")
-
         self.assertEqual(len(result), 1)
         self.assertEqual(
             result.iloc[0]["time"],
             pd.Timestamp("2026-01-01 22:15")
         )
 
-    def test_h4_rejects_candle_with_missing_minute(self):
-        data = make_data(241)
-        data = data.drop(index=100).reset_index(drop=True)
-
+    def test_h4_rejects_missing_minute(self):
+        data = make_data(241).drop(index=100).reset_index(drop=True)
         result = prepare_timeframe(data, "H4")
-
         self.assertEqual(len(result), 0)
 
     def test_h4_keeps_complete_candle_after_gap(self):
-        data = make_data(481)
-        data = data.drop(index=100).reset_index(drop=True)
-
+        data = make_data(481).drop(index=100).reset_index(drop=True)
         result = prepare_timeframe(data, "H4")
-
         self.assertEqual(len(result), 1)
         self.assertEqual(
             result.iloc[0]["time"],
             pd.Timestamp("2026-01-02 02:00")
+        )
+
+    def test_h4_summer_time_alignment(self):
+        data = make_data(241, "2026-07-01 17:00")
+        result = prepare_timeframe(data, "H4")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(
+            result.iloc[0]["time"],
+            pd.Timestamp("2026-07-01 17:00")
+        )
+
+    def test_h4_winter_time_alignment(self):
+        data = make_data(241, "2026-01-01 18:00")
+        result = prepare_timeframe(data, "H4")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(
+            result.iloc[0]["time"],
+            pd.Timestamp("2026-01-01 18:00")
         )
 
 
