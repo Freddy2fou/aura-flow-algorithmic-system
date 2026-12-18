@@ -1,5 +1,5 @@
 
-# AURA FLOW — Multi-Timeframe Tests V3
+# AURA FLOW — Multi-Timeframe Tests V4
 
 import unittest
 import pandas as pd
@@ -87,6 +87,38 @@ class TestMultiTimeframe(unittest.TestCase):
             data, "2026-01-02 01:59"
         )
         self.assertEqual(len(result["H4"]), 1)
+
+    def test_m15_rejects_candle_with_missing_minute(self):
+        data = make_data(31)
+        data = data.drop(index=7).reset_index(drop=True)
+
+        result = prepare_timeframe(data, "M15")
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(
+            result.iloc[0]["time"],
+            pd.Timestamp("2026-01-01 22:15")
+        )
+
+    def test_h4_rejects_candle_with_missing_minute(self):
+        data = make_data(241)
+        data = data.drop(index=100).reset_index(drop=True)
+
+        result = prepare_timeframe(data, "H4")
+
+        self.assertEqual(len(result), 0)
+
+    def test_h4_keeps_complete_candle_after_gap(self):
+        data = make_data(481)
+        data = data.drop(index=100).reset_index(drop=True)
+
+        result = prepare_timeframe(data, "H4")
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(
+            result.iloc[0]["time"],
+            pd.Timestamp("2026-01-02 02:00")
+        )
 
 
 if __name__ == "__main__":
