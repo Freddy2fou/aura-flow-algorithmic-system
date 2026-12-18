@@ -440,6 +440,42 @@ class TestTradeManager(unittest.TestCase):
 
 
 
+    def test_cash_ledger_reconciles_after_mixed_trade_outcomes(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+
+        winner = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(winner, 103, "TP")
+
+        partial = manager.open_trade("BUY", 100, 99, 104)
+        manager.update_trade(partial, {"high": 102, "low": 101})
+        manager.close_trade(partial, 100, "BE")
+
+        gap = manager.open_trade("SELL", 100, 101, 96)
+        manager.update_trade(gap, {
+            "open": 103, "high": 104, "low": 102
+        })
+
+        summary = manager.get_summary()
+        expected_cash = sum(t.realized_cash for t in manager.trades)
+
+        self.assertAlmostEqual(
+            manager.balance, manager.initial_balance + expected_cash
+        )
+        self.assertEqual(summary["ledger_realized_cash"], round(expected_cash, 2))
+        self.assertEqual(summary["cash_reconciliation_difference"], 0.0)
+        self.assertTrue(summary["cash_reconciliation_ok"])
+        self.assertAlmostEqual(
+            summary["net_profit"], summary["ledger_realized_cash"]
+        )
+
+    def test_gap_stop_is_included_in_gap_exit_count(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+        manager.update_trade(trade, {
+            "open": 97, "high": 98, "low": 96
+        })
+        self.assertEqual(manager.get_summary()["gap_exits"], 1)
+
     def test_gap_exit_keeps_gap_reason_and_counts_separately(self):
         manager = TradeManager(initial_balance=1000, risk_percent=1)
         trade = manager.open_trade("BUY", 100, 99, 104)
