@@ -50,6 +50,30 @@ def gap_review_priority(duration_minutes):
     return "LOW"
 
 
+def gap_review_assessment(gap):
+    """Add review guidance without automatically confirming market closures."""
+    if gap["classification"] != "data_gap":
+        return "NOT_REQUIRED"
+
+    start = pd.Timestamp(gap["start"])
+    end = pd.Timestamp(gap["end"])
+    holiday = gap.get("us_holiday_calendar_overlap", "")
+
+    if holiday:
+        if start.weekday() == 4 and end.weekday() == 6:
+            return "HOLIDAY_AND_WEEKEND_OVERLAP_VERIFY_EXACT_FEED_HOURS"
+        return "HOLIDAY_OVERLAP_VERIFY_EXACT_FEED_HOURS"
+
+    if (
+        start.weekday() == 4
+        and end.weekday() == 6
+        and (start.hour < 15 or (start.hour == 15 and start.minute < 55))
+    ):
+        return "FRIDAY_GAP_BEFORE_OBSERVED_WEEKLY_CLOSE_VERIFY_SOURCE"
+
+    return "NO_HOLIDAY_OVERLAP_VERIFY_SOURCE"
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Analyse des interruptions historiques XAUUSD."
@@ -91,6 +115,7 @@ def main():
                 if gap["classification"] == "data_gap"
                 else "NOT_REQUIRED"
             )
+            gap["review_assessment"] = gap_review_assessment(gap)
 
         categories = {
             "daily_closure_candidate": 0,
@@ -121,6 +146,7 @@ def main():
             "duration_minutes",
             "classification",
             "review_priority",
+            "review_assessment",
             "last_close_before_gap",
             "first_open_after_gap",
             "price_gap",
@@ -134,6 +160,22 @@ def main():
         )
 
         print("\nRapport enregistré :", report_path.name)
+
+        print("\nANOMALIES HIGH — CONTRÔLE PRIORITAIRE")
+        print("-----------------------------")
+        high_priority = [
+            gap for gap in gaps
+            if gap["classification"] == "data_gap"
+            and gap["review_priority"] == "HIGH"
+        ]
+        for gap in high_priority:
+            print(
+                f'{gap["start"]} -> {gap["end"]} | '
+                f'{gap["duration_minutes"]} min | '
+                f'écart prix {gap["price_gap"]} '
+                f'({gap["price_gap_percent"]} %) | '
+                f'{gap["review_assessment"]}'
+            )
 
         print("\n10 PLUS LONGUES INTERRUPTIONS")
         print("-----------------------------")
