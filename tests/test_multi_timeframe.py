@@ -90,6 +90,23 @@ class TestMultiTimeframe(unittest.TestCase):
                 expected[timeframe].reset_index(drop=True)
             )
 
+    def test_precomputed_m1_structure_matches_causal_prefix(self):
+        data = make_data(481)
+        prepared = prepare_all_timeframes(data)
+        actual = prepare_timeframes_at(
+            data.iloc[:241],
+            data.iloc[240]["time"],
+            prepared_timeframes=prepared
+        )["M1_STRUCTURED"]
+        expected = prepare_all_timeframes(
+            data.iloc[:241]
+        )["M1_STRUCTURED"]
+
+        pd.testing.assert_frame_equal(
+            actual.reset_index(drop=True),
+            expected.reset_index(drop=True)
+        )
+
     def test_precomputed_timeframes_exclude_future_bars(self):
         data = make_data(481)
         prepared = prepare_all_timeframes(data)
