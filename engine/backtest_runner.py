@@ -11,7 +11,7 @@ from engine.multi_timeframe import (
     prepare_timeframes_at,
     prepare_all_timeframes
 )
-from engine.backtest_config import INITIAL_BALANCE, RISK_PERCENT
+from engine.backtest_config import (\n    INITIAL_BALANCE, RISK_PERCENT, validate_config\n)
 from engine.progress import report_progress
 
 
@@ -254,7 +254,7 @@ def run_backtest_with_timeframes(data, signal_function=None):
     le moteur AURA FLOW est utilisé automatiquement.
     """
 
-    if "time" not in data.columns:
+    validate_config()\n\n    if "time" not in data.columns:
         raise ValueError(
             "La colonne time est obligatoire pour le backtest multi-timeframe."
         )
