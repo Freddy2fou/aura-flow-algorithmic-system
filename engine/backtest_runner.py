@@ -4,7 +4,10 @@
 from math import isfinite
 
 from engine.trade_manager import TradeManager
-from engine.multi_timeframe import prepare_timeframes_at
+from engine.multi_timeframe import (
+    prepare_timeframes_at,
+    prepare_all_timeframes
+)
 from engine.backtest_config import INITIAL_BALANCE, RISK_PERCENT
 
 
@@ -117,12 +120,15 @@ def run_backtest_with_timeframes(data, signal_function=None):
 
         signal_function = generate_aura_flow_signal
 
+    prepared_timeframes = prepare_all_timeframes(data)
+
     def timeframe_signal(index, history):
         current_time = history.iloc[-1]["time"]
 
         timeframes = prepare_timeframes_at(
             history,
-            current_time
+            current_time,
+            prepared_timeframes=prepared_timeframes
         )
 
         return signal_function(
