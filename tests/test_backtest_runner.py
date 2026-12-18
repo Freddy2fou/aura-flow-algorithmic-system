@@ -140,6 +140,43 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["total_trades"], 0)
         self.assertEqual(results["wins"], 0)
 
+    def test_malformed_signal_is_rejected_without_crashing(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"open": 100, "high": 101, "low": 99.5, "close": 100.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return "BUY"
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["rejected_signals"], 1)
+
+    def test_signal_with_malformed_diagnostics_is_rejected(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"open": 100, "high": 101, "low": 99.5, "close": 100.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104,
+                    "diagnostics": "not-a-dictionary"
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["rejected_signals"], 1)
+
     def test_signal_on_last_candle_is_not_executed(self):
         data = pd.DataFrame([
             {"open": 100, "high": 101, "low": 99, "close": 100.5}
