@@ -292,7 +292,7 @@ class TestTradeManager(unittest.TestCase):
         self.manager.close_trade(
             trade, 103, "TP", exit_time="2025-01-02T10:17:00"
         )
-        row = self.manager.get_summary()["trades"][0]
+        row = self.manager.get_summary()["trades"][-1]
         self.assertEqual(row["entry_time"], "2025-01-02T10:00:00")
         self.assertEqual(row["exit_time"], "2025-01-02T10:17:00")
         self.assertEqual(row["duration_minutes"], 17.0)
