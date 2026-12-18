@@ -12,7 +12,7 @@ from engine.multi_timeframe import (
     prepare_all_timeframes
 )
 from engine.backtest_config import (
-    INITIAL_BALANCE, RISK_PERCENT, validate_config
+    INITIAL_BALANCE, RISK_PERCENT, MAX_SIMULTANEOUS_TRADES, validate_config
 )
 from engine.progress import report_progress
 
@@ -88,7 +88,8 @@ def run_backtest(data, signal_function, signal_indices=None):
 
     manager = TradeManager(
         initial_balance=INITIAL_BALANCE,
-        risk_percent=RISK_PERCENT
+        risk_percent=RISK_PERCENT,
+        max_simultaneous_trades=MAX_SIMULTANEOUS_TRADES
     )
     pending_signal = None
     active_trade = None
