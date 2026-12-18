@@ -92,6 +92,7 @@ def validate_config():
 
     if (
         not isinstance(TIMEFRAMES, (list, tuple))
+        or not all(isinstance(item, str) for item in TIMEFRAMES)
         or len(TIMEFRAMES) != len(set(TIMEFRAMES))
         or not {"H4", "M15", "M1"}.issubset(set(TIMEFRAMES))
     ):
