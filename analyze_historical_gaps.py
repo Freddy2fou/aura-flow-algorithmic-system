@@ -9,7 +9,7 @@ import pandas as pd
 
 from engine.data_loader import load_market_data
 from engine.data_validation import validate_market_data
-from engine.gap_analysis import analyze_gaps
+from engine.gap_analysis import analyze_gaps, holiday_calendar_overlap
 
 
 def main():
@@ -43,6 +43,11 @@ def main():
 
         gaps = analyze_gaps(data)
 
+        for gap in gaps:
+            gap["us_holiday_calendar_overlap"] = holiday_calendar_overlap(
+                gap["start"], gap["end"]
+            )
+
         categories = {
             "daily_closure_candidate": 0,
             "weekend_closure_candidate": 0,
@@ -70,7 +75,8 @@ def main():
             "start",
             "end",
             "duration_minutes",
-            "classification"
+            "classification",
+            "us_holiday_calendar_overlap"
         ]
 
         pd.DataFrame(gaps, columns=columns).to_csv(
