@@ -12,6 +12,36 @@ from engine.data_validation import validate_market_data
 from engine.gap_analysis import analyze_gaps, holiday_calendar_overlap
 
 
+def gap_boundary_price_context(data, gap):
+    start = pd.Timestamp(gap["start"])
+    end = pd.Timestamp(gap["end"])
+    before = data.loc[data["time"] <= start]
+    after = data.loc[data["time"] >= end]
+
+    if before.empty or after.empty:
+        return {
+            "last_close_before_gap": None,
+            "first_open_after_gap": None,
+            "price_gap": None,
+            "price_gap_percent": None
+        }
+
+    last_close = float(before.iloc[-1]["close"])
+    first_open = float(after.iloc[0]["open"])
+    price_gap = first_open - last_close
+    price_gap_percent = (
+        price_gap / last_close * 100 if last_close else None
+    )
+
+    return {
+        "last_close_before_gap": last_close,
+        "first_open_after_gap": first_open,
+        "price_gap": round(price_gap, 3),
+        "price_gap_percent": round(price_gap_percent, 4)
+        if price_gap_percent is not None else None
+    }
+
+
 def gap_review_priority(duration_minutes):
     if duration_minutes >= 1440:
         return "HIGH"
@@ -52,6 +82,7 @@ def main():
         gaps = analyze_gaps(data)
 
         for gap in gaps:
+            gap.update(gap_boundary_price_context(data, gap))
             gap["us_holiday_calendar_overlap"] = holiday_calendar_overlap(
                 gap["start"], gap["end"]
             )
@@ -90,6 +121,10 @@ def main():
             "duration_minutes",
             "classification",
             "review_priority",
+            "last_close_before_gap",
+            "first_open_after_gap",
+            "price_gap",
+            "price_gap_percent",
             "us_holiday_calendar_overlap"
         ]
 
