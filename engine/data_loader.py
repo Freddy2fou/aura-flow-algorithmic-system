@@ -1,6 +1,8 @@
 
 # AURA FLOW — Historical Data Loader
 # Version 5.0.0 — HistData + MT5 compatible
+# HistData timestamps are fixed EST (UTC-5), without daylight-saving adjustments.
+# Keep source timestamps naive; do not apply New York DST conversion during loading.
 
 import pandas as pd
 
