@@ -148,10 +148,14 @@ def prepare_m1_structure(m1_data):
     boundaries = [0] + gap_starts + [len(m1_data)]
     segments = []
 
-    for start, end in zip(boundaries[:-1], boundaries[1:]):
+    for segment_id, (start, end) in enumerate(
+        zip(boundaries[:-1], boundaries[1:])
+    ):
         segment = m1_data.iloc[start:end]
         if not segment.empty:
-            segments.append(detect_market_structure(segment))
+            structured = detect_market_structure(segment)
+            structured["structure_segment"] = segment_id
+            segments.append(structured)
 
     return pd.concat(segments).sort_index()
 
