@@ -21,7 +21,10 @@ def classify_gap(previous_timestamp, next_timestamp):
     previous = to_new_york(previous_timestamp)
     following = to_new_york(next_timestamp)
 
-    if following <= previous + pd.Timedelta(minutes=1):
+    if following <= previous:
+        return "data_gap"
+
+    if following - previous <= pd.Timedelta(minutes=1):
         return "no_gap"
 
     # Fermeture hebdomadaire : vendredi 17 h, reprise dimanche 17 h
