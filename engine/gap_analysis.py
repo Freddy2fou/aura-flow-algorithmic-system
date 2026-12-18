@@ -6,6 +6,38 @@ import pandas as pd
 
 NEW_YORK_TIMEZONE = "America/New_York"
 
+# Cross-reference only: CME's published 2025 U.S. holiday calendar.
+# These dates are NOT proof that the XAUUSD OTC feed was closed.
+US_HOLIDAY_CALENDAR_2025 = {
+    "2025-01-20": "MLK Day",
+    "2025-02-17": "Presidents' Day",
+    "2025-04-18": "Good Friday",
+    "2025-05-26": "Memorial Day",
+    "2025-06-19": "Juneteenth",
+    "2025-07-04": "Independence Day",
+    "2025-09-01": "Labor Day",
+    "2025-11-27": "Thanksgiving",
+    "2025-11-28": "Thanksgiving Friday",
+    "2025-12-25": "Christmas"
+}
+
+
+def holiday_calendar_overlap(start_timestamp, end_timestamp):
+    """Return calendar dates overlapping a gap; never changes its classification."""
+    start = pd.Timestamp(start_timestamp).date()
+    end = pd.Timestamp(end_timestamp).date()
+
+    if end < start:
+        return ""
+
+    matches = []
+    for day, label in US_HOLIDAY_CALENDAR_2025.items():
+        holiday = pd.Timestamp(day).date()
+        if start <= holiday <= end:
+            matches.append(label)
+
+    return "; ".join(matches)
+
 
 def to_new_york(timestamp):
     value = pd.Timestamp(timestamp)
