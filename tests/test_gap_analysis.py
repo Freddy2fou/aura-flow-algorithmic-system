@@ -109,6 +109,12 @@ class TestGapAnalysis(unittest.TestCase):
             "data_gap"
         )
 
+    def test_reversed_timestamps_are_data_gap(self):
+        self.assertEqual(
+            classify_gap("2026-01-06 21:59", "2026-01-06 15:00"),
+            "data_gap"
+        )
+
     def test_daily_gap_wrong_reopening_hour(self):
         self.assertEqual(
             classify_gap("2026-01-06 21:59", "2026-01-06 00:00"),
