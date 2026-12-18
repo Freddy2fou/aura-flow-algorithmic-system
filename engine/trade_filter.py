@@ -46,8 +46,12 @@ def validate_trade(setup):
 
     risk = abs(entry - stop_loss)
 
-    if risk <= 0:
+    reward = abs(structural_target - entry)
+
+    if not isfinite(risk) or risk <= 0:
         errors.append("Risque invalide : Stop Loss incorrect.")
+    if not isfinite(reward):
+        errors.append("Cible structurelle invalide : distance non finie.")
 
     if setup.direction == "BUY":
         if stop_loss >= entry:
@@ -69,7 +73,6 @@ def validate_trade(setup):
             "errors": errors
         }
 
-    reward = abs(structural_target - entry)
     risk_reward = reward / risk
 
     if risk_reward < MINIMUM_RR:
