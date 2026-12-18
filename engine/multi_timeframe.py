@@ -1,6 +1,6 @@
 
 # AURA FLOW — Multi-Timeframe Manager
-# Version 3.0.0 — New York H4 alignment
+# Version 4.0.0 — Complete candle validation
 
 import pandas as pd
 
@@ -16,7 +16,7 @@ NEW_YORK_TIMEZONE = "America/New_York"
 
 
 def prepare_timeframe(data, timeframe):
-    """Construit les timeframes sans utiliser de données futures."""
+    """Construit uniquement les bougies complètes."""
 
     if timeframe not in TIMEFRAMES:
         raise ValueError("Timeframe non reconnu.")
@@ -28,7 +28,12 @@ def prepare_timeframe(data, timeframe):
 
     candles = data.copy()
     candles["time"] = pd.to_datetime(candles["time"])
-    candles = candles.sort_values("time").set_index("time")
+    candles = candles.sort_values("time")
+    candles = candles.set_index("time")
+
+    candles = candles[
+        ~candles.index.duplicated(keep="last")
+    ]
 
     if candles.empty:
         return candles.reset_index()
@@ -36,21 +41,22 @@ def prepare_timeframe(data, timeframe):
     if timeframe == "M1":
         return candles.reset_index()
 
-    duration = pd.Timedelta(TIMEFRAMES[timeframe])
-
     if timeframe == "H4":
-        # HistData utilise l'EST fixe UTC-5.
         source_index = candles.index.tz_localize(
             SOURCE_TIMEZONE,
             ambiguous="raise",
             nonexistent="raise"
         )
 
-        ny_index = source_index.tz_convert(NEW_YORK_TIMEZONE)
-        candles.index = ny_index
+        candles.index = source_index.tz_convert(
+            NEW_YORK_TIMEZONE
+        )
 
-        result = candles.resample(
-            "4h",
+        rule = "4h"
+        expected_minutes = 240
+
+        aggregated = candles.resample(
+            rule,
             origin="start_day",
             offset="18h",
             label="left",
@@ -60,19 +66,31 @@ def prepare_timeframe(data, timeframe):
             "high": "max",
             "low": "min",
             "close": "last"
-        }).dropna()
+        })
 
-        # Écarter la première bougie si les données
-        # commencent au milieu de sa période.
-        result = result[result.index >= candles.index.min()]
+        counts = candles["close"].resample(
+            rule,
+            origin="start_day",
+            offset="18h",
+            label="left",
+            closed="left"
+        ).count()
 
-        last_m1_close = candles.index.max() + pd.Timedelta(minutes=1)
+        result = aggregated[counts == expected_minutes].dropna()
 
         result = result[
-            result.index + duration <= last_m1_close
+            result.index >= candles.index.min()
         ]
 
-        # Restituer les horaires dans le fuseau source EST fixe.
+        last_m1_close = (
+            candles.index.max() + pd.Timedelta(minutes=1)
+        )
+
+        result = result[
+            result.index + pd.Timedelta(hours=4)
+            <= last_m1_close
+        ]
+
         result.index = (
             result.index
             .tz_convert(SOURCE_TIMEZONE)
@@ -81,8 +99,11 @@ def prepare_timeframe(data, timeframe):
 
         return result.reset_index()
 
-    result = candles.resample(
-        "15min",
+    rule = "15min"
+    expected_minutes = 15
+
+    aggregated = candles.resample(
+        rule,
         label="left",
         closed="left"
     ).agg({
@@ -90,12 +111,23 @@ def prepare_timeframe(data, timeframe):
         "high": "max",
         "low": "min",
         "close": "last"
-    }).dropna()
+    })
 
-    last_m1_close = candles.index.max() + pd.Timedelta(minutes=1)
+    counts = candles["close"].resample(
+        rule,
+        label="left",
+        closed="left"
+    ).count()
+
+    result = aggregated[counts == expected_minutes].dropna()
+
+    last_m1_close = (
+        candles.index.max() + pd.Timedelta(minutes=1)
+    )
 
     result = result[
-        result.index + duration <= last_m1_close
+        result.index + pd.Timedelta(minutes=15)
+        <= last_m1_close
     ]
 
     return result.reset_index()
