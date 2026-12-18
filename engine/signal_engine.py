@@ -61,6 +61,8 @@ def generate_signal(
                     sequence_data,
                     direction
                 )
+                and not sequence_data.empty
+                and sequence_data.iloc[-1]["bos"] == direction
             )
 
             if sequence_valid:
