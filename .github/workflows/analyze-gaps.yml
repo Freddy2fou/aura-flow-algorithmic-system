@@ -40,6 +40,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: aura-flow-xauusd-2025-gap-report
-          path: DAT_MT_XAUUSD_M1_2025_gap_report.csv
+          path: |
+            DAT_MT_XAUUSD_M1_2025_gap_report.csv
+            DAT_MT_XAUUSD_M1_2025_gap_context.csv
           if-no-files-found: error
           retention-days: 14
