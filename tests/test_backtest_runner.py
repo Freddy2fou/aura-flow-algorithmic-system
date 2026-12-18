@@ -99,6 +99,36 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(calls, [1])
         self.assertEqual(results["total_trades"], 0)
 
+    def test_runner_preserves_signal_diagnostics_in_trade_ledger(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "SELL",
+                    "stop_loss": 101,
+                    "structural_target": 98,
+                    "diagnostics": {
+                        "h4_bias": "BULLISH",
+                        "m15_direction": "BEARISH",
+                        "scenario": "M15_INDEPENDENT",
+                        "price_in_h4_zone": False,
+                        "m15_sweep": "BUY_SIDE"
+                    }
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+        trade = results["trades"][0]
+        self.assertEqual(trade["h4_bias"], "BULLISH")
+        self.assertEqual(trade["m15_direction"], "BEARISH")
+        self.assertEqual(trade["scenario"], "M15_INDEPENDENT")
+        self.assertFalse(trade["price_in_h4_zone"])
+        self.assertEqual(trade["m15_sweep"], "BUY_SIDE")
+
     def test_runner_ignores_no_signal(self):
         data = pd.DataFrame([
             {"open": 100, "high": 100, "low": 99, "close": 99.5},
