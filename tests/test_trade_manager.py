@@ -78,6 +78,34 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.realized_cash, 25.0)
         self.assertEqual(manager.balance, 1025.0)
 
+    def test_partial_profit_then_break_even_is_net_win(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {"high": 102, "low": 101})
+        manager.close_trade(trade, 100, "BE")
+
+        self.assertEqual(trade.realized_r, 1.0)
+        self.assertEqual(trade.result, "TP")
+        summary = manager.get_summary()
+        self.assertEqual(summary["wins"], 1)
+        self.assertEqual(summary["breakeven"], 0)
+        self.assertEqual(summary["final_balance"], 1010.0)
+
+    def test_partial_profit_then_stop_is_classified_by_net_result(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {"high": 102, "low": 101})
+        manager.close_trade(trade, 99, "SL")
+
+        self.assertEqual(trade.realized_r, 0.5)
+        self.assertEqual(trade.result, "TP")
+        summary = manager.get_summary()
+        self.assertEqual(summary["wins"], 1)
+        self.assertEqual(summary["losses"], 0)
+        self.assertEqual(summary["final_balance"], 1005.0)
+
     def test_swing_at_2r_remaining_half_closes_at_3r(self):
         trade = self.manager.open_trade("BUY", 100, 99, 102)
 
