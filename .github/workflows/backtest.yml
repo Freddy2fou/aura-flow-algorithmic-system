@@ -53,3 +53,11 @@ jobs:
 
       - name: Run AURA FLOW Backtest
         run: python run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
+
+      - name: Upload detailed trade ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-trade-ledger
+          path: aura_flow_xauusd_2025_trade_ledger.csv
+          if-no-files-found: warn
