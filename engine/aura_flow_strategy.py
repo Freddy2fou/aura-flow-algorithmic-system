@@ -18,6 +18,11 @@ _H4_CACHE = {}
 _M15_CACHE = {}
 
 
+def reset_strategy_cache():
+    _H4_CACHE.clear()
+    _M15_CACHE.clear()
+
+
 def _frame_key(data):
     if data.empty:
         return (0, None, None, None)
@@ -40,7 +45,10 @@ def generate_aura_flow_signal(index, history, timeframes):
 
     h4_data = timeframes.get("H4")
     m15_data = timeframes.get("M15")
-    m1_data = timeframes.get("M1")
+    m1_data = timeframes.get(
+        "M1_STRUCTURED",
+        timeframes.get("M1")
+    )
 
     if h4_data is None or m15_data is None or m1_data is None:
         return None
