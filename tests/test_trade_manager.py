@@ -179,6 +179,31 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.status, "CLOSED")
         self.assertEqual(trade.realized_r, 3.0)
 
+    def test_sell_initial_stop_is_recorded_as_stop_loss(self):
+        trade = self.manager.open_trade("SELL", 100, 101, 96)
+
+        self.manager.update_trade(trade, {
+            "high": 101,
+            "low": 99
+        })
+
+        self.assertEqual(trade.result, "SL")
+        self.assertEqual(trade.exit_reason, "SL")
+        self.assertEqual(trade.realized_r, -1.0)
+
+    def test_sell_profit_protecting_stop_is_recorded_as_take_profit(self):
+        trade = self.manager.open_trade("SELL", 100, 101, 96)
+        trade.stop_loss = 99
+
+        self.manager.update_trade(trade, {
+            "high": 99,
+            "low": 98
+        })
+
+        self.assertEqual(trade.result, "TP")
+        self.assertEqual(trade.exit_reason, "TP")
+        self.assertEqual(trade.realized_r, 1.0)
+
     def test_stop_loss_priority(self):
         self.manager.update_trade(self.trade, {
             "high": 104,
