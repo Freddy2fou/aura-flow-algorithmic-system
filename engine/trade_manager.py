@@ -178,6 +178,10 @@ class TradeManager:
                 exit_time=candle.get("time")
             )
 
+        # Mémoriser les objectifs déjà atteints avant cette bougie.
+        had_3r = trade.reached_3r
+        had_structural_target = trade.reached_structural_target
+
         # 2. Niveaux calculés sur le risque initial
         one_r = trade.entry + (
             trade.initial_risk if buy else -trade.initial_risk
@@ -236,10 +240,17 @@ class TradeManager:
             trade.reached_3r
             and trade.reached_structural_target
         ):
-            final_price = (
-                max(three_r, trade.structural_target)
-                if buy else min(three_r, trade.structural_target)
-            )
+            if had_3r and not had_structural_target:
+                final_price = trade.structural_target
+            elif had_structural_target and not had_3r:
+                final_price = three_r
+            else:
+                # Les deux niveaux touchés dans la même bougie :
+                # OHLC ne révèle pas l'ordre, choisir le prix le moins favorable.
+                final_price = (
+                    min(three_r, trade.structural_target)
+                    if buy else max(three_r, trade.structural_target)
+                )
 
             return self.close_trade(
                 trade, final_price, "TP",
