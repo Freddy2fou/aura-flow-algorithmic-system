@@ -4,7 +4,8 @@ import pandas as pd
 
 from analyze_historical_gaps import (
     gap_review_priority,
-    gap_boundary_price_context
+    gap_boundary_price_context,
+    gap_review_assessment
 )
 from engine.gap_analysis import analyze_gaps
 
@@ -22,6 +23,30 @@ class TestGapReviewPriority(unittest.TestCase):
     def test_low_priority_for_short_gaps(self):
         self.assertEqual(gap_review_priority(59), "LOW")
         self.assertEqual(gap_review_priority(1), "LOW")
+
+    def test_friday_morning_weekend_gap_requires_source_verification(self):
+        gap = {
+            "start": "2025-12-05 10:59:00",
+            "end": "2025-12-07 18:00:00",
+            "classification": "data_gap",
+            "us_holiday_calendar_overlap": ""
+        }
+        self.assertEqual(
+            gap_review_assessment(gap),
+            "FRIDAY_GAP_BEFORE_OBSERVED_WEEKLY_CLOSE_VERIFY_SOURCE"
+        )
+
+    def test_holiday_overlap_is_context_not_confirmation(self):
+        gap = {
+            "start": "2025-04-17 16:58:00",
+            "end": "2025-04-20 18:00:00",
+            "classification": "data_gap",
+            "us_holiday_calendar_overlap": "Good Friday"
+        }
+        self.assertEqual(
+            gap_review_assessment(gap),
+            "HOLIDAY_AND_WEEKEND_OVERLAP_VERIFY_EXACT_FEED_HOURS"
+        )
 
     def test_gap_boundary_price_context_calculates_price_discontinuity(self):
         data = pd.DataFrame({
