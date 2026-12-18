@@ -77,9 +77,12 @@ class TradeManager:
             raise ValueError("Trade prices must be finite numbers")
 
         risk = abs(entry - stop_loss)
+        reward = abs(structural_target - entry)
 
-        if risk <= 0:
+        if not isfinite(risk) or risk <= 0:
             raise ValueError("Invalid stop loss")
+        if not isfinite(reward):
+            raise ValueError("Invalid structural target")
 
         if direction == "BUY":
             if not stop_loss < entry < structural_target:
@@ -88,8 +91,12 @@ class TradeManager:
             if not structural_target < entry < stop_loss:
                 raise ValueError("Invalid SELL levels")
 
-        if abs(structural_target - entry) < 2 * risk:
+        if reward < 2 * risk:
             raise ValueError("Structural target below 2R")
+
+        risk_amount = self.balance * (self.risk_percent / 100.0)
+        if not isfinite(risk_amount):
+            raise ValueError("Invalid monetary risk amount")
 
         trade = SimulatedTrade(
             direction=direction,
@@ -98,7 +105,7 @@ class TradeManager:
             structural_target=structural_target,
             entry_time=entry_time,
             initial_risk=risk,
-            risk_amount=self.balance * self.risk_percent / 100.0,
+            risk_amount=risk_amount,
             h4_bias=(diagnostics or {}).get("h4_bias"),
             m15_direction=(diagnostics or {}).get("m15_direction"),
             scenario=(diagnostics or {}).get("scenario"),
