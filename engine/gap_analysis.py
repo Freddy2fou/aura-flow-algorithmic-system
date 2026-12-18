@@ -1,10 +1,12 @@
 # AURA FLOW — Market Gap Classification
-# Version 1.1.0
+# Version 1.2.0
 
 import pandas as pd
 
 
-SOURCE_TIMEZONE = "UTC"
+# HistData fournit les horodatages en EST fixe (UTC-5), sans DST.
+# Les convertir vers New York applique correctement l'heure d'été.
+SOURCE_TIMEZONE = "Etc/GMT+5"
 NEW_YORK_TIMEZONE = "America/New_York"
 
 
@@ -27,20 +29,19 @@ def classify_gap(previous_timestamp, next_timestamp):
     if following - previous <= pd.Timedelta(minutes=1):
         return "no_gap"
 
-    # Fermeture hebdomadaire : vendredi 17 h, reprise dimanche 17 h
-    # en heure de New York. La conversion UTC gère automatiquement
-    # les changements d'heure hiver/été.
+    # Fermeture hebdomadaire : vendredi vers 17 h,
+    # reprise dimanche vers 18 h, heure de New York.
     if (
         previous.weekday() == 4
         and previous.hour == 16
         and previous.minute >= 55
         and following.weekday() == 6
-        and following.hour == 17
+        and following.hour == 18
         and following.minute <= 15
     ):
         return "weekend_closure_candidate"
 
-    # Fermeture quotidienne de l'or : environ 17 h à 18 h,
+    # Fermeture quotidienne : environ 17 h à 18 h,
     # heure de New York.
     if (
         previous.date() == following.date()
@@ -78,10 +79,7 @@ def analyze_gaps(data):
         if following - previous <= pd.Timedelta(minutes=1):
             continue
 
-        classification = classify_gap(
-            previous,
-            following
-        )
+        classification = classify_gap(previous, following)
 
         results.append({
             "start": str(previous),
