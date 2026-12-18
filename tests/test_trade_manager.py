@@ -330,5 +330,32 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(summary["wins"], 1)
         self.assertEqual(summary["open_trades"], 0)
 
+
+    def test_buy_ambiguous_candle_prefers_break_even_before_partial(self):
+        # OHLC cannot reveal whether +2R or the return to entry happened first.
+        # The engine applies its conservative policy: close at BE, no partial credit.
+        trade = self.manager.open_trade("BUY", 100, 99, 104)
+
+        self.manager.update_trade(trade, {"high": 102, "low": 100})
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.result, "BE")
+        self.assertEqual(trade.realized_r, 0.0)
+        self.assertFalse(trade.partial_closed)
+        self.assertEqual(trade.remaining_volume, 1.0)
+
+    def test_sell_ambiguous_candle_prefers_break_even_before_partial(self):
+        # Mirror of the BUY case for SELL positions.
+        trade = self.manager.open_trade("SELL", 100, 101, 96)
+
+        self.manager.update_trade(trade, {"high": 100, "low": 98})
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.result, "BE")
+        self.assertEqual(trade.realized_r, 0.0)
+        self.assertFalse(trade.partial_closed)
+        self.assertEqual(trade.remaining_volume, 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
