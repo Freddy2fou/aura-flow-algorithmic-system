@@ -11,7 +11,9 @@ from engine.multi_timeframe import (
     prepare_timeframes_at,
     prepare_all_timeframes
 )
-from engine.backtest_config import (\n    INITIAL_BALANCE, RISK_PERCENT, validate_config\n)
+from engine.backtest_config import (
+    INITIAL_BALANCE, RISK_PERCENT, validate_config
+)
 from engine.progress import report_progress
 
 
