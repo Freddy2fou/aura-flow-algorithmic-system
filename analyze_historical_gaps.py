@@ -47,6 +47,13 @@ def main():
             gap["us_holiday_calendar_overlap"] = holiday_calendar_overlap(
                 gap["start"], gap["end"]
             )
+            duration = gap["duration_minutes"]
+            if duration >= 1440:
+                gap["review_priority"] = "HIGH"
+            elif duration >= 60:
+                gap["review_priority"] = "MEDIUM"
+            else:
+                gap["review_priority"] = "LOW"
 
         categories = {
             "daily_closure_candidate": 0,
@@ -76,6 +83,7 @@ def main():
             "end",
             "duration_minutes",
             "classification",
+            "review_priority",
             "us_holiday_calendar_overlap"
         ]
 
@@ -99,7 +107,8 @@ def main():
             print(
                 f'{gap["start"]} -> {gap["end"]} | '
                 f'{gap["duration_minutes"]} min | '
-                f'{gap["classification"]}'
+                f'{gap["classification"]} | '
+                f'priorité {gap["review_priority"]}'
             )
 
         print("\nAnalyse terminée.")
