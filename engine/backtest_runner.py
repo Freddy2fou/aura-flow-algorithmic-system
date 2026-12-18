@@ -357,7 +357,7 @@ def print_backtest_report(results):
     print("Trades perdants :", results["losses"])
     print("Breakeven :", results["breakeven"])
     print("Trades ouverts :", results["open_trades"])
-    print("Sorties de sécurité après interruption :", results.get("gap_exits", 0))
+    print("Sorties gap (interruption ou stop traversé) :", results.get("gap_exits", 0))
     print("Signaux rejetés :", results.get("rejected_signals", 0))
     print("Réconciliation du journal :", results.get("cash_reconciliation_ok", False))
 
