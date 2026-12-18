@@ -178,8 +178,7 @@ def prepare_m1_structure(m1_data):
     report_progress(
         f"Structure M1 terminée : {processed}/{len(m1_data)} bougies, "
         f"{total_segments} segments, "
-        f"{time.monotonic() - preparation_started:.1f}s.",
-        flush=True
+        f"{time.monotonic() - preparation_started:.1f}s."
     )
     return pd.concat(segments).sort_index()
 
