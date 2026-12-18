@@ -197,6 +197,13 @@ def run_backtest(data, signal_function, signal_indices=None):
 
     summary = manager.get_summary()
     summary["gap_exits"] = gap_exits
+    report_progress(
+        "Fin de boucle backtest : "
+        f"index {min(index, len(data))}/{len(data)} atteint, "
+        f"{summary['closed_trades']} trades clôturés, "
+        f"{summary['open_trades']} encore ouverts, "
+        f"{summary['total_r']:.4f}R cumulés."
+    )
     return summary
 
 
