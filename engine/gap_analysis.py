@@ -1,21 +1,21 @@
 # AURA FLOW — Market Gap Classification
-# Version 1.3.0
+# Version 1.4.0
 
 import pandas as pd
 
 
-# Les timestamps HistData 2025 observés suivent l'heure locale
-# de New York, avec le changement EST/EDT déjà appliqué.
-SOURCE_TIMEZONE = "America/New_York"
 NEW_YORK_TIMEZONE = "America/New_York"
 
 
 def to_new_york(timestamp):
     value = pd.Timestamp(timestamp)
 
+    # Les timestamps sans fuseau sont déjà des heures locales HistData :
+    # on conserve leur heure murale, sans leur appliquer un décalage DST.
     if value.tzinfo is None:
-        value = value.tz_localize(SOURCE_TIMEZONE)
+        return value
 
+    # Les timestamps explicitement zonés sont convertis en heure de New York.
     return value.tz_convert(NEW_YORK_TIMEZONE)
 
 
