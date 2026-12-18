@@ -1,12 +1,12 @@
 # AURA FLOW — Market Gap Classification
-# Version 1.2.0
+# Version 1.3.0
 
 import pandas as pd
 
 
-# HistData fournit les horodatages en EST fixe (UTC-5), sans DST.
-# Les convertir vers New York applique correctement l'heure d'été.
-SOURCE_TIMEZONE = "Etc/GMT+5"
+# Les timestamps HistData 2025 observés suivent l'heure locale
+# de New York, avec le changement EST/EDT déjà appliqué.
+SOURCE_TIMEZONE = "America/New_York"
 NEW_YORK_TIMEZONE = "America/New_York"
 
 
@@ -60,16 +60,12 @@ def analyze_gaps(data):
     if "time" not in data.columns:
         raise ValueError("Colonne time manquante.")
 
-    timestamps = pd.to_datetime(
-        data["time"],
-        errors="coerce"
-    )
+    timestamps = pd.to_datetime(data["time"], errors="coerce")
 
     if timestamps.isnull().any():
         raise ValueError("Horodatages invalides.")
 
     timestamps = timestamps.sort_values().reset_index(drop=True)
-
     results = []
 
     for index in range(1, len(timestamps)):
