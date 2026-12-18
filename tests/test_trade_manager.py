@@ -725,5 +725,34 @@ class TestTradeManager(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Insufficient balance"):
             manager.open_trade("BUY", 100, 99, 104)
 
+
+    def test_custom_execution_thresholds_and_partial_size_are_applied(self):
+        manager = TradeManager(
+            initial_balance=1000,
+            risk_percent=1,
+            minimum_structural_rr=2,
+            break_even_at_r=1.5,
+            partial_close_at_r=2.5,
+            partial_close_percent=25,
+            final_target_r=4
+        )
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {"high": 101.5, "low": 101})
+        self.assertTrue(trade.break_even_activated)
+        self.assertEqual(trade.stop_loss, 100)
+
+        manager.update_trade(trade, {"high": 102.5, "low": 101.5})
+        self.assertTrue(trade.partial_closed)
+        self.assertAlmostEqual(trade.remaining_volume, 0.75)
+        self.assertAlmostEqual(trade.realized_r, 0.625)
+        self.assertAlmostEqual(trade.realized_cash, 6.25)
+
+        manager.update_trade(trade, {"high": 104, "low": 103})
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertAlmostEqual(trade.realized_r, 3.625)
+        self.assertAlmostEqual(manager.balance, 1036.25)
+
+
 if __name__ == "__main__":
     unittest.main()
