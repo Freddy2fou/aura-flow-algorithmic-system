@@ -47,11 +47,14 @@ def validate_mss_bos_sequence(data, direction):
         previous_mss_indices = expected_mss[
             previous_mss_positions[valid]
         ]
-        last_reset_indices = np.where(
-            last_reset_positions[valid] >= 0,
-            reset_indices[np.maximum(last_reset_positions[valid], 0)],
-            -1
+        reset_positions = last_reset_positions[valid]
+        last_reset_indices = np.full(
+            reset_positions.size, -1, dtype=int
         )
+        has_reset = reset_positions >= 0
+        last_reset_indices[has_reset] = reset_indices[
+            reset_positions[has_reset]
+        ]
         safe[valid] = previous_mss_indices > last_reset_indices
 
     return bool(safe.any())
