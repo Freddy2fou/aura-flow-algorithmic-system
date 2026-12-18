@@ -150,5 +150,10 @@ def print_backtest_report(results):
     print("Taux de réussite :", results["win_rate"], "%")
     print("Résultat total :", results["total_r"], "R")
     print("Moyenne par trade :", results["average_r"], "R")
+    print("--------------------------------")
+    print("Solde initial :", results["initial_balance"], "$")
+    print("Solde final :", results["final_balance"], "$")
+    print("Résultat net :", results["net_profit"], "$")
+    print("Rendement :", results["return_percent"], "%")
 
     print("================================\n")
