@@ -309,5 +309,26 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.exit_time, "2025-01-02T10:03:00")
 
 
+
+    def test_gap_exit_keeps_gap_reason_and_counts_separately(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.close_trade(
+            trade, 102, "GAP_EXIT",
+            exit_reason="GAP_EXIT",
+            exit_time="2025-04-20T00:00:00"
+        )
+
+        summary = manager.get_summary()
+        row = summary["trades"][0]
+
+        self.assertEqual(row["exit_reason"], "GAP_EXIT")
+        self.assertEqual(row["result"], "TP")
+        self.assertEqual(row["realized_r"], 2.0)
+        self.assertEqual(summary["gap_exits"], 1)
+        self.assertEqual(summary["wins"], 1)
+        self.assertEqual(summary["open_trades"], 0)
+
 if __name__ == "__main__":
     unittest.main()
