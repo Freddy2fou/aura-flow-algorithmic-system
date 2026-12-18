@@ -1,6 +1,6 @@
+# AURA FLOW — Structure Sequence Validator V2
 
-# AURA FLOW — Structure Sequence Validator
-# Version 1.1.0
+import numpy as np
 
 
 def validate_mss_bos_sequence(data, direction):
@@ -9,38 +9,46 @@ def validate_mss_bos_sequence(data, direction):
         raise ValueError("Direction invalide.")
 
     required = ["mss", "bos"]
-
     if not all(column in data.columns for column in required):
         raise ValueError("Colonnes MSS et BOS manquantes.")
 
-    pending_mss = False
+    mss = data["mss"].to_numpy(dtype=object)
+    bos = data["bos"].to_numpy(dtype=object)
 
-    for _, candle in data.iterrows():
+    # Un événement opposé annule le MSS en attente.
+    resets = (
+        ((mss != None) & (mss != direction))
+        | ((bos != None) & (bos != direction))
+    )
+    reset_indices = np.flatnonzero(resets)
+    expected_mss = np.flatnonzero(mss == direction)
+    expected_bos = np.flatnonzero(bos == direction)
 
-        mss = candle["mss"]
-        bos = candle["bos"]
+    if expected_mss.size == 0 or expected_bos.size == 0:
+        return False
 
-        # Ignorer les valeurs manquantes (None ou NaN).
-        mss_present = mss is not None and mss == mss
-        bos_present = bos is not None and bos == bos
+    # Pour chaque BOS attendu, il faut un MSS antérieur et aucun événement
+    # opposé entre les deux. Un MSS et un BOS sur la même bougie sont refusés.
+    last_reset_positions = np.searchsorted(
+        reset_indices, expected_bos, side="right"
+    ) - 1
+    previous_mss_positions = np.searchsorted(
+        expected_mss, expected_bos, side="left"
+    ) - 1
 
-        # Un MSS opposé annule la séquence.
-        if mss_present and mss != direction:
-            pending_mss = False
+    has_prior_mss = previous_mss_positions >= 0
+    safe = np.zeros(expected_bos.size, dtype=bool)
+    valid = has_prior_mss
 
-        # Enregistrer le MSS attendu.
-        if mss_present and mss == direction:
-            pending_mss = True
+    if valid.any():
+        previous_mss_indices = expected_mss[
+            previous_mss_positions[valid]
+        ]
+        last_reset_indices = np.where(
+            last_reset_positions[valid] >= 0,
+            reset_indices[np.maximum(last_reset_positions[valid], 0)],
+            -1
+        )
+        safe[valid] = previous_mss_indices > last_reset_indices
 
-        # Un BOS opposé invalide le MSS en attente.
-        if bos_present and bos != direction:
-            pending_mss = False
-            continue
-
-        # Le BOS attendu doit arriver après le MSS,
-        # jamais sur la même bougie.
-        if pending_mss and bos_present and bos == direction:
-            if not (mss_present and mss == direction):
-                return True
-
-    return False
+    return bool(safe.any())
