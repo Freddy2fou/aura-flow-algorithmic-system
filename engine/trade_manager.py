@@ -83,12 +83,13 @@ class TradeManager:
         )
 
         trade.realized_r += trade.remaining_volume * exit_r
+        closing_cash = trade.remaining_volume * exit_r * trade.risk_amount
         trade.remaining_volume = 0
         trade.exit_price = price
         trade.status = "CLOSED"
         trade.result = result
-        trade.realized_cash = trade.realized_r * trade.risk_amount
-        self.balance += trade.realized_cash
+        trade.realized_cash += closing_cash
+        self.balance += closing_cash
         return trade
 
     def update_trade(self, trade, candle):
@@ -150,6 +151,9 @@ class TradeManager:
 
         if reached_two and not trade.partial_closed:
             trade.realized_r += 1.0
+            partial_cash = trade.risk_amount
+            trade.realized_cash += partial_cash
+            self.balance += partial_cash
             trade.remaining_volume = 0.5
             trade.partial_closed = True
 
