@@ -100,7 +100,6 @@ def run_backtest(data, signal_function, signal_indices=None):
     )
     pending_signal = None
     active_trade = None
-    gap_exits = 0
     rejected_signals = 0
 
     # Extraction vectorisée pour les historiques annuels volumineux.
@@ -177,7 +176,6 @@ def run_backtest(data, signal_function, signal_indices=None):
                     exit_reason="GAP_EXIT",
                     exit_time=candle["time"]
                 )
-                gap_exits += 1
             active_trade = None
             index += 1
             continue
@@ -245,7 +243,8 @@ def run_backtest(data, signal_function, signal_indices=None):
         index += 1
 
     summary = manager.get_summary()
-    summary["gap_exits"] = gap_exits
+    if not summary["cash_reconciliation_ok"]:
+        raise RuntimeError("Cash ledger does not reconcile with account balance")
     summary["rejected_signals"] = rejected_signals
     report_progress(
         "Fin de boucle backtest : "
@@ -359,6 +358,8 @@ def print_backtest_report(results):
     print("Breakeven :", results["breakeven"])
     print("Trades ouverts :", results["open_trades"])
     print("Sorties de sécurité après interruption :", results.get("gap_exits", 0))
+    print("Signaux rejetés :", results.get("rejected_signals", 0))
+    print("Réconciliation du journal :", results.get("cash_reconciliation_ok", False))
 
     print("--------------------------------")
     print("Taux de réussite :", results["win_rate"], "%")
