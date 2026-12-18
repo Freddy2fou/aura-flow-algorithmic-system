@@ -1,5 +1,5 @@
 # AURA FLOW — Gap Analysis Tests
-# Version 1.3.0
+# Version 1.4.0
 
 import unittest
 import pandas as pd
@@ -17,62 +17,61 @@ class TestGapAnalysis(unittest.TestCase):
 
     def test_daily_closure_winter(self):
         self.assertEqual(
-            classify_gap("2026-01-06 21:59", "2026-01-06 23:00"),
+            classify_gap("2026-01-06 16:59", "2026-01-06 18:00"),
             "daily_closure_candidate"
         )
 
     def test_daily_closure_summer(self):
         self.assertEqual(
-            classify_gap("2026-07-07 20:59", "2026-07-07 22:00"),
+            classify_gap("2026-07-07 15:59", "2026-07-07 17:00"),
             "daily_closure_candidate"
         )
 
     def test_weekend_closure_summer(self):
         self.assertEqual(
-            classify_gap("2026-07-10 20:59", "2026-07-12 21:00"),
+            classify_gap("2026-07-10 15:59", "2026-07-12 17:00"),
             "weekend_closure_candidate"
         )
 
     def test_weekend_closure_winter(self):
         self.assertEqual(
-            classify_gap("2026-01-09 21:59", "2026-01-11 22:00"),
+            classify_gap("2026-01-09 16:59", "2026-01-11 18:00"),
             "weekend_closure_candidate"
         )
 
-
     def test_weekend_closure_across_spring_dst_change(self):
         self.assertEqual(
-            classify_gap("2025-03-07 21:59", "2025-03-09 21:00"),
+            classify_gap("2025-03-07 16:59", "2025-03-09 17:00"),
             "weekend_closure_candidate"
         )
 
     def test_weekend_closure_across_autumn_dst_change(self):
         self.assertEqual(
-            classify_gap("2025-10-31 20:59", "2025-11-02 22:00"),
+            classify_gap("2025-10-31 15:59", "2025-11-02 18:00"),
             "weekend_closure_candidate"
         )
 
     def test_daily_closure_immediately_after_spring_dst_change(self):
         self.assertEqual(
-            classify_gap("2025-03-10 20:59", "2025-03-10 22:00"),
+            classify_gap("2025-03-10 15:59", "2025-03-10 17:00"),
             "daily_closure_candidate"
         )
 
     def test_daily_closure_immediately_after_autumn_dst_change(self):
         self.assertEqual(
-            classify_gap("2025-11-03 21:59", "2025-11-03 23:00"),
+            classify_gap("2025-11-03 16:59", "2025-11-03 18:00"),
             "daily_closure_candidate"
         )
 
     def test_late_daily_reopening_is_data_gap(self):
         self.assertEqual(
-            classify_gap("2026-01-06 21:59", "2026-01-06 23:16"),
+            classify_gap("2026-01-06 16:59", "2026-01-06 18:16"),
             "data_gap"
         )
 
     def test_gap_before_closure_threshold(self):
         self.assertEqual(
-            classify_gap("2026-01-06 21:54", "2026-01-06 23:00"),
+            classify_gap("2026-01-06 16:54", "2026-01-06 18:00"),
             "data_gap"
         )
 
@@ -93,31 +92,31 @@ class TestGapAnalysis(unittest.TestCase):
 
     def test_daily_closure_not_on_weekend(self):
         self.assertEqual(
-            classify_gap("2026-01-10 21:59", "2026-01-10 23:00"),
+            classify_gap("2026-01-10 16:59", "2026-01-10 18:00"),
             "data_gap"
         )
 
     def test_weekend_gap_must_reopen_sunday(self):
         self.assertEqual(
-            classify_gap("2026-01-09 21:59", "2026-01-12 23:00"),
+            classify_gap("2026-01-09 16:59", "2026-01-12 18:00"),
             "data_gap"
         )
 
     def test_weekend_gap_wrong_reopening_hour(self):
         self.assertEqual(
-            classify_gap("2026-01-09 21:59", "2026-01-11 23:00"),
+            classify_gap("2026-01-09 16:59", "2026-01-11 19:00"),
             "data_gap"
         )
 
     def test_reversed_timestamps_are_data_gap(self):
         self.assertEqual(
-            classify_gap("2026-01-06 21:59", "2026-01-06 15:00"),
+            classify_gap("2026-01-06 16:59", "2026-01-06 15:00"),
             "data_gap"
         )
 
     def test_daily_gap_wrong_reopening_hour(self):
         self.assertEqual(
-            classify_gap("2026-01-06 21:59", "2026-01-06 00:00"),
+            classify_gap("2026-01-06 16:59", "2026-01-06 00:00"),
             "data_gap"
         )
 
