@@ -189,29 +189,47 @@ class TradeManager:
 
         buy = trade.direction == "BUY"
 
-        # 1. Stop actuel prioritaire
+        # Si l'ouverture traverse le stop, l'exécution se fait au prix
+        # d'ouverture disponible, pas au stop théorique (slippage de gap).
+        opening_price = None
+        if "open" in candle:
+            try:
+                opening_price = float(candle["open"])
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("Candle open must be a finite number")
+            if not isfinite(opening_price) or not low <= opening_price <= high:
+                raise ValueError("Invalid candle open")
+
+        stop_crossed_at_open = (
+            opening_price is not None
+            and (
+                opening_price <= trade.stop_loss
+                if buy else opening_price >= trade.stop_loss
+            )
+        )
         stop_hit = (
             low <= trade.stop_loss
             if buy else high >= trade.stop_loss
         )
 
-        if stop_hit:
-            if trade.stop_loss == trade.entry:
+        if stop_crossed_at_open or stop_hit:
+            fill_price = (
+                opening_price if stop_crossed_at_open else trade.stop_loss
+            )
+            if fill_price == trade.entry:
                 stop_event = "BE"
             elif buy:
-                stop_event = (
-                    "TP" if trade.stop_loss > trade.entry else "SL"
-                )
+                stop_event = "TP" if fill_price > trade.entry else "SL"
             else:
-                stop_event = (
-                    "TP" if trade.stop_loss < trade.entry else "SL"
-                )
+                stop_event = "TP" if fill_price < trade.entry else "SL"
 
             return self.close_trade(
                 trade,
-                trade.stop_loss,
+                fill_price,
                 stop_event,
-                exit_reason=stop_event,
+                exit_reason=(
+                    "GAP_STOP" if stop_crossed_at_open else stop_event
+                ),
                 exit_time=candle.get("time")
             )
 
