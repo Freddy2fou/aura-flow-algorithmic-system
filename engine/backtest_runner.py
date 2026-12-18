@@ -1,6 +1,8 @@
 
 # AURA FLOW — Backtest Runner V8
 
+import time
+
 import numpy as np
 import pandas as pd
 
@@ -79,8 +81,19 @@ def run_backtest(data, signal_function, signal_indices=None):
     )
     signal_cursor = 0
     index = 0
+    last_progress_index = 0
+    started_at = time.monotonic()
 
     while index < len(data):
+        if index - last_progress_index >= 25000:
+            elapsed = time.monotonic() - started_at
+            print(
+                f"Progression backtest : {index}/{len(data)} bougies "
+                f"({index / len(data):.1%}), {elapsed:.0f}s écoulées.",
+                flush=True
+            )
+            last_progress_index = index
+
         # Sans position ni signal en attente, les minutes ordinaires n'ont
         # aucun effet : avancer directement au prochain BOS M1 confirmé.
         if (
