@@ -120,14 +120,26 @@ class TradeManager:
         if trade.status != "OPEN":
             return trade
 
+        try:
+            price = float(price)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Exit price must be finite")
+
+        if not isfinite(price):
+            raise ValueError("Exit price must be finite")
+
         exit_r = (
             (price - trade.entry) / trade.initial_risk
             if trade.direction == "BUY"
             else (trade.entry - price) / trade.initial_risk
         )
 
-        trade.realized_r += trade.remaining_volume * exit_r
-        closing_cash = trade.remaining_volume * exit_r * trade.risk_amount
+        closing_r = trade.remaining_volume * exit_r
+        closing_cash = closing_r * trade.risk_amount
+        if not isfinite(closing_r) or not isfinite(closing_cash):
+            raise ValueError("Trade result is not finite")
+
+        trade.realized_r += closing_r
         trade.remaining_volume = 0
         trade.exit_price = price
         trade.exit_reason = exit_reason or result
@@ -148,8 +160,15 @@ class TradeManager:
         if trade.status != "OPEN":
             return trade
 
-        high = candle["high"]
-        low = candle["low"]
+        try:
+            high = float(candle["high"])
+            low = float(candle["low"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise ValueError("Candle high/low must be finite numbers")
+
+        if not isfinite(high) or not isfinite(low) or high < low:
+            raise ValueError("Invalid candle range")
+
         buy = trade.direction == "BUY"
 
         # 1. Stop actuel prioritaire
