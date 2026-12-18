@@ -1,5 +1,5 @@
 # AURA FLOW — Market Gap Classification
-# Version 1.4.0
+# Version 1.5.0
 
 import pandas as pd
 
@@ -29,26 +29,27 @@ def classify_gap(previous_timestamp, next_timestamp):
     if following - previous <= pd.Timedelta(minutes=1):
         return "no_gap"
 
-    # Fermeture hebdomadaire : vendredi vers 17 h,
-    # reprise dimanche vers 18 h, heure de New York.
+    # Horaires de fermeture hebdomadaire observés dans le CSV.
     if (
         previous.weekday() == 4
-        and previous.hour == 16
+        and previous.hour in (15, 16)
         and previous.minute >= 55
         and following.weekday() == 6
-        and following.hour == 18
+        and following.hour in (17, 18)
         and following.minute <= 15
     ):
         return "weekend_closure_candidate"
 
-    # Fermeture quotidienne : environ 17 h à 18 h,
-    # heure de New York.
+    # Deux horaires quotidiens récurrents sont présents dans le CSV 2025.
+    daily_schedule = (
+        (previous.hour == 16 and following.hour == 18)
+        or (previous.hour == 15 and following.hour == 17)
+    )
     if (
         previous.date() == following.date()
         and previous.weekday() < 5
-        and previous.hour == 16
+        and daily_schedule
         and previous.minute >= 55
-        and following.hour == 18
         and following.minute <= 15
     ):
         return "daily_closure_candidate"
