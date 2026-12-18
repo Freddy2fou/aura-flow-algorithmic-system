@@ -2,6 +2,14 @@ name: AURA FLOW Historical Gap Analysis
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'DAT_MT_XAUUSD_M1_2025.csv'
+      - 'engine/gap_analysis.py'
+      - 'engine/data_loader.py'
+      - 'engine/data_validation.py'
+      - 'analyze_historical_gaps.py'
+      - '.github/workflows/analyze-gaps.yml'
 
 permissions:
   contents: read
