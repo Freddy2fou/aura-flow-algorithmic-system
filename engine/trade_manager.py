@@ -114,13 +114,22 @@ class TradeManager:
         )
 
         if stop_hit:
-            result = (
-                "TP" if trade.stop_loss > trade.entry
-                else "SL" if trade.stop_loss < trade.entry
-                else "BE"
-            )
+            if trade.stop_loss == trade.entry:
+                stop_event = "BE"
+            elif buy:
+                stop_event = (
+                    "TP" if trade.stop_loss > trade.entry else "SL"
+                )
+            else:
+                stop_event = (
+                    "TP" if trade.stop_loss < trade.entry else "SL"
+                )
+
             return self.close_trade(
-                trade, trade.stop_loss, result
+                trade,
+                trade.stop_loss,
+                stop_event,
+                exit_reason=stop_event
             )
 
         # 2. Niveaux calculés sur le risque initial
