@@ -161,23 +161,21 @@ def prepare_m1_structure(m1_data):
         segment = m1_data.iloc[start:end]
         if not segment.empty:
             segment_started = time.monotonic()
-            print(
+            report_progress(
                 f"Structure M1 — segment {segment_id + 1}/{total_segments} "
                 f"({len(segment)} bougies), début.",
-                flush=True
             )
             structured = detect_market_structure(segment)
             structured["structure_segment"] = segment_id
             segments.append(structured)
             processed += len(segment)
-            print(
+            report_progress(
                 f"Structure M1 — segment {segment_id + 1}/{total_segments} "
                 f"terminé en {time.monotonic() - segment_started:.1f}s "
                 f"({processed}/{len(m1_data)} bougies cumulées).",
-                flush=True
             )
 
-    print(
+    report_progress(
         f"Structure M1 terminée : {processed}/{len(m1_data)} bougies, "
         f"{total_segments} segments, "
         f"{time.monotonic() - preparation_started:.1f}s.",
