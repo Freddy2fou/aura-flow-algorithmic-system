@@ -97,6 +97,30 @@ class TestSignalEngineSequence(unittest.TestCase):
         mock_scenario.assert_not_called()
 
     @patch("engine.signal_engine.select_scenario")
+    def test_stale_m1_bos_does_not_trigger_entry(self, mock_scenario):
+        m1_data = pd.DataFrame({
+            "mss": [None, "BULLISH", None, None],
+            "bos": [None, None, "BULLISH", None]
+        })
+
+        result = generate_signal(
+            h4_bias="BULLISH",
+            m15_direction="BULLISH",
+            price_in_h4_zone=False,
+            m15_sweep=None,
+            m1_mss=None,
+            m1_bos=None,
+            entry=100,
+            stop_loss=95,
+            structural_target=115,
+            m1_data=m1_data
+        )
+
+        self.assertIsNone(result["signal"])
+        self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
+        mock_scenario.assert_not_called()
+
+    @patch("engine.signal_engine.select_scenario")
     def test_opposite_bos_blocks_real_signal(self, mock_scenario):
         m1_data = pd.DataFrame({
             "mss": ["BULLISH", None, None],
