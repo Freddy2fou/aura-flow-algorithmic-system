@@ -225,7 +225,17 @@ def run_backtest_with_timeframes(data, signal_function=None):
         cache_reset = reset_strategy_cache
         signal_function = generate_aura_flow_signal
 
+    preparation_started = time.monotonic()
+    print(
+        f"Préparation multi-timeframe démarrée : {len(data)} bougies M1.",
+        flush=True
+    )
     prepared_timeframes = prepare_all_timeframes(data)
+    print(
+        "Préparation multi-timeframe terminée en "
+        f"{time.monotonic() - preparation_started:.1f}s.",
+        flush=True
+    )
     decision_timestamps = pd.to_datetime(data["time"]).to_numpy()
     gap_indices = np.flatnonzero(
         np.diff(decision_timestamps) > np.timedelta64(1, "m")
