@@ -1,6 +1,6 @@
 
 # AURA FLOW — Gap Analysis Tests
-# Version 1.1.0
+# Version 1.2.0
 
 import unittest
 import pandas as pd
@@ -67,6 +67,30 @@ class TestGapAnalysis(unittest.TestCase):
             "daily_closure_candidate"
         )
 
+    def test_daily_closure_not_on_weekend(self):
+        self.assertEqual(
+            classify_gap("2026-01-10 16:59", "2026-01-10 18:00"),
+            "data_gap"
+        )
+
+    def test_weekend_gap_must_reopen_sunday(self):
+        self.assertEqual(
+            classify_gap("2026-01-09 16:59", "2026-01-12 18:00"),
+            "data_gap"
+        )
+
+    def test_weekend_gap_wrong_reopening_hour(self):
+        self.assertEqual(
+            classify_gap("2026-01-09 16:59", "2026-01-11 17:00"),
+            "data_gap"
+        )
+
+    def test_daily_gap_wrong_reopening_hour(self):
+        self.assertEqual(
+            classify_gap("2026-01-06 16:59", "2026-01-06 19:00"),
+            "data_gap"
+        )
+
     def test_analyze_gaps(self):
         data = pd.DataFrame({
             "time": pd.to_datetime([
@@ -80,6 +104,20 @@ class TestGapAnalysis(unittest.TestCase):
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["classification"], "data_gap")
+        self.assertEqual(results[0]["duration_minutes"], 9)
+
+    def test_analyze_gaps_sorts_timestamps(self):
+        data = pd.DataFrame({
+            "time": pd.to_datetime([
+                "2026-01-06 10:10",
+                "2026-01-06 10:00",
+                "2026-01-06 10:01"
+            ])
+        })
+
+        results = analyze_gaps(data)
+
+        self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["duration_minutes"], 9)
 
     def test_missing_time_column(self):
