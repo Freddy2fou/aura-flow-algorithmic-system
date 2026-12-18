@@ -74,6 +74,33 @@ class TestMultiTimeframe(unittest.TestCase):
         )
         self.assertEqual(len(result["H4"]), 1)
 
+    def test_precomputed_timeframes_match_causal_prefix(self):
+        data = make_data(481)
+        prepared = prepare_all_timeframes(data)
+        expected = prepare_timeframes_at(data.iloc[:241], data.iloc[240]["time"])
+        actual = prepare_timeframes_at(
+            data.iloc[:241],
+            data.iloc[240]["time"],
+            prepared_timeframes=prepared
+        )
+
+        for timeframe in ("H4", "M15", "M1"):
+            pd.testing.assert_frame_equal(
+                actual[timeframe].reset_index(drop=True),
+                expected[timeframe].reset_index(drop=True)
+            )
+
+    def test_precomputed_timeframes_exclude_future_bars(self):
+        data = make_data(481)
+        prepared = prepare_all_timeframes(data)
+        result = prepare_timeframes_at(
+            data.iloc[:14],
+            "2026-01-01 22:13",
+            prepared_timeframes=prepared
+        )
+        self.assertEqual(len(result["M15"]), 0)
+        self.assertEqual(len(result["M1"]), 14)
+
     def test_m15_rejects_missing_minute(self):
         data = make_data(31).drop(index=7).reset_index(drop=True)
         result = prepare_timeframe(data, "M15")
