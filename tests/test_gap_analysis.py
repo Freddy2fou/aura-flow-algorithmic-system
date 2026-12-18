@@ -39,6 +39,31 @@ class TestGapAnalysis(unittest.TestCase):
             "weekend_closure_candidate"
         )
 
+
+    def test_weekend_closure_across_spring_dst_change(self):
+        self.assertEqual(
+            classify_gap("2025-03-07 21:59", "2025-03-09 21:00"),
+            "weekend_closure_candidate"
+        )
+
+    def test_weekend_closure_across_autumn_dst_change(self):
+        self.assertEqual(
+            classify_gap("2025-10-31 20:59", "2025-11-02 22:00"),
+            "weekend_closure_candidate"
+        )
+
+    def test_daily_closure_immediately_after_spring_dst_change(self):
+        self.assertEqual(
+            classify_gap("2025-03-10 20:59", "2025-03-10 22:00"),
+            "daily_closure_candidate"
+        )
+
+    def test_daily_closure_immediately_after_autumn_dst_change(self):
+        self.assertEqual(
+            classify_gap("2025-11-03 21:59", "2025-11-03 23:00"),
+            "daily_closure_candidate"
+        )
+
     def test_late_daily_reopening_is_data_gap(self):
         self.assertEqual(
             classify_gap("2026-01-06 21:59", "2026-01-06 23:16"),
