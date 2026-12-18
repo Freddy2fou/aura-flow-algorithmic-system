@@ -59,7 +59,10 @@ def _duration_minutes(entry_time, exit_time):
 
 class TradeManager:
 
-    def __init__(self, initial_balance=1000.0, risk_percent=1.0):
+    def __init__(
+        self, initial_balance=1000.0, risk_percent=1.0,
+        max_simultaneous_trades=1
+    ):
         try:
             initial_balance = float(initial_balance)
             risk_percent = float(risk_percent)
@@ -73,8 +76,20 @@ class TradeManager:
 
         self.initial_balance = initial_balance
         self.balance = initial_balance
+        if (
+            isinstance(max_simultaneous_trades, bool)
+            or not isinstance(max_simultaneous_trades, int)
+            or max_simultaneous_trades < 1
+        ):
+            raise ValueError("Invalid maximum simultaneous trades")
+
         self.risk_percent = risk_percent
+        self.max_simultaneous_trades = max_simultaneous_trades
         self.trades = []
+
+    def _ensure_owned_trade(self, trade):
+        if not any(existing is trade for existing in self.trades):
+            raise ValueError("Trade does not belong to this manager")
 
     def open_trade(
         self, direction, entry, stop_loss, structural_target,
@@ -82,6 +97,9 @@ class TradeManager:
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
+        open_count = sum(t.status == "OPEN" for t in self.trades)
+        if open_count >= self.max_simultaneous_trades:
+            raise ValueError("Maximum simultaneous trades reached")
         if diagnostics is not None and not isinstance(diagnostics, dict):
             raise ValueError("Diagnostics must be a dictionary or None")
 
@@ -142,6 +160,7 @@ class TradeManager:
         return trade
 
     def close_trade(self, trade, price, result, exit_reason=None, exit_time=None):
+        self._ensure_owned_trade(trade)
         if trade.status != "OPEN":
             return trade
 
@@ -183,6 +202,7 @@ class TradeManager:
 
     def update_trade(self, trade, candle):
 
+        self._ensure_owned_trade(trade)
         if trade.status != "OPEN":
             return trade
 
