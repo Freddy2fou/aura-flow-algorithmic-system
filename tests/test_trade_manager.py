@@ -369,5 +369,20 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.realized_r, -1.0)
 
 
+    def test_non_finite_trade_prices_are_rejected(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "finite numbers"):
+                    self.manager.open_trade("BUY", value, 99, 104)
+
+    def test_non_finite_initial_balance_and_risk_are_rejected(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(balance=value):
+                with self.assertRaises(ValueError):
+                    TradeManager(initial_balance=value)
+            with self.subTest(risk=value):
+                with self.assertRaises(ValueError):
+                    TradeManager(risk_percent=value)
+
 if __name__ == "__main__":
     unittest.main()
