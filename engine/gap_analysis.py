@@ -1,11 +1,10 @@
-
 # AURA FLOW — Market Gap Classification
-# Version 1.0.0
+# Version 1.1.0
 
 import pandas as pd
 
 
-SOURCE_TIMEZONE = "Etc/GMT+5"
+SOURCE_TIMEZONE = "UTC"
 NEW_YORK_TIMEZONE = "America/New_York"
 
 
@@ -25,19 +24,21 @@ def classify_gap(previous_timestamp, next_timestamp):
     if following <= previous + pd.Timedelta(minutes=1):
         return "no_gap"
 
-    # Fermeture hebdomadaire probable :
-    # vendredi avant la fermeture, reprise dimanche soir.
+    # Fermeture hebdomadaire : vendredi 17 h, reprise dimanche 17 h
+    # en heure de New York. La conversion UTC gère automatiquement
+    # les changements d'heure hiver/été.
     if (
         previous.weekday() == 4
         and previous.hour == 16
         and previous.minute >= 55
         and following.weekday() == 6
-        and following.hour in (18, 19)
+        and following.hour == 17
+        and following.minute <= 15
     ):
         return "weekend_closure_candidate"
 
-    # Fermeture quotidienne probable de l'or :
-    # autour de 17 h à 18 h, heure de New York.
+    # Fermeture quotidienne de l'or : environ 17 h à 18 h,
+    # heure de New York.
     if (
         previous.date() == following.date()
         and previous.weekday() < 5
