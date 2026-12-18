@@ -27,6 +27,19 @@ class TestTradeFilterFinitePrices(unittest.TestCase):
                         for error in result["errors"]
                     ))
 
+    def test_rejects_overflowing_reward_distance(self):
+        result = validate_trade(TradeSetup(
+            direction="BUY",
+            entry=-1e308,
+            stop_loss=-5e307,
+            structural_target=1e308
+        ))
+        self.assertFalse(result["valid"])
+        self.assertTrue(any(
+            "distance non finie" in error
+            for error in result["errors"]
+        ))
+
     def test_accepts_valid_finite_setup(self):
         result = validate_trade(TradeSetup(
             direction="BUY",
