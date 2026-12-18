@@ -285,5 +285,29 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.realized_r, 3.0)
 
 
+    def test_entry_and_exit_timestamps_are_recorded_with_duration(self):
+        trade = self.manager.open_trade(
+            "BUY", 100, 99, 104, entry_time="2025-01-02T10:00:00"
+        )
+        self.manager.close_trade(
+            trade, 103, "TP", exit_time="2025-01-02T10:17:00"
+        )
+        row = self.manager.get_summary()["trades"][0]
+        self.assertEqual(row["entry_time"], "2025-01-02T10:00:00")
+        self.assertEqual(row["exit_time"], "2025-01-02T10:17:00")
+        self.assertEqual(row["duration_minutes"], 17.0)
+
+    def test_update_trade_records_candle_exit_timestamp(self):
+        trade = self.manager.open_trade(
+            "BUY", 100, 99, 104, entry_time="2025-01-02T10:00:00"
+        )
+        self.manager.update_trade(trade, {
+            "high": 100.5,
+            "low": 98.5,
+            "time": "2025-01-02T10:03:00"
+        })
+        self.assertEqual(trade.exit_time, "2025-01-02T10:03:00")
+
+
 if __name__ == "__main__":
     unittest.main()
