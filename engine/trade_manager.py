@@ -30,6 +30,12 @@ class SimulatedTrade:
     reached_3r: bool = False
     reached_structural_target: bool = False
 
+    h4_bias: str = None
+    m15_direction: str = None
+    scenario: str = None
+    price_in_h4_zone: bool = None
+    m15_sweep: str = None
+
 
 class TradeManager:
 
@@ -44,7 +50,8 @@ class TradeManager:
         self.trades = []
 
     def open_trade(
-        self, direction, entry, stop_loss, structural_target, entry_time=None
+        self, direction, entry, stop_loss, structural_target,
+        entry_time=None, diagnostics=None
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
@@ -71,7 +78,12 @@ class TradeManager:
             structural_target=structural_target,
             entry_time=entry_time,
             initial_risk=risk,
-            risk_amount=self.balance * self.risk_percent / 100.0
+            risk_amount=self.balance * self.risk_percent / 100.0,
+            h4_bias=(diagnostics or {}).get("h4_bias"),
+            m15_direction=(diagnostics or {}).get("m15_direction"),
+            scenario=(diagnostics or {}).get("scenario"),
+            price_in_h4_zone=(diagnostics or {}).get("price_in_h4_zone"),
+            m15_sweep=(diagnostics or {}).get("m15_sweep")
         )
 
         self.trades.append(trade)
@@ -247,6 +259,11 @@ class TradeManager:
                     if trade.entry_time and trade.exit_time else None
                 ),
                 "direction": trade.direction,
+                "h4_bias": trade.h4_bias,
+                "m15_direction": trade.m15_direction,
+                "scenario": trade.scenario,
+                "price_in_h4_zone": trade.price_in_h4_zone,
+                "m15_sweep": trade.m15_sweep,
                 "entry": trade.entry,
                 "stop_loss_initial": (
                     trade.entry + trade.initial_risk
