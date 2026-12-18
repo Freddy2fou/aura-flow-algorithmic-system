@@ -177,16 +177,17 @@ def run_backtest_with_timeframes(data, signal_function=None):
 
     prepared_timeframes = prepare_all_timeframes(data)
     decision_timestamps = pd.to_datetime(data["time"]).to_numpy()
+    gap_indices = np.flatnonzero(
+        np.diff(decision_timestamps) > np.timedelta64(1, "m")
+    ) + 1
+    gap_cursor = [0]
 
     def timeframe_signal(index, history):
         current_time = history.iloc[-1]["time"]
-        if (
-            index > 0
-            and decision_timestamps[index] - decision_timestamps[index - 1]
-            > np.timedelta64(1, "m")
-            and cache_reset is not None
-        ):
+        gap_count = int(np.searchsorted(gap_indices, index, side="right"))
+        if gap_count > gap_cursor[0] and cache_reset is not None:
             cache_reset()
+        gap_cursor[0] = gap_count
 
         if uses_default_strategy:
             m1_end = prepared_timeframes["M1"]["time"].searchsorted(
