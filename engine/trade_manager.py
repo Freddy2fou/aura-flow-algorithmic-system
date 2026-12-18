@@ -18,6 +18,8 @@ class SimulatedTrade:
     initial_risk: float = 0.0
     remaining_volume: float = 1.0
     realized_r: float = 0.0
+    risk_amount: float = 0.0
+    realized_cash: float = 0.0
 
     break_even_activated: bool = False
     partial_closed: bool = False
@@ -27,7 +29,14 @@ class SimulatedTrade:
 
 class TradeManager:
 
-    def __init__(self):
+    def __init__(self, initial_balance=1000.0, risk_percent=1.0):
+        if initial_balance <= 0:
+            raise ValueError("Invalid initial balance")
+        if not 0 < risk_percent <= 100:
+            raise ValueError("Invalid risk percent")
+        self.initial_balance = float(initial_balance)
+        self.balance = float(initial_balance)
+        self.risk_percent = float(risk_percent)
         self.trades = []
 
     def open_trade(
@@ -56,7 +65,8 @@ class TradeManager:
             entry=entry,
             stop_loss=stop_loss,
             structural_target=structural_target,
-            initial_risk=risk
+            initial_risk=risk,
+            risk_amount=self.balance * self.risk_percent / 100.0
         )
 
         self.trades.append(trade)
@@ -74,6 +84,8 @@ class TradeManager:
         trade.exit_price = price
         trade.status = "CLOSED"
         trade.result = result
+        trade.realized_cash = trade.realized_r * trade.risk_amount
+        self.balance += trade.realized_cash
         return trade
 
     def update_trade(self, trade, candle):
