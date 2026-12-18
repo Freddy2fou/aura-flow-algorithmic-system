@@ -53,6 +53,32 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.remaining_volume, 0.5)
         self.assertEqual(self.trade.realized_r, 1.0)
 
+    def test_partial_exit_is_audited_in_trade_ledger(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade(
+            "BUY", 100, 99, 104, entry_time="2025-01-02T10:00:00"
+        )
+
+        manager.update_trade(trade, {
+            "high": 102,
+            "low": 101,
+            "time": "2025-01-02T10:02:00"
+        })
+
+        row = manager.get_summary()["trades"][0]
+        self.assertEqual(row["risk_amount"], 10.0)
+        self.assertEqual(row["realized_cash"], 10.0)
+        self.assertEqual(row["remaining_volume"], 0.5)
+        self.assertEqual(row["partial_exit_price"], 102.0)
+        self.assertEqual(row["partial_exit_time"], "2025-01-02T10:02:00")
+        self.assertEqual(row["balance_after"], 1010.0)
+
+        manager.close_trade(trade, 103, "TP")
+        row = manager.get_summary()["trades"][0]
+        self.assertEqual(row["realized_cash"], 25.0)
+        self.assertEqual(row["remaining_volume"], 0)
+        self.assertEqual(row["balance_after"], 1025.0)
+
     def test_partial_profit_is_credited_while_trade_remains_open(self):
         manager = TradeManager(initial_balance=1000, risk_percent=1)
         trade = manager.open_trade("BUY", 100, 99, 104)
