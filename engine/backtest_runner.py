@@ -1,8 +1,7 @@
 
 # AURA FLOW — Backtest Runner V8
 
-from math import isfinite
-
+import numpy as np
 import pandas as pd
 
 from engine.trade_manager import TradeManager
@@ -23,28 +22,33 @@ def validate_market_data(data):
     if data.empty:
         raise ValueError("Le fichier historique est vide.")
 
-    for index, candle in data.iterrows():
-        try:
-            open_price = float(candle["open"])
-            high_price = float(candle["high"])
-            low_price = float(candle["low"])
-            close_price = float(candle["close"])
-        except (TypeError, ValueError):
-            raise ValueError(f"Valeur OHLC non numérique à la ligne {index}.")
+    numeric = data[required].apply(pd.to_numeric, errors="coerce")
+    values = numeric.to_numpy(dtype=float)
 
-        prices = [open_price, high_price, low_price, close_price]
+    invalid = ~np.isfinite(values)
+    if invalid.any():
+        row, column = np.argwhere(invalid)[0]
+        raise ValueError(
+            f"Valeur OHLC invalide à la ligne {data.index[row]} "
+            f"({required[column]})."
+        )
 
-        if not all(isfinite(price) for price in prices):
-            raise ValueError(f"Valeur OHLC invalide à la ligne {index}.")
+    open_prices, high_prices, low_prices, close_prices = values.T
 
-        if high_price < max(open_price, close_price):
-            raise ValueError(f"High incohérent à la ligne {index}.")
+    bad_high = high_prices < np.maximum(open_prices, close_prices)
+    if bad_high.any():
+        row = int(np.flatnonzero(bad_high)[0])
+        raise ValueError(f"High incohérent à la ligne {data.index[row]}.")
 
-        if low_price > min(open_price, close_price):
-            raise ValueError(f"Low incohérent à la ligne {index}.")
+    bad_low = low_prices > np.minimum(open_prices, close_prices)
+    if bad_low.any():
+        row = int(np.flatnonzero(bad_low)[0])
+        raise ValueError(f"Low incohérent à la ligne {data.index[row]}.")
 
-        if high_price < low_price:
-            raise ValueError(f"Bougie OHLC incohérente à la ligne {index}.")
+    bad_range = high_prices < low_prices
+    if bad_range.any():
+        row = int(np.flatnonzero(bad_range)[0])
+        raise ValueError(f"Bougie OHLC incohérente à la ligne {data.index[row]}.")
 
     return True
 
@@ -60,16 +64,33 @@ def run_backtest(data, signal_function):
 
     gap_exits = 0
 
+    # Extraction vectorisée : évite de construire une Series pandas à chaque
+    # minute sur les historiques annuels de plusieurs centaines de milliers de lignes.
+    opens = pd.to_numeric(data["open"], errors="coerce").to_numpy(dtype=float)
+    highs = pd.to_numeric(data["high"], errors="coerce").to_numpy(dtype=float)
+    lows = pd.to_numeric(data["low"], errors="coerce").to_numpy(dtype=float)
+    closes = pd.to_numeric(data["close"], errors="coerce").to_numpy(dtype=float)
+    timestamps = (
+        pd.to_datetime(data["time"]).to_numpy()
+        if "time" in data.columns else None
+    )
+
     for index in range(len(data)):
-        candle = data.iloc[index]
+        candle = {
+            "open": opens[index],
+            "high": highs[index],
+            "low": lows[index],
+            "close": closes[index]
+        }
 
         # Aucune position ne traverse une interruption de cotation.
         # Liquidation au premier prix observe, sans fabriquer de bougie.
-        is_gap = False
-        if "time" in data.columns and index > 0:
-            previous_time = pd.to_datetime(data.iloc[index - 1]["time"])
-            current_time = pd.to_datetime(candle["time"])
-            is_gap = current_time - previous_time > pd.Timedelta(minutes=1)
+        is_gap = (
+            timestamps is not None
+            and index > 0
+            and timestamps[index] - timestamps[index - 1]
+            > np.timedelta64(1, "m")
+        )
 
         if is_gap:
             pending_signal = None
