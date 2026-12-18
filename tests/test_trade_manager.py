@@ -53,6 +53,31 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.remaining_volume, 0.5)
         self.assertEqual(self.trade.realized_r, 1.0)
 
+    def test_partial_profit_is_credited_while_trade_remains_open(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {"high": 102, "low": 101})
+
+        self.assertEqual(trade.status, "OPEN")
+        self.assertEqual(trade.realized_r, 1.0)
+        self.assertEqual(trade.realized_cash, 10.0)
+        self.assertEqual(manager.balance, 1010.0)
+        self.assertEqual(manager.get_summary()["final_balance"], 1010.0)
+
+    def test_final_close_credits_only_remaining_volume(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {"high": 102, "low": 101})
+        self.assertEqual(manager.balance, 1010.0)
+
+        manager.close_trade(trade, 103, "TP")
+
+        self.assertEqual(trade.realized_r, 2.5)
+        self.assertEqual(trade.realized_cash, 25.0)
+        self.assertEqual(manager.balance, 1025.0)
+
     def test_swing_at_2r_remaining_half_closes_at_3r(self):
         trade = self.manager.open_trade("BUY", 100, 99, 102)
 
