@@ -90,6 +90,7 @@ def run_backtest(data, signal_function, signal_indices=None):
     pending_signal = None
     active_trade = None
     gap_exits = 0
+    rejected_signals = 0
 
     # Extraction vectorisée pour les historiques annuels volumineux.
     opens = pd.to_numeric(data["open"], errors="coerce").to_numpy(dtype=float)
@@ -174,27 +175,40 @@ def run_backtest(data, signal_function, signal_indices=None):
             pending_signal is not None
             and (active_trade is None or active_trade.status != "OPEN")
         ):
-            direction = pending_signal.get(
-                "direction", pending_signal.get("signal")
-            )
-            required = ["stop_loss", "structural_target"]
+            # Un signal est consommé une seule fois à l'ouverture suivante.
+            # Un format invalide est comptabilisé, jamais réessayé en silence.
+            if not isinstance(pending_signal, dict):
+                rejected_signals += 1
+            else:
+                direction = pending_signal.get(
+                    "direction", pending_signal.get("signal")
+                )
+                required = ("stop_loss", "structural_target")
+                diagnostics = pending_signal.get("diagnostics")
 
-            if direction in ("BUY", "SELL") and all(
-                key in pending_signal for key in required
-            ):
-                try:
-                    active_trade = manager.open_trade(
-                        direction=direction,
-                        entry=float(candle["open"]),
-                        stop_loss=float(pending_signal["stop_loss"]),
-                        structural_target=float(
-                            pending_signal["structural_target"]
-                        ),
-                        entry_time=candle["time"],
-                        diagnostics=pending_signal.get("diagnostics")
-                    )
-                except (ValueError, TypeError):
-                    active_trade = None
+                valid_signal = (
+                    direction in ("BUY", "SELL")
+                    and all(key in pending_signal for key in required)
+                    and (diagnostics is None or isinstance(diagnostics, dict))
+                )
+
+                if not valid_signal:
+                    rejected_signals += 1
+                else:
+                    try:
+                        active_trade = manager.open_trade(
+                            direction=direction,
+                            entry=float(candle["open"]),
+                            stop_loss=float(pending_signal["stop_loss"]),
+                            structural_target=float(
+                                pending_signal["structural_target"]
+                            ),
+                            entry_time=candle["time"],
+                            diagnostics=diagnostics
+                        )
+                    except (ValueError, TypeError, OverflowError):
+                        active_trade = None
+                        rejected_signals += 1
 
         pending_signal = None
 
@@ -221,6 +235,7 @@ def run_backtest(data, signal_function, signal_indices=None):
 
     summary = manager.get_summary()
     summary["gap_exits"] = gap_exits
+    summary["rejected_signals"] = rejected_signals
     report_progress(
         "Fin de boucle backtest : "
         f"index {min(index, len(data))}/{len(data)} atteint, "
