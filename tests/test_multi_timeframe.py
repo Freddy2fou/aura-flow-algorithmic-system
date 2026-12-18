@@ -4,6 +4,8 @@
 import unittest
 import pandas as pd
 
+from engine.market_structure import detect_market_structure
+
 from engine.multi_timeframe import (
     prepare_timeframe,
     prepare_all_timeframes,
@@ -89,6 +91,32 @@ class TestMultiTimeframe(unittest.TestCase):
                 actual[timeframe].reset_index(drop=True),
                 expected[timeframe].reset_index(drop=True)
             )
+
+    def test_m1_structure_resets_at_data_gap(self):
+        data = make_data(30)
+        data.loc[15:, "time"] = (
+            data.loc[15:, "time"] + pd.Timedelta(minutes=5)
+        )
+        prepared = prepare_all_timeframes(data)
+        actual = prepared["M1_STRUCTURED"].iloc[15:]
+        expected = detect_market_structure(data.iloc[15:])
+
+        pd.testing.assert_series_equal(
+            actual["swing_high"].reset_index(drop=True),
+            expected["swing_high"].reset_index(drop=True)
+        )
+        pd.testing.assert_series_equal(
+            actual["swing_low"].reset_index(drop=True),
+            expected["swing_low"].reset_index(drop=True)
+        )
+        pd.testing.assert_series_equal(
+            actual["mss"].reset_index(drop=True),
+            expected["mss"].reset_index(drop=True)
+        )
+        pd.testing.assert_series_equal(
+            actual["bos"].reset_index(drop=True),
+            expected["bos"].reset_index(drop=True)
+        )
 
     def test_precomputed_m1_structure_matches_causal_prefix(self):
         data = make_data(481)
