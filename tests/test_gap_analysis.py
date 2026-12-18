@@ -1,5 +1,5 @@
 # AURA FLOW — Gap Analysis Tests
-# Version 1.4.0
+# Version 1.5.0
 
 import unittest
 import pandas as pd
@@ -23,13 +23,13 @@ class TestGapAnalysis(unittest.TestCase):
 
     def test_daily_closure_summer(self):
         self.assertEqual(
-            classify_gap("2026-07-07 15:59", "2026-07-07 17:00"),
+            classify_gap("2026-07-07 16:59", "2026-07-07 18:00"),
             "daily_closure_candidate"
         )
 
     def test_weekend_closure_summer(self):
         self.assertEqual(
-            classify_gap("2026-07-10 15:59", "2026-07-12 17:00"),
+            classify_gap("2026-07-10 16:59", "2026-07-12 18:00"),
             "weekend_closure_candidate"
         )
 
@@ -41,19 +41,19 @@ class TestGapAnalysis(unittest.TestCase):
 
     def test_weekend_closure_across_spring_dst_change(self):
         self.assertEqual(
-            classify_gap("2025-03-07 16:59", "2025-03-09 17:00"),
+            classify_gap("2025-03-07 16:59", "2025-03-09 18:00"),
             "weekend_closure_candidate"
         )
 
     def test_weekend_closure_across_autumn_dst_change(self):
         self.assertEqual(
-            classify_gap("2025-10-31 15:59", "2025-11-02 18:00"),
+            classify_gap("2025-10-31 16:59", "2025-11-02 18:00"),
             "weekend_closure_candidate"
         )
 
     def test_daily_closure_immediately_after_spring_dst_change(self):
         self.assertEqual(
-            classify_gap("2025-03-10 15:59", "2025-03-10 17:00"),
+            classify_gap("2025-03-10 16:59", "2025-03-10 18:00"),
             "daily_closure_candidate"
         )
 
@@ -81,11 +81,20 @@ class TestGapAnalysis(unittest.TestCase):
             "data_gap"
         )
 
-    def test_timezone_aware_timestamps(self):
+    def test_timezone_aware_winter_timestamps(self):
         self.assertEqual(
             classify_gap(
                 "2026-01-06T21:59:00Z",
                 "2026-01-06T23:00:00Z"
+            ),
+            "daily_closure_candidate"
+        )
+
+    def test_timezone_aware_summer_timestamps(self):
+        self.assertEqual(
+            classify_gap(
+                "2026-07-07T20:59:00Z",
+                "2026-07-07T22:00:00Z"
             ),
             "daily_closure_candidate"
         )
