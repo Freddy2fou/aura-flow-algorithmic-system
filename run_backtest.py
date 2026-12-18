@@ -12,6 +12,23 @@ from engine.backtest_runner import (
     print_backtest_report
 )
 from engine.backtest_config import validate_config
+from engine.gap_analysis import analyze_gaps
+
+
+def ensure_no_unclassified_gaps(data):
+    gaps = analyze_gaps(data)
+    unresolved = [
+        gap for gap in gaps
+        if gap["classification"] == "data_gap"
+    ]
+
+    if unresolved:
+        raise ValueError(
+            f"Backtest bloqué : {len(unresolved)} interruption(s) "
+            "non classée(s) doivent être vérifiées avant le test."
+        )
+
+    return True
 
 
 def main():
@@ -59,7 +76,11 @@ def main():
 
         print("Données historiques valides.")
 
-        print("\n4. Lancement du moteur AURA FLOW...")
+        print("\n4. Vérification des interruptions...")
+        ensure_no_unclassified_gaps(data)
+        print("Aucune interruption non classée.")
+
+        print("\n5. Lancement du moteur AURA FLOW...")
         results = run_backtest_with_timeframes(data)
 
         print_backtest_report(results)
