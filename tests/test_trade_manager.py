@@ -433,5 +433,27 @@ class TestTradeManager(unittest.TestCase):
                 self.assertEqual(manager.balance, 1000.0)
 
 
+
+    def test_invalid_or_incompatible_timestamps_do_not_break_summary(self):
+        manager = TradeManager()
+        malformed = manager.open_trade(
+            "BUY", 100, 99, 104, entry_time="not-a-date"
+        )
+        manager.close_trade(
+            malformed, 103, "TP", exit_time="also-not-a-date"
+        )
+
+        mixed_timezone = manager.open_trade(
+            "BUY", 100, 99, 104, entry_time="2025-01-02T10:00:00"
+        )
+        manager.close_trade(
+            mixed_timezone, 103, "TP",
+            exit_time="2025-01-02T10:17:00+00:00"
+        )
+
+        rows = manager.get_summary()["trades"]
+        self.assertIsNone(rows[0]["duration_minutes"])
+        self.assertIsNone(rows[1]["duration_minutes"])
+
 if __name__ == "__main__":
     unittest.main()
