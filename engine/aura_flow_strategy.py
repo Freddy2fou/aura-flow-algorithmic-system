@@ -56,9 +56,9 @@ def generate_aura_flow_signal(index, history, timeframes):
     if h4_data.empty or m15_data.empty or m1_data.empty:
         return None
 
-    h4_recent = h4_data.tail(H4_LOOKBACK).reset_index(drop=True)
-    m15_recent = m15_data.tail(M15_LOOKBACK).reset_index(drop=True)
-    m1_recent = m1_data.tail(M1_LOOKBACK).reset_index(drop=True)
+    h4_recent = h4_data.tail(H4_LOOKBACK)
+    m15_recent = m15_data.tail(M15_LOOKBACK)
+    m1_recent = m1_data.tail(M1_LOOKBACK)
     current_price = float(history.iloc[-1]["close"])
 
     # 1. Le biais et les zones H4 ne changent qu'à la clôture d'une H4.
