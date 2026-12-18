@@ -408,8 +408,24 @@ class TradeManager:
                 t.status == "OPEN" for t in self.trades
             ),
             "gap_exits": sum(
-                t.exit_reason == "GAP_EXIT" for t in closed
+                t.exit_reason in ("GAP_EXIT", "GAP_STOP") for t in closed
             ),
+            "ledger_realized_cash": round(
+                sum(t.realized_cash for t in self.trades), 2
+            ),
+            "cash_reconciliation_difference": round(
+                self.balance - (
+                    self.initial_balance
+                    + sum(t.realized_cash for t in self.trades)
+                ),
+                8
+            ),
+            "cash_reconciliation_ok": abs(
+                self.balance - (
+                    self.initial_balance
+                    + sum(t.realized_cash for t in self.trades)
+                )
+            ) < 1e-7,
             "win_rate": win_rate,
             "total_r": round(total_r, 2),
             "average_r": average_r,
