@@ -1,4 +1,3 @@
-
 name: AURA FLOW Backtest
 
 on:
@@ -8,6 +7,12 @@ on:
         description: "Chemin du fichier CSV XAUUSD dans le dépôt"
         required: true
         type: string
+  push:
+    paths:
+      - 'DAT_MT_XAUUSD_M1_2025.csv'
+      - 'run_backtest.py'
+      - 'engine/**'
+      - '.github/workflows/backtest.yml'
 
 jobs:
   backtest:
@@ -28,4 +33,4 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run AURA FLOW Backtest
-        run: python run_backtest.py "${{ inputs.data_file }}"
+        run: python run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
