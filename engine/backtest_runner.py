@@ -12,6 +12,7 @@ from engine.multi_timeframe import (
     prepare_all_timeframes
 )
 from engine.backtest_config import INITIAL_BALANCE, RISK_PERCENT
+from engine.progress import report_progress
 
 
 def validate_market_data(data):
@@ -87,10 +88,9 @@ def run_backtest(data, signal_function, signal_indices=None):
     while index < len(data):
         if index - last_progress_index >= 25000:
             elapsed = time.monotonic() - started_at
-            print(
+            report_progress(
                 f"Progression backtest : {index}/{len(data)} bougies "
-                f"({index / len(data):.1%}), {elapsed:.0f}s écoulées.",
-                flush=True
+                f"({index / len(data):.1%}), {elapsed:.0f}s écoulées."
             )
             last_progress_index = index
 
