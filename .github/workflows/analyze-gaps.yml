@@ -1,0 +1,37 @@
+name: AURA FLOW Historical Gap Analysis
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-gaps:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get repository
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Analyze XAUUSD 2025 historical gaps
+        run: |
+          python analyze_historical_gaps.py DAT_MT_XAUUSD_M1_2025.csv
+
+      - name: Upload gap report
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-gap-report
+          path: DAT_MT_XAUUSD_M1_2025_gap_report.csv
+          if-no-files-found: error
+          retention-days: 14
