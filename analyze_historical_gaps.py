@@ -118,10 +118,14 @@ def main():
             )
 
         context_rows = []
-        unresolved = [
-            gap for gap in gaps
-            if gap["classification"] == "data_gap"
-        ]
+        unresolved = sorted(
+            [
+                gap for gap in gaps
+                if gap["classification"] == "data_gap"
+            ],
+            key=lambda gap: gap["duration_minutes"],
+            reverse=True
+        )
 
         for gap_number, gap in enumerate(unresolved, start=1):
             start = pd.Timestamp(gap["start"])
