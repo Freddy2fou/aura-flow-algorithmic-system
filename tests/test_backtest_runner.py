@@ -5,9 +5,11 @@ import unittest
 import pandas as pd
 from io import StringIO
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 from engine.backtest_runner import (
     run_backtest,
+    run_backtest_with_timeframes,
     print_backtest_report
 )
 
@@ -371,6 +373,15 @@ class TestBacktestRunner(unittest.TestCase):
         ])
         with self.assertRaisesRegex(ValueError, "nul ou négatif"):
             run_backtest(data, lambda index, history: None)
+
+    def test_multi_timeframe_runner_validates_data_before_preparation(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 0, "close": 100}
+        ])
+        with patch("engine.backtest_runner.prepare_all_timeframes") as prepare:
+            with self.assertRaisesRegex(ValueError, "nul ou négatif"):
+                run_backtest_with_timeframes(data, signal_function=lambda *args: None)
+            prepare.assert_not_called()
 
 
 if __name__ == "__main__":
