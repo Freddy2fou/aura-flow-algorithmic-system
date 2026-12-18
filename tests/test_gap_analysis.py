@@ -1,96 +1,94 @@
 
 # AURA FLOW — Gap Analysis Tests
-# Version 1.0.0
+# Version 1.1.0
 
 import unittest
 import pandas as pd
 
-from engine.gap_analysis import (
-    classify_gap,
-    analyze_gaps
-)
+from engine.gap_analysis import classify_gap, analyze_gaps
 
 
 class TestGapAnalysis(unittest.TestCase):
 
     def test_no_gap(self):
-        result = classify_gap(
-            "2026-01-06 12:00:00",
-            "2026-01-06 12:01:00"
+        self.assertEqual(
+            classify_gap("2026-01-06 12:00", "2026-01-06 12:01"),
+            "no_gap"
         )
-        self.assertEqual(result, "no_gap")
 
     def test_daily_closure_winter(self):
-        result = classify_gap(
-            "2026-01-06 16:59:00",
-            "2026-01-06 18:00:00"
-        )
         self.assertEqual(
-            result,
+            classify_gap("2026-01-06 16:59", "2026-01-06 18:00"),
             "daily_closure_candidate"
         )
 
     def test_daily_closure_summer(self):
-        result = classify_gap(
-            "2026-07-07 15:59:00",
-            "2026-07-07 17:00:00"
-        )
         self.assertEqual(
-            result,
+            classify_gap("2026-07-07 15:59", "2026-07-07 17:00"),
             "daily_closure_candidate"
         )
 
     def test_weekend_closure_summer(self):
-        result = classify_gap(
-            "2026-07-10 15:59:00",
-            "2026-07-12 17:00:00"
-        )
         self.assertEqual(
-            result,
+            classify_gap("2026-07-10 15:59", "2026-07-12 17:00"),
             "weekend_closure_candidate"
         )
 
-    def test_unexpected_gap(self):
-        result = classify_gap(
-            "2026-01-06 10:00:00",
-            "2026-01-06 10:10:00"
+    def test_weekend_closure_winter(self):
+        self.assertEqual(
+            classify_gap("2026-01-09 16:59", "2026-01-11 18:00"),
+            "weekend_closure_candidate"
         )
-        self.assertEqual(result, "data_gap")
+
+    def test_late_daily_reopening_is_data_gap(self):
+        self.assertEqual(
+            classify_gap("2026-01-06 16:59", "2026-01-06 18:16"),
+            "data_gap"
+        )
+
+    def test_gap_before_closure_threshold(self):
+        self.assertEqual(
+            classify_gap("2026-01-06 16:54", "2026-01-06 18:00"),
+            "data_gap"
+        )
+
+    def test_unexpected_gap(self):
+        self.assertEqual(
+            classify_gap("2026-01-06 10:00", "2026-01-06 10:10"),
+            "data_gap"
+        )
+
+    def test_timezone_aware_timestamps(self):
+        self.assertEqual(
+            classify_gap(
+                "2026-01-06T21:59:00Z",
+                "2026-01-06T23:00:00Z"
+            ),
+            "daily_closure_candidate"
+        )
 
     def test_analyze_gaps(self):
         data = pd.DataFrame({
             "time": pd.to_datetime([
-                "2026-01-06 10:00:00",
-                "2026-01-06 10:01:00",
-                "2026-01-06 10:10:00"
+                "2026-01-06 10:00",
+                "2026-01-06 10:01",
+                "2026-01-06 10:10"
             ])
         })
 
         results = analyze_gaps(data)
 
         self.assertEqual(len(results), 1)
-        self.assertEqual(
-            results[0]["classification"],
-            "data_gap"
-        )
-        self.assertEqual(
-            results[0]["duration_minutes"],
-            9
-        )
+        self.assertEqual(results[0]["classification"], "data_gap")
+        self.assertEqual(results[0]["duration_minutes"], 9)
 
     def test_missing_time_column(self):
-        data = pd.DataFrame({"open": [100]})
-
         with self.assertRaises(ValueError):
-            analyze_gaps(data)
+            analyze_gaps(pd.DataFrame({"open": [100]}))
 
     def test_invalid_timestamp(self):
-        data = pd.DataFrame({
-            "time": ["not-a-date"]
-        })
-
         with self.assertRaises(ValueError):
-            analyze_gaps(data)
+            analyze_gaps(pd.DataFrame({"time": ["not-a-date"]}))
 
 
 if __name__ == "__main__":
