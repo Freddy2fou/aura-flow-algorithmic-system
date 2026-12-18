@@ -305,5 +305,36 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertIn("pas un résultat net broker", report)
 
 
+    def test_runner_rejects_duplicate_timestamps(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 99, "close": 100},
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 99, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "Horodatage en double"):
+            run_backtest(data, lambda index, history: None)
+
+    def test_runner_rejects_non_chronological_timestamps(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:01", "open": 100, "high": 101, "low": 99, "close": 100},
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 99, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "strictement chronologiques"):
+            run_backtest(data, lambda index, history: None)
+
+    def test_runner_rejects_invalid_timestamp(self):
+        data = pd.DataFrame([
+            {"time": "not-a-date", "open": 100, "high": 101, "low": 99, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "Horodatage invalide"):
+            run_backtest(data, lambda index, history: None)
+
+    def test_runner_rejects_nonpositive_prices(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 101, "low": 0, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "nul ou négatif"):
+            run_backtest(data, lambda index, history: None)
+
+
 if __name__ == "__main__":
     unittest.main()
