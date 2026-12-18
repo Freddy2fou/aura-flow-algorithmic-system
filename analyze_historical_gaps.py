@@ -12,6 +12,14 @@ from engine.data_validation import validate_market_data
 from engine.gap_analysis import analyze_gaps, holiday_calendar_overlap
 
 
+def gap_review_priority(duration_minutes):
+    if duration_minutes >= 1440:
+        return "HIGH"
+    if duration_minutes >= 60:
+        return "MEDIUM"
+    return "LOW"
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Analyse des interruptions historiques XAUUSD."
@@ -47,13 +55,9 @@ def main():
             gap["us_holiday_calendar_overlap"] = holiday_calendar_overlap(
                 gap["start"], gap["end"]
             )
-            duration = gap["duration_minutes"]
-            if duration >= 1440:
-                gap["review_priority"] = "HIGH"
-            elif duration >= 60:
-                gap["review_priority"] = "MEDIUM"
-            else:
-                gap["review_priority"] = "LOW"
+            gap["review_priority"] = gap_review_priority(
+                gap["duration_minutes"]
+            )
 
         categories = {
             "daily_closure_candidate": 0,
