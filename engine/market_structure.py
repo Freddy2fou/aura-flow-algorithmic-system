@@ -1,5 +1,7 @@
 # AURA FLOW — Market Structure V3
 
+import time
+
 from engine.swings import detect_swings
 
 
@@ -20,7 +22,18 @@ def detect_market_structure(data, left=2, right=2):
     last_low = None
     trend = None
 
+    started_at = time.monotonic()
+    last_report = 0
+
     for i in range(len(result)):
+        if i - last_report >= 25000:
+            elapsed = time.monotonic() - started_at
+            print(
+                f"Structure M1 : {i}/{len(result)} bougies "
+                f"({i / max(len(result), 1):.1%}), {elapsed:.0f}s.",
+                flush=True
+            )
+            last_report = i
         confirmed_index = i - right
 
         if confirmed_index >= 0:
