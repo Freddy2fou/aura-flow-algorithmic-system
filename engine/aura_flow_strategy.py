@@ -4,6 +4,8 @@
 # H4 = 250 bougies, M15 = 500 bougies, M1 = 500 bougies.
 # Les signaux restent calculés uniquement sur les bougies clôturées.
 
+import os
+
 from engine.h4_bias import detect_h4_bias
 from engine.h4_zones import detect_h4_zones
 from engine.m15_analyzer import analyze_m15
@@ -103,6 +105,16 @@ def generate_aura_flow_signal(index, history, timeframes):
 
     m15_context = _M15_CACHE["result"]
     if m15_context["status"] != "M15_CONFIRMED":
+        return None
+
+    # Experimental A/B switch: reject only counter-H4 M15 signals outside H4 zones.
+    # Disabled by default; baseline behavior remains unchanged.
+    require_h4_alignment = os.getenv("AURA_FLOW_REQUIRE_H4_ALIGNMENT", "0") == "1"
+    if (
+        require_h4_alignment
+        and not price_in_h4_zone
+        and m15_context["direction"] != h4_bias
+    ):
         return None
 
     # 3. Confirmation MSS/BOS et risque sur une fenêtre M1 récente.
