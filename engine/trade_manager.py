@@ -38,6 +38,21 @@ class SimulatedTrade:
     m15_sweep: str = None
 
 
+def _duration_minutes(entry_time, exit_time):
+    """Retourne la durée en minutes; None si les dates sont absentes ou invalides."""
+    if not entry_time or not exit_time:
+        return None
+    try:
+        start = datetime.fromisoformat(str(entry_time))
+        end = datetime.fromisoformat(str(exit_time))
+        seconds = (end - start).total_seconds()
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not isfinite(seconds) or seconds < 0:
+        return None
+    return round(seconds / 60, 2)
+
+
 class TradeManager:
 
     def __init__(self, initial_balance=1000.0, risk_percent=1.0):
@@ -310,10 +325,8 @@ class TradeManager:
                 "trade_number": number,
                 "entry_time": trade.entry_time,
                 "exit_time": trade.exit_time,
-                "duration_minutes": (
-                    round((datetime.fromisoformat(trade.exit_time) -
-                           datetime.fromisoformat(trade.entry_time)).total_seconds() / 60, 2)
-                    if trade.entry_time and trade.exit_time else None
+                "duration_minutes": _duration_minutes(
+                    trade.entry_time, trade.exit_time
                 ),
                 "direction": trade.direction,
                 "h4_bias": trade.h4_bias,
