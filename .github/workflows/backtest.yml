@@ -22,7 +22,7 @@ on:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
 
     steps:
       - name: Get repository
@@ -53,6 +53,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Run A — baseline unchanged
+        timeout-minutes: 45
         env:
           AURA_FLOW_REQUIRE_H4_ALIGNMENT: "0"
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_baseline_ledger.csv
