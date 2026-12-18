@@ -53,7 +53,7 @@ def validate_market_data(data):
     return True
 
 
-def run_backtest(data, signal_function):
+def run_backtest(data, signal_function, signal_indices=None):
     validate_market_data(data)
 
     manager = TradeManager(
@@ -140,6 +140,9 @@ def run_backtest(data, signal_function):
         if any(t.status == "OPEN" for t in manager.trades):
             continue
 
+        if signal_indices is not None and index not in signal_indices:
+            continue
+
         history = data.iloc[:index + 1]
         signal_data = signal_function(index, history)
 
@@ -215,7 +218,18 @@ def run_backtest_with_timeframes(data, signal_function=None):
             timeframes
         )
 
-    return run_backtest(data, timeframe_signal)
+    signal_indices = None
+    if uses_default_strategy:
+        bos_events = prepared_timeframes["M1_STRUCTURED"]["bos"].isin(
+            ("BULLISH", "BEARISH")
+        ).to_numpy()
+        signal_indices = set(np.flatnonzero(bos_events))
+
+    return run_backtest(
+        data,
+        timeframe_signal,
+        signal_indices=signal_indices
+    )
 
 
 def print_backtest_report(results):
