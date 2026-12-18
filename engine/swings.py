@@ -1,10 +1,11 @@
 # AURA FLOW — Swing Detection
 
+import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
 
 
 def detect_swings(data, left=2, right=2):
-
     required = ["high", "low"]
 
     if not all(col in data.columns for col in required):
@@ -14,36 +15,35 @@ def detect_swings(data, left=2, right=2):
         raise ValueError("left et right doivent être positifs.")
 
     result = data.copy()
+    size = len(result)
+    swing_high = np.zeros(size, dtype=bool)
+    swing_low = np.zeros(size, dtype=bool)
 
-    result["swing_high"] = False
-    result["swing_low"] = False
+    window_size = left + right + 1
+    if size >= window_size:
+        highs = pd.to_numeric(result["high"], errors="coerce").to_numpy(dtype=float)
+        lows = pd.to_numeric(result["low"], errors="coerce").to_numpy(dtype=float)
 
-    for i in range(left, len(result) - right):
+        high_windows = sliding_window_view(highs, window_size)
+        low_windows = sliding_window_view(lows, window_size)
 
-        previous = result.iloc[i - left:i]
-        following = result.iloc[i + 1:i + right + 1]
+        centers_high = high_windows[:, left]
+        centers_low = low_windows[:, left]
 
-        high = result.iloc[i]["high"]
-        low = result.iloc[i]["low"]
+        valid_high = (
+            (centers_high > high_windows[:, :left].max(axis=1))
+            & (centers_high > high_windows[:, left + 1:].max(axis=1))
+        )
+        valid_low = (
+            (centers_low < low_windows[:, :left].min(axis=1))
+            & (centers_low < low_windows[:, left + 1:].min(axis=1))
+        )
 
-        # Sommet confirmé
-        if (
-            high > previous["high"].max()
-            and high > following["high"].max()
-        ):
-            result.iloc[
-                result.index.get_loc(result.index[i]),
-                result.columns.get_loc("swing_high")
-            ] = True
+        start = left
+        stop = size - right
+        swing_high[start:stop] = valid_high
+        swing_low[start:stop] = valid_low
 
-        # Creux confirmé
-        if (
-            low < previous["low"].min()
-            and low < following["low"].min()
-        ):
-            result.iloc[
-                result.index.get_loc(result.index[i]),
-                result.columns.get_loc("swing_low")
-            ] = True
-
+    result["swing_high"] = swing_high
+    result["swing_low"] = swing_low
     return result
