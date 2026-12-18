@@ -3,6 +3,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 
 
 @dataclass
@@ -40,13 +41,20 @@ class SimulatedTrade:
 class TradeManager:
 
     def __init__(self, initial_balance=1000.0, risk_percent=1.0):
-        if initial_balance <= 0:
+        try:
+            initial_balance = float(initial_balance)
+            risk_percent = float(risk_percent)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Invalid balance or risk percent")
+
+        if not isfinite(initial_balance) or initial_balance <= 0:
             raise ValueError("Invalid initial balance")
-        if not 0 < risk_percent <= 100:
+        if not isfinite(risk_percent) or not 0 < risk_percent <= 100:
             raise ValueError("Invalid risk percent")
-        self.initial_balance = float(initial_balance)
-        self.balance = float(initial_balance)
-        self.risk_percent = float(risk_percent)
+
+        self.initial_balance = initial_balance
+        self.balance = initial_balance
+        self.risk_percent = risk_percent
         self.trades = []
 
     def open_trade(
@@ -55,6 +63,18 @@ class TradeManager:
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
+
+        try:
+            entry = float(entry)
+            stop_loss = float(stop_loss)
+            structural_target = float(structural_target)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Trade prices must be finite numbers")
+
+        if not all(isfinite(value) for value in (
+            entry, stop_loss, structural_target
+        )):
+            raise ValueError("Trade prices must be finite numbers")
 
         risk = abs(entry - stop_loss)
 
