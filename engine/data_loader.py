@@ -37,8 +37,8 @@ def normalize_name(column):
     return name.replace(" ", "_")
 
 
-def load_market_data(file_path):
-    """Charge les CSV HistData sans en-tête et les exports MT5."""
+def load_market_data(file_path, return_report=False):
+    """Charge les CSV HistData/MT5; optionnellement renvoie le bilan de nettoyage."""
 
     raw = pd.read_csv(
         file_path,
@@ -102,6 +102,9 @@ def load_market_data(file_path):
         errors="coerce"
     )
 
+    rows_read = len(data)
+    report = {"rows_read": rows_read}
+
     numeric_columns = ["open", "high", "low", "close"]
 
     for column in numeric_columns:
@@ -117,11 +120,21 @@ def load_market_data(file_path):
                 errors="coerce"
             )
 
-    data = data.dropna(subset=REQUIRED_COLUMNS)
+    valid_required = data[REQUIRED_COLUMNS].notna().all(axis=1)
+    report["rows_missing_or_unparseable"] = int((~valid_required).sum())
+    data = data.loc[valid_required].copy()
 
-    data = data[
-        (data[numeric_columns] > 0).all(axis=1)
-    ]
+    import numpy as np
+    finite_mask = pd.Series(
+        np.isfinite(data[numeric_columns].to_numpy(dtype=float)).all(axis=1),
+        index=data.index
+    )
+    report["rows_non_finite_ohlc"] = int((~finite_mask).sum())
+    data = data.loc[finite_mask].copy()
+
+    positive_mask = (data[numeric_columns] > 0).all(axis=1)
+    report["rows_non_positive_ohlc"] = int((~positive_mask).sum())
+    data = data.loc[positive_mask].copy()
 
     invalid = (
         (data["high"] < data["low"]) |
@@ -131,15 +144,20 @@ def load_market_data(file_path):
         (data["low"] > data["close"])
     )
 
+    report["rows_incoherent_ohlc"] = int(invalid.sum())
     data = data.loc[~invalid].copy()
 
     # Supprimer les lignes strictement identiques.
+    before = len(data)
     data = data.drop_duplicates()
+    report["exact_duplicate_rows"] = before - len(data)
 
     # Trier chronologiquement puis conserver une seule bougie
     # par horodatage, comme dans les anciens tests du projet.
     data = data.sort_values("time")
+    before = len(data)
     data = data.drop_duplicates(subset="time", keep="last")
+    report["duplicate_timestamp_rows"] = before - len(data)
 
     data = data.reset_index(drop=True)
 
@@ -148,4 +166,8 @@ def load_market_data(file_path):
             "Aucune bougie OHLC exploitable dans le fichier."
         )
 
+    report["rows_loaded"] = len(data)
+    report["rows_removed_total"] = rows_read - len(data)
+    if return_report:
+        return data, report
     return data
