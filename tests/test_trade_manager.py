@@ -53,6 +53,44 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.remaining_volume, 0.5)
         self.assertEqual(self.trade.realized_r, 1.0)
 
+    def test_risk_amount_compounds_from_actual_balance(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        first = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(first, 102, "TP")
+
+        second = manager.open_trade("BUY", 100, 99, 104)
+        self.assertEqual(second.balance_before, 1020.0)
+        self.assertAlmostEqual(second.risk_amount, 10.2)
+
+        rows = manager.get_summary()["trades"]
+        self.assertEqual(rows[0]["balance_before"], 1000.0)
+        self.assertEqual(rows[1]["balance_before"], 1020.0)
+
+    def test_gap_stop_uses_available_open_price_and_actual_cash_loss(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {
+            "open": 95,
+            "high": 96,
+            "low": 94,
+            "time": "2025-01-02T10:05:00"
+        })
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 95.0)
+        self.assertEqual(trade.exit_reason, "GAP_STOP")
+        self.assertEqual(trade.realized_r, -5.0)
+        self.assertEqual(trade.realized_cash, -50.0)
+        self.assertEqual(manager.balance, 950.0)
+
+    def test_invalid_diagnostics_are_rejected_before_trade_creation(self):
+        manager = TradeManager()
+        with self.assertRaisesRegex(ValueError, "Diagnostics"):
+            manager.open_trade("BUY", 100, 99, 104, diagnostics="bad")
+        self.assertEqual(manager.trades, [])
+        self.assertEqual(manager.balance, 1000.0)
+
     def test_partial_exit_is_audited_in_trade_ledger(self):
         manager = TradeManager(initial_balance=1000, risk_percent=1)
         trade = manager.open_trade(
