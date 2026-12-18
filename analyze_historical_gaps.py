@@ -1,0 +1,110 @@
+
+# AURA FLOW — Historical Gap Analysis
+# Version 1.0.0
+
+import argparse
+from pathlib import Path
+
+import pandas as pd
+
+from engine.data_loader import load_market_data
+from engine.data_validation import validate_market_data
+from engine.gap_analysis import analyze_gaps
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Analyse des interruptions historiques XAUUSD."
+    )
+    parser.add_argument("file", help="Chemin du CSV historique.")
+    args = parser.parse_args()
+
+    file_path = Path(args.file)
+
+    if not file_path.is_file():
+        print(f"ERREUR : fichier introuvable : {file_path}")
+        return 1
+
+    try:
+        print("\n===================================")
+        print(" AURA FLOW — HISTORICAL GAP REPORT")
+        print("===================================")
+
+        data = load_market_data(str(file_path))
+        print(f"\nBougies exploitables : {len(data)}")
+
+        validation = validate_market_data(data)
+
+        if not validation["valid"]:
+            print("\nDonnées invalides :")
+            for error in validation["errors"]:
+                print("-", error)
+            return 1
+
+        gaps = analyze_gaps(data)
+
+        categories = {
+            "daily_closure_candidate": 0,
+            "weekend_closure_candidate": 0,
+            "data_gap": 0
+        }
+
+        for gap in gaps:
+            categories[gap["classification"]] += 1
+
+        print("\nRÉSULTATS")
+        print("-----------------------------")
+        print("Interruptions détectées :", len(gaps))
+        print("Fermetures quotidiennes probables :",
+              categories["daily_closure_candidate"])
+        print("Fermetures hebdomadaires probables :",
+              categories["weekend_closure_candidate"])
+        print("Anomalies à examiner :",
+              categories["data_gap"])
+
+        report_path = file_path.with_name(
+            file_path.stem + "_gap_report.csv"
+        )
+
+        columns = [
+            "start",
+            "end",
+            "duration_minutes",
+            "classification"
+        ]
+
+        pd.DataFrame(gaps, columns=columns).to_csv(
+            report_path,
+            index=False
+        )
+
+        print("\nRapport enregistré :", report_path.name)
+
+        print("\n10 PLUS LONGUES INTERRUPTIONS")
+        print("-----------------------------")
+
+        longest = sorted(
+            gaps,
+            key=lambda item: item["duration_minutes"],
+            reverse=True
+        )[:10]
+
+        for gap in longest:
+            print(
+                f'{gap["start"]} -> {gap["end"]} | '
+                f'{gap["duration_minutes"]} min | '
+                f'{gap["classification"]}'
+            )
+
+        print("\nAnalyse terminée.")
+        print("Aucune bougie n'a été créée ni supprimée.")
+
+        return 0
+
+    except Exception as error:
+        print("\nERREUR :", error)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
