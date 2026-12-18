@@ -83,6 +83,7 @@ def validate_market_data(data):
 
 
 def run_backtest(data, signal_function, signal_indices=None):
+    validate_config()
     validate_market_data(data)
 
     manager = TradeManager(
@@ -256,7 +257,9 @@ def run_backtest_with_timeframes(data, signal_function=None):
     le moteur AURA FLOW est utilisé automatiquement.
     """
 
-    validate_config()\n\n    if "time" not in data.columns:
+    validate_config()
+
+    if "time" not in data.columns:
         raise ValueError(
             "La colonne time est obligatoire pour le backtest multi-timeframe."
         )
