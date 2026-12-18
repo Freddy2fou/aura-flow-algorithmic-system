@@ -2,6 +2,7 @@
 # AURA FLOW — Trade Manager V5
 
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass
@@ -15,6 +16,8 @@ class SimulatedTrade:
     exit_price: float = 0.0
     result: str = "PENDING"
     exit_reason: str = ""
+    entry_time: str = None
+    exit_time: str = None
 
     initial_risk: float = 0.0
     remaining_volume: float = 1.0
@@ -41,7 +44,7 @@ class TradeManager:
         self.trades = []
 
     def open_trade(
-        self, direction, entry, stop_loss, structural_target
+        self, direction, entry, stop_loss, structural_target, entry_time=None
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
@@ -66,6 +69,7 @@ class TradeManager:
             entry=entry,
             stop_loss=stop_loss,
             structural_target=structural_target,
+            entry_time=entry_time,
             initial_risk=risk,
             risk_amount=self.balance * self.risk_percent / 100.0
         )
@@ -73,7 +77,7 @@ class TradeManager:
         self.trades.append(trade)
         return trade
 
-    def close_trade(self, trade, price, result, exit_reason=None):
+    def close_trade(self, trade, price, result, exit_reason=None, exit_time=None):
         if trade.status != "OPEN":
             return trade
 
@@ -88,6 +92,8 @@ class TradeManager:
         trade.remaining_volume = 0
         trade.exit_price = price
         trade.exit_reason = exit_reason or result
+        if exit_time is not None:
+            trade.exit_time = str(exit_time)
         trade.status = "CLOSED"
         trade.result = (
             "TP" if trade.realized_r > 0
@@ -129,7 +135,8 @@ class TradeManager:
                 trade,
                 trade.stop_loss,
                 stop_event,
-                exit_reason=stop_event
+                exit_reason=stop_event,
+                exit_time=candle.get("time")
             )
 
         # 2. Niveaux calculés sur le risque initial
@@ -158,7 +165,8 @@ class TradeManager:
 
             if returned_to_entry:
                 return self.close_trade(
-                    trade, trade.entry, "BE"
+                    trade, trade.entry, "BE",
+                    exit_time=candle.get("time")
                 )
 
         # 4. Prise partielle à +2R
@@ -195,7 +203,8 @@ class TradeManager:
             )
 
             return self.close_trade(
-                trade, final_price, "TP"
+                trade, final_price, "TP",
+                exit_time=candle.get("time")
             )
 
         return trade
@@ -230,6 +239,13 @@ class TradeManager:
         trade_ledger = [
             {
                 "trade_number": number,
+                "entry_time": trade.entry_time,
+                "exit_time": trade.exit_time,
+                "duration_minutes": (
+                    round((datetime.fromisoformat(trade.exit_time) -
+                           datetime.fromisoformat(trade.entry_time)).total_seconds() / 60, 2)
+                    if trade.entry_time and trade.exit_time else None
+                ),
                 "direction": trade.direction,
                 "entry": trade.entry,
                 "stop_loss_initial": (
