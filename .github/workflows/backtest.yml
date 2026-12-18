@@ -17,6 +17,7 @@ on:
       - 'run_backtest.py'
       - 'analyze_historical_gaps.py'
       - 'engine/**'
+      - 'tests/**'
       - '.github/workflows/backtest.yml'
 
 jobs:
