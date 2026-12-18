@@ -97,9 +97,6 @@ class TradeManager:
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
-        open_count = sum(t.status == "OPEN" for t in self.trades)
-        if open_count >= self.max_simultaneous_trades:
-            raise ValueError("Maximum simultaneous trades reached")
         if diagnostics is not None and not isinstance(diagnostics, dict):
             raise ValueError("Diagnostics must be a dictionary or None")
 
@@ -135,6 +132,10 @@ class TradeManager:
 
         if not isfinite(self.balance) or self.balance <= 0:
             raise ValueError("Insufficient balance to open a new trade")
+
+        open_count = sum(t.status == "OPEN" for t in self.trades)
+        if open_count >= self.max_simultaneous_trades:
+            raise ValueError("Maximum simultaneous trades reached")
 
         risk_amount = self.balance * (self.risk_percent / 100.0)
         if not isfinite(risk_amount) or risk_amount <= 0:
