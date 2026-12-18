@@ -4,7 +4,7 @@
 import unittest
 import pandas as pd
 
-from engine.gap_analysis import classify_gap, analyze_gaps
+from engine.gap_analysis import classify_gap, analyze_gaps, holiday_calendar_overlap
 
 
 class TestGapAnalysis(unittest.TestCase):
@@ -165,6 +165,23 @@ class TestGapAnalysis(unittest.TestCase):
     def test_invalid_timestamp(self):
         with self.assertRaises(ValueError):
             analyze_gaps(pd.DataFrame({"time": ["not-a-date"]}))
+
+
+    def test_holiday_calendar_overlap_is_context_only(self):
+        self.assertEqual(
+            holiday_calendar_overlap(
+                "2025-01-20 14:28", "2025-01-20 18:00"
+            ),
+            "MLK Day"
+        )
+
+    def test_non_holiday_gap_has_no_calendar_overlap(self):
+        self.assertEqual(
+            holiday_calendar_overlap(
+                "2025-10-21 16:59", "2025-10-21 19:00"
+            ),
+            ""
+        )
 
     def test_daily_closure_alternate_seasonal_schedule(self):
         self.assertEqual(
