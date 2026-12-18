@@ -1,69 +1,62 @@
-# AURA FLOW — Market Structure V2
+# AURA FLOW — Market Structure V3
 
 from engine.swings import detect_swings
 
 
 def detect_market_structure(data, left=2, right=2):
-
     result = detect_swings(data, left, right)
 
-    result["bos"] = None
-    result["mss"] = None
-    result["structure"] = None
+    swing_highs = result["swing_high"].to_numpy()
+    swing_lows = result["swing_low"].to_numpy()
+    highs = result["high"].to_numpy(dtype=float)
+    lows = result["low"].to_numpy(dtype=float)
+    closes = result["close"].to_numpy(dtype=float)
+
+    bos = [None] * len(result)
+    mss = [None] * len(result)
+    structures = [None] * len(result)
 
     last_high = None
     last_low = None
     trend = None
 
     for i in range(len(result)):
-
         confirmed_index = i - right
 
         if confirmed_index >= 0:
-            swing = result.iloc[confirmed_index]
-
-            if swing["swing_high"]:
-                last_high = swing["high"]
-
-            if swing["swing_low"]:
-                last_low = swing["low"]
-
-        candle = result.iloc[i]
+            if swing_highs[confirmed_index]:
+                last_high = highs[confirmed_index]
+            if swing_lows[confirmed_index]:
+                last_low = lows[confirmed_index]
 
         bullish_break = (
-            last_high is not None
-            and candle["close"] > last_high
+            last_high is not None and closes[i] > last_high
         )
-
         bearish_break = (
-            last_low is not None
-            and candle["close"] < last_low
+            last_low is not None and closes[i] < last_low
         )
 
         if bullish_break:
-
             if trend == "BEARISH":
-                result.at[result.index[i], "mss"] = "BULLISH"
+                mss[i] = "BULLISH"
                 trend = "BULLISH"
-
             elif trend is None or trend == "BULLISH":
-                result.at[result.index[i], "bos"] = "BULLISH"
+                bos[i] = "BULLISH"
                 trend = "BULLISH"
-
             last_high = None
 
         elif bearish_break:
-
             if trend == "BULLISH":
-                result.at[result.index[i], "mss"] = "BEARISH"
+                mss[i] = "BEARISH"
                 trend = "BEARISH"
-
             elif trend is None or trend == "BEARISH":
-                result.at[result.index[i], "bos"] = "BEARISH"
+                bos[i] = "BEARISH"
                 trend = "BEARISH"
-
             last_low = None
 
-        result.at[result.index[i], "structure"] = trend
+        structures[i] = trend
 
+    result["bos"] = bos
+    result["mss"] = mss
+    result["structure"] = structures
     return result
