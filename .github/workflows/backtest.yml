@@ -51,13 +51,30 @@ jobs:
             DAT_MT_XAUUSD_M1_2025_gap_context.csv
           if-no-files-found: warn
 
-      - name: Run AURA FLOW Backtest
+      - name: Run A — baseline unchanged
+        env:
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "0"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_baseline_ledger.csv
         run: python run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
-      - name: Upload detailed trade ledger
+      - name: Upload A — baseline ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2025-trade-ledger
-          path: aura_flow_xauusd_2025_trade_ledger.csv
+          name: aura-flow-xauusd-2025-baseline-ledger
+          path: aura_flow_xauusd_2025_baseline_ledger.csv
+          if-no-files-found: warn
+
+      - name: Run B — require H4 alignment outside H4 zones
+        env:
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4-filtered_ledger.csv
+        run: python run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
+
+      - name: Upload B — H4-filtered ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-h4-filtered-ledger
+          path: aura_flow_xauusd_2025_h4-filtered_ledger.csv
           if-no-files-found: warn
