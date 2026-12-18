@@ -1,5 +1,5 @@
 
-# AURA FLOW — Multi-Timeframe Tests V2
+# AURA FLOW — Multi-Timeframe Tests V3
 
 import unittest
 import pandas as pd
@@ -14,7 +14,7 @@ from engine.multi_timeframe import (
 def make_data(periods):
     return pd.DataFrame({
         "time": pd.date_range(
-            "2026-01-01 00:00",
+            "2026-01-01 22:00",
             periods=periods,
             freq="min"
         ),
@@ -63,28 +63,28 @@ class TestMultiTimeframe(unittest.TestCase):
     def test_no_future_m15_candle_is_used(self):
         data = make_data(31)
         result = prepare_timeframes_at(
-            data, "2026-01-01 00:13"
+            data, "2026-01-01 22:13"
         )
         self.assertEqual(len(result["M15"]), 0)
 
     def test_completed_m15_candle_becomes_available(self):
         data = make_data(31)
         result = prepare_timeframes_at(
-            data, "2026-01-01 00:14"
+            data, "2026-01-01 22:14"
         )
         self.assertEqual(len(result["M15"]), 1)
 
     def test_no_future_h4_candle_is_used(self):
         data = make_data(241)
         result = prepare_timeframes_at(
-            data, "2026-01-01 03:58"
+            data, "2026-01-02 01:58"
         )
         self.assertEqual(len(result["H4"]), 0)
 
     def test_completed_h4_candle_becomes_available(self):
         data = make_data(241)
         result = prepare_timeframes_at(
-            data, "2026-01-01 03:59"
+            data, "2026-01-02 01:59"
         )
         self.assertEqual(len(result["H4"]), 1)
 
