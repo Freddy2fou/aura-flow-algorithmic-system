@@ -109,8 +109,11 @@ class TradeManager:
         if reward < 2 * risk:
             raise ValueError("Structural target below 2R")
 
+        if not isfinite(self.balance) or self.balance <= 0:
+            raise ValueError("Insufficient balance to open a new trade")
+
         risk_amount = self.balance * (self.risk_percent / 100.0)
-        if not isfinite(risk_amount):
+        if not isfinite(risk_amount) or risk_amount <= 0:
             raise ValueError("Invalid monetary risk amount")
 
         trade = SimulatedTrade(
