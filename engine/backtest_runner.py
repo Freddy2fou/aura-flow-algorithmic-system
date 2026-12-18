@@ -74,7 +74,32 @@ def run_backtest(data, signal_function, signal_indices=None):
         if "time" in data.columns else None
     )
 
-    for index in range(len(data)):
+    ordered_signal_indices = (
+        sorted(signal_indices) if signal_indices is not None else None
+    )
+    signal_cursor = 0
+    index = 0
+
+    while index < len(data):
+        # Sans position ni signal en attente, les minutes ordinaires n'ont
+        # aucun effet : avancer directement au prochain BOS M1 confirmé.
+        if (
+            ordered_signal_indices is not None
+            and active_trade is None
+            and pending_signal is None
+        ):
+            while (
+                signal_cursor < len(ordered_signal_indices)
+                and ordered_signal_indices[signal_cursor] < index
+            ):
+                signal_cursor += 1
+
+            if signal_cursor >= len(ordered_signal_indices):
+                break
+
+            if ordered_signal_indices[signal_cursor] > index:
+                index = ordered_signal_indices[signal_cursor]
+
         candle = {
             "open": opens[index],
             "high": highs[index],
@@ -100,6 +125,7 @@ def run_backtest(data, signal_function, signal_indices=None):
                 )
                 gap_exits += 1
             active_trade = None
+            index += 1
             continue
 
         if (
@@ -134,9 +160,11 @@ def run_backtest(data, signal_function, signal_indices=None):
                 active_trade = None
 
         if active_trade is not None and active_trade.status == "OPEN":
+            index += 1
             continue
 
         if signal_indices is not None and index not in signal_indices:
+            index += 1
             continue
 
         history = data.iloc[:index + 1]
@@ -144,6 +172,8 @@ def run_backtest(data, signal_function, signal_indices=None):
 
         if signal_data is not None:
             pending_signal = signal_data
+
+        index += 1
 
     summary = manager.get_summary()
     summary["gap_exits"] = gap_exits
