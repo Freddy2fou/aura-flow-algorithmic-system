@@ -119,7 +119,7 @@ def run_backtest(data, signal_function):
         if any(t.status == "OPEN" for t in manager.trades):
             continue
 
-        history = data.iloc[:index + 1].copy()
+        history = data.iloc[:index + 1]
         signal_data = signal_function(index, history)
 
         if signal_data is not None:
