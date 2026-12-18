@@ -128,5 +128,13 @@ def generate_aura_flow_signal(index, history, timeframes):
         "stop_loss": result["stop_loss"],
         "structural_target": result["structural_target"],
         "scenario": result["scenario"],
-        "target_timeframe": result["target_timeframe"]
+        "target_timeframe": result["target_timeframe"],
+        # Diagnostic context only: these fields do not alter signal decisions.
+        "diagnostics": {
+            "h4_bias": h4_bias,
+            "m15_direction": m15_context["direction"],
+            "scenario": result["scenario"],
+            "price_in_h4_zone": price_in_h4_zone,
+            "m15_sweep": m15_context["sweep"]
+        }
     }
