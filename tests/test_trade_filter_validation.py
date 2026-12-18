@@ -31,7 +31,7 @@ class TestTradeFilterFinitePrices(unittest.TestCase):
         result = validate_trade(TradeSetup(
             direction="BUY",
             entry=-1e308,
-            stop_loss=-5e307,
+            stop_loss=-1.5e308,
             structural_target=1e308
         ))
         self.assertFalse(result["valid"])
