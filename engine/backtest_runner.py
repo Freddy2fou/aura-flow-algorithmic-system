@@ -153,7 +153,8 @@ def run_backtest(data, signal_function, signal_indices=None):
                         structural_target=float(
                             pending_signal["structural_target"]
                         ),
-                        entry_time=candle["time"]
+                        entry_time=candle["time"],
+                        diagnostics=pending_signal.get("diagnostics")
                     )
                 except (ValueError, TypeError):
                     active_trade = None
