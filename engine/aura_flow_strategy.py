@@ -1,18 +1,38 @@
+# AURA FLOW — Strategy Connector V2
+#
+# Fenêtres de calcul bornées pour un backtest annuel exploitable :
+# H4 = 250 bougies, M15 = 500 bougies, M1 = 500 bougies.
+# Les signaux restent calculés uniquement sur les bougies clôturées.
 
-# AURA FLOW — Strategy Connector V1
-
-from engine.h4_context import analyze_h4_context
+from engine.h4_bias import detect_h4_bias
+from engine.h4_zones import detect_h4_zones
 from engine.m15_analyzer import analyze_m15
 from engine.signal_engine import generate_signal
 
 
+H4_LOOKBACK = 250
+M15_LOOKBACK = 500
+M1_LOOKBACK = 500
+
+_H4_CACHE = {}
+_M15_CACHE = {}
+
+
+def _frame_key(data):
+    if data.empty:
+        return (0, None, None, None)
+    return (
+        len(data),
+        data.iloc[0]["time"],
+        data.iloc[-1]["time"],
+        float(data.iloc[-1]["close"])
+    )
+
+
 def generate_aura_flow_signal(index, history, timeframes):
     """
-    Connecte les analyses H4, M15 et M1
-    au moteur principal AURA FLOW.
-
-    Les données reçues doivent être disponibles
-    au moment de la décision, sans bougies futures.
+    Connecte H4/M15/M1 sans recalculer les contextes lents à chaque minute.
+    Les fenêtres sont bornées et aucun timeframe incomplet n'est utilisé.
     """
 
     if history.empty:
@@ -28,46 +48,55 @@ def generate_aura_flow_signal(index, history, timeframes):
     if h4_data.empty or m15_data.empty or m1_data.empty:
         return None
 
+    h4_recent = h4_data.tail(H4_LOOKBACK).reset_index(drop=True)
+    m15_recent = m15_data.tail(M15_LOOKBACK).reset_index(drop=True)
+    m1_recent = m1_data.tail(M1_LOOKBACK).reset_index(drop=True)
     current_price = float(history.iloc[-1]["close"])
 
-    # 1. Analyse du contexte H4
-    h4_context = analyze_h4_context(
-        h4_data,
-        current_price
-    )
+    # 1. Le biais et les zones H4 ne changent qu'à la clôture d'une H4.
+    h4_key = _frame_key(h4_recent)
+    if _H4_CACHE.get("key") != h4_key:
+        _H4_CACHE["key"] = h4_key
+        _H4_CACHE["bias"] = detect_h4_bias(h4_recent)["bias"]
+        _H4_CACHE["zones"] = detect_h4_zones(h4_recent)
 
-    h4_bias = h4_context["bias"]
+    h4_bias = _H4_CACHE["bias"]
+    matching_zones = [
+        zone for zone in _H4_CACHE["zones"]
+        if zone["bottom"] <= current_price <= zone["top"]
+    ]
+    price_in_h4_zone = bool(matching_zones)
 
-    if not h4_context["can_analyze"]:
+    if h4_bias not in ("BULLISH", "BEARISH"):
         return None
 
-    # 2. Analyse de la direction M15
-    m15_context = analyze_m15(m15_data)
+    # 2. L'analyse M15 est recalculée uniquement à la clôture d'une M15.
+    m15_key = _frame_key(m15_recent)
+    if _M15_CACHE.get("key") != m15_key:
+        _M15_CACHE["key"] = m15_key
+        _M15_CACHE["result"] = analyze_m15(m15_recent)
 
+    m15_context = _M15_CACHE["result"]
     if m15_context["status"] != "M15_CONFIRMED":
         return None
 
-    m15_direction = m15_context["direction"]
-    m15_sweep = m15_context["sweep"]
-
-    # 3. Génération du signal complet
+    # 3. Confirmation MSS/BOS et risque sur une fenêtre M1 récente.
     result = generate_signal(
         h4_bias=h4_bias,
-        m15_direction=m15_direction,
-        price_in_h4_zone=h4_context["price_in_zone"],
-        m15_sweep=m15_sweep,
+        m15_direction=m15_context["direction"],
+        price_in_h4_zone=price_in_h4_zone,
+        m15_sweep=m15_context["sweep"],
         m1_mss=None,
         m1_bos=None,
         entry=current_price,
-        m1_data=m1_data,
-        h4_data=h4_data,
-        m15_data=m15_data
+        m1_data=m1_recent,
+        h4_data=h4_recent,
+        m15_data=m15_recent
     )
 
     if result["status"] != "ENTRY_CONFIRMED":
         return None
 
-    # 4. Préparer l'ordre pour la bougie suivante
     return {
         "signal": result["signal"],
         "direction": result["signal"],
