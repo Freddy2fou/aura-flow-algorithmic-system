@@ -202,7 +202,7 @@ def run_backtest(data, signal_function, signal_indices=None):
         f"index {min(index, len(data))}/{len(data)} atteint, "
         f"{summary['closed_trades']} trades clôturés, "
         f"{summary['open_trades']} encore ouverts, "
-        f"{summary['total_r']:.4f}R cumulés."
+        f"{sum(trade.realized_r for trade in manager.trades):.4f}R cumulés."
     )
     return summary
 
