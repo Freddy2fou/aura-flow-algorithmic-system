@@ -72,11 +72,11 @@ def generate_signal(
 
             sequence_valid = (
                 sequence_data is not None
+                and latest_bos_confirmed
                 and validate_mss_bos_sequence(
                     sequence_data,
                     direction
                 )
-                and latest_bos_confirmed
             )
 
             if sequence_valid:
