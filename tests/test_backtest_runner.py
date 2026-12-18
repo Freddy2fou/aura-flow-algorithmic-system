@@ -179,7 +179,11 @@ class TestBacktestRunner(unittest.TestCase):
             "open_trades": 2,
             "win_rate": 62.5,
             "total_r": 7.5,
-            "average_r": 0.9375
+            "average_r": 0.9375,
+            "initial_balance": 1000.0,
+            "final_balance": 1075.0,
+            "net_profit": 75.0,
+            "return_percent": 7.5
         }
 
         output = StringIO()
@@ -191,7 +195,8 @@ class TestBacktestRunner(unittest.TestCase):
 
         expected_values = [
             "10", "8", "5", "2", "1",
-            "7.5", "0.9375", "62.5"
+            "7.5", "0.9375", "62.5", "1000.0",
+            "1075.0", "75.0"
         ]
 
         for value in expected_values:
@@ -201,6 +206,8 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertIn("Trades clôturés", report)
         self.assertIn("Taux de réussite", report)
         self.assertIn("Résultat total", report)
+        self.assertIn("Solde final", report)
+        self.assertIn("Rendement", report)
 
 
 if __name__ == "__main__":
