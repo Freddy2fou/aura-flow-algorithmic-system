@@ -7,6 +7,7 @@ import time
 import pandas as pd
 
 from engine.market_structure import detect_market_structure
+from engine.progress import report_progress
 
 
 TIMEFRAMES = {
