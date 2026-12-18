@@ -29,10 +29,9 @@ def detect_market_structure(data, left=2, right=2):
     for i in range(len(result)):
         if i - last_report >= 25000:
             elapsed = time.monotonic() - started_at
-            print(
+            report_progress(
                 f"Structure M1 : {i}/{len(result)} bougies "
                 f"({i / max(len(result), 1):.1%}), {elapsed:.0f}s.",
-                flush=True
             )
             last_report = i
         confirmed_index = i - right
