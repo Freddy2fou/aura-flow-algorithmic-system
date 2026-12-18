@@ -3,6 +3,8 @@
 
 from math import isfinite
 
+import pandas as pd
+
 from engine.trade_manager import TradeManager
 from engine.multi_timeframe import (
     prepare_timeframes_at,
@@ -56,8 +58,32 @@ def run_backtest(data, signal_function):
     )
     pending_signal = None
 
+    gap_exits = 0
+
     for index in range(len(data)):
         candle = data.iloc[index]
+
+        # Aucune position ne traverse une interruption de cotation.
+        # Liquidation au premier prix observe, sans fabriquer de bougie.
+        is_gap = False
+        if "time" in data.columns and index > 0:
+            previous_time = pd.to_datetime(data.iloc[index - 1]["time"])
+            current_time = pd.to_datetime(candle["time"])
+            is_gap = current_time - previous_time > pd.Timedelta(minutes=1)
+
+        if is_gap:
+            pending_signal = None
+            for trade in manager.trades[:]:
+                if trade.status == "OPEN":
+                    manager.close_trade(
+                        trade,
+                        float(candle["open"]),
+                        "GAP_EXIT",
+                        exit_reason="GAP_EXIT"
+                    )
+                    gap_exits += 1
+            # Pas d'entree ni de nouveau signal sur la bougie de reprise.
+            continue
 
         if (
             pending_signal is not None
@@ -99,7 +125,9 @@ def run_backtest(data, signal_function):
         if signal_data is not None:
             pending_signal = signal_data
 
-    return manager.get_summary()
+    summary = manager.get_summary()
+    summary["gap_exits"] = gap_exits
+    return summary
 
 
 def run_backtest_with_timeframes(data, signal_function=None):
@@ -151,6 +179,7 @@ def print_backtest_report(results):
     print("Trades perdants :", results["losses"])
     print("Breakeven :", results["breakeven"])
     print("Trades ouverts :", results["open_trades"])
+    print("Sorties de sécurité après interruption :", results.get("gap_exits", 0))
 
     print("--------------------------------")
     print("Taux de réussite :", results["win_rate"], "%")
