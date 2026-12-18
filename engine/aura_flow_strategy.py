@@ -56,6 +56,15 @@ def generate_aura_flow_signal(index, history, timeframes):
     if h4_data.empty or m15_data.empty or m1_data.empty:
         return None
 
+    # Une confirmation d'entrée n'est possible que sur la bougie M1
+    # qui vient de clôturer un BOS. Éviter toute analyse H4/M15 inutile
+    # sur les centaines de milliers de minutes sans événement.
+    if (
+        "bos" not in m1_data.columns
+        or m1_data.iloc[-1]["bos"] not in ("BULLISH", "BEARISH")
+    ):
+        return None
+
     h4_recent = h4_data.tail(H4_LOOKBACK)
     m15_recent = m15_data.tail(M15_LOOKBACK)
 
