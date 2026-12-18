@@ -1,6 +1,7 @@
 # AURA FLOW — Structure Sequence Validator V2
 
 import numpy as np
+import pandas as pd
 
 
 def validate_mss_bos_sequence(data, direction):
@@ -16,9 +17,11 @@ def validate_mss_bos_sequence(data, direction):
     bos = data["bos"].to_numpy(dtype=object)
 
     # Un événement opposé annule le MSS en attente.
+    mss_present = ~pd.isna(mss)
+    bos_present = ~pd.isna(bos)
     resets = (
-        ((mss != None) & (mss != direction))
-        | ((bos != None) & (bos != direction))
+        (mss_present & (mss != direction))
+        | (bos_present & (bos != direction))
     )
     reset_indices = np.flatnonzero(resets)
     expected_mss = np.flatnonzero(mss == direction)
