@@ -1,8 +1,8 @@
-
 # AURA FLOW — Trade Filter
-# Version 1.0.0
+# Version 1.1.0
 
 from dataclasses import dataclass
+from math import isfinite
 
 
 MINIMUM_RR = 2.0
@@ -17,29 +17,50 @@ class TradeSetup:
 
 
 def validate_trade(setup):
-
     errors = []
 
     if setup.direction not in ("BUY", "SELL"):
         errors.append("Direction invalide.")
 
-    risk = abs(setup.entry - setup.stop_loss)
+    try:
+        entry = float(setup.entry)
+        stop_loss = float(setup.stop_loss)
+        structural_target = float(setup.structural_target)
+    except (TypeError, ValueError, OverflowError):
+        return {
+            "valid": False,
+            "errors": errors + [
+                "Les prix doivent être des nombres finis."
+            ]
+        }
+
+    if not all(isfinite(value) for value in (
+        entry, stop_loss, structural_target
+    )):
+        return {
+            "valid": False,
+            "errors": errors + [
+                "Les prix doivent être des nombres finis."
+            ]
+        }
+
+    risk = abs(entry - stop_loss)
 
     if risk <= 0:
         errors.append("Risque invalide : Stop Loss incorrect.")
 
     if setup.direction == "BUY":
-        if setup.stop_loss >= setup.entry:
+        if stop_loss >= entry:
             errors.append("Pour un BUY, le SL doit être sous l'entrée.")
 
-        if setup.structural_target <= setup.entry:
+        if structural_target <= entry:
             errors.append("La cible BUY doit être au-dessus de l'entrée.")
 
     elif setup.direction == "SELL":
-        if setup.stop_loss <= setup.entry:
+        if stop_loss <= entry:
             errors.append("Pour un SELL, le SL doit être au-dessus de l'entrée.")
 
-        if setup.structural_target >= setup.entry:
+        if structural_target >= entry:
             errors.append("La cible SELL doit être sous l'entrée.")
 
     if errors:
@@ -48,7 +69,7 @@ def validate_trade(setup):
             "errors": errors
         }
 
-    reward = abs(setup.structural_target - setup.entry)
+    reward = abs(structural_target - entry)
     risk_reward = reward / risk
 
     if risk_reward < MINIMUM_RR:
