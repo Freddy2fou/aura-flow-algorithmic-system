@@ -144,8 +144,12 @@ def run_backtest_with_timeframes(data, signal_function=None):
         )
 
     if signal_function is None:
-        from engine.aura_flow_strategy import generate_aura_flow_signal
+        from engine.aura_flow_strategy import (
+            generate_aura_flow_signal,
+            reset_strategy_cache
+        )
 
+        reset_strategy_cache()
         signal_function = generate_aura_flow_signal
 
     prepared_timeframes = prepare_all_timeframes(data)
