@@ -182,5 +182,30 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(summary["average_r"], 0.67)
 
 
+    def test_cash_summary_reports_initial_final_and_return(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(trade, 103, "TP")
+
+        summary = manager.get_summary()
+
+        self.assertEqual(summary["initial_balance"], 1000.0)
+        self.assertEqual(summary["final_balance"], 1030.0)
+        self.assertEqual(summary["net_profit"], 30.0)
+        self.assertEqual(summary["return_percent"], 3.0)
+        self.assertEqual(summary["risk_percent"], 1.0)
+
+    def test_closing_same_trade_twice_does_not_double_count_cash(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.close_trade(trade, 103, "TP")
+        first_balance = manager.balance
+        manager.close_trade(trade, 99, "SL")
+
+        self.assertEqual(manager.balance, first_balance)
+        self.assertEqual(trade.realized_r, 3.0)
+
+
 if __name__ == "__main__":
     unittest.main()
