@@ -6,6 +6,7 @@ import pandas as pd
 from unittest.mock import patch
 
 from engine.backtest_runner import run_backtest_with_timeframes
+from engine.multi_timeframe import prepare_all_timeframes
 
 
 def make_data(periods):
@@ -96,12 +97,19 @@ class TestBacktestTimeframes(unittest.TestCase):
             })
             return None
 
-        with patch(
-            "engine.aura_flow_strategy.generate_aura_flow_signal",
-            side_effect=connector_spy
-        ) as connector:
+        prepared = prepare_all_timeframes(data)
+        prepared["M1_STRUCTURED"].loc[240, "bos"] = "BULLISH"
 
-            results = run_backtest_with_timeframes(data)
+        with patch(
+            "engine.backtest_runner.prepare_all_timeframes",
+            return_value=prepared
+        ):
+            with patch(
+                "engine.aura_flow_strategy.generate_aura_flow_signal",
+                side_effect=connector_spy
+            ) as connector:
+
+                results = run_backtest_with_timeframes(data)
 
         self.assertTrue(connector.called)
         self.assertTrue(observations)
