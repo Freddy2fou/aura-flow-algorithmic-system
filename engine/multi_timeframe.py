@@ -135,6 +135,27 @@ def prepare_timeframe(data, timeframe):
     return result.reset_index()
 
 
+def prepare_m1_structure(m1_data):
+    """Calcule la structure M1 séparément sur chaque segment sans trou."""
+    if m1_data.empty:
+        return detect_market_structure(m1_data)
+
+    timestamps = pd.to_datetime(m1_data["time"])
+    gap_starts = (
+        timestamps.diff() > pd.Timedelta(minutes=1)
+    ).to_numpy().nonzero()[0].tolist()
+
+    boundaries = [0] + gap_starts + [len(m1_data)]
+    segments = []
+
+    for start, end in zip(boundaries[:-1], boundaries[1:]):
+        segment = m1_data.iloc[start:end]
+        if not segment.empty:
+            segments.append(detect_market_structure(segment))
+
+    return pd.concat(segments).sort_index()
+
+
 def prepare_all_timeframes(m1_data):
     m1 = prepare_timeframe(m1_data, "M1")
     return {
@@ -143,7 +164,7 @@ def prepare_all_timeframes(m1_data):
         "M1": m1,
         # Structure M1 calculée une seule fois sur tout l'historique.
         # L'algorithme ne confirme un swing qu'après ses bougies de droite.
-        "M1_STRUCTURED": detect_market_structure(m1)
+        "M1_STRUCTURED": prepare_m1_structure(m1)
     }
 
 
