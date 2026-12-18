@@ -2,6 +2,7 @@
 # AURA FLOW — Data Validation
 # Version 4.0.0
 
+import numpy as np
 import pandas as pd
 
 
@@ -105,6 +106,8 @@ def validate_market_data(data):
         errors.append(
             "Prix manquants ou valeurs OHLC non numériques."
         )
+    elif not np.isfinite(numeric.to_numpy(dtype=float)).all():
+        errors.append("Valeurs OHLC infinies ou non finies détectées.")
     else:
         if (numeric <= 0).any().any():
             errors.append("Prix nuls ou négatifs détectés.")
