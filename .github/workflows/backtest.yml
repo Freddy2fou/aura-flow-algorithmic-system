@@ -11,6 +11,7 @@ on:
     paths:
       - 'DAT_MT_XAUUSD_M1_2025.csv'
       - 'run_backtest.py'
+      - 'analyze_historical_gaps.py'
       - 'engine/**'
       - '.github/workflows/backtest.yml'
 
@@ -31,6 +32,20 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Generate historical gap audit
+        if: always()
+        run: python analyze_historical_gaps.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
+
+      - name: Upload gap audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-gap-audit
+          path: |
+            DAT_MT_XAUUSD_M1_2025_gap_report.csv
+            DAT_MT_XAUUSD_M1_2025_gap_context.csv
+          if-no-files-found: warn
 
       - name: Run AURA FLOW Backtest
         run: python run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
