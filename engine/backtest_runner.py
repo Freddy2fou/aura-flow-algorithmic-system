@@ -5,6 +5,7 @@ from math import isfinite
 
 from engine.trade_manager import TradeManager
 from engine.multi_timeframe import prepare_timeframes_at
+from engine.backtest_config import INITIAL_BALANCE, RISK_PERCENT
 
 
 def validate_market_data(data):
@@ -46,7 +47,10 @@ def validate_market_data(data):
 def run_backtest(data, signal_function):
     validate_market_data(data)
 
-    manager = TradeManager()
+    manager = TradeManager(
+        initial_balance=INITIAL_BALANCE,
+        risk_percent=RISK_PERCENT
+    )
     pending_signal = None
 
     for index in range(len(data)):
