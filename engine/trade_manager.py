@@ -14,6 +14,7 @@ class SimulatedTrade:
     status: str = "OPEN"
     exit_price: float = 0.0
     result: str = "PENDING"
+    exit_reason: str = ""
 
     initial_risk: float = 0.0
     remaining_volume: float = 1.0
@@ -72,7 +73,7 @@ class TradeManager:
         self.trades.append(trade)
         return trade
 
-    def close_trade(self, trade, price, result):
+    def close_trade(self, trade, price, result, exit_reason=None):
         if trade.status != "OPEN":
             return trade
 
@@ -86,6 +87,7 @@ class TradeManager:
         closing_cash = trade.remaining_volume * exit_r * trade.risk_amount
         trade.remaining_volume = 0
         trade.exit_price = price
+        trade.exit_reason = exit_reason or result
         trade.status = "CLOSED"
         trade.result = (
             "TP" if trade.realized_r > 0
@@ -224,6 +226,9 @@ class TradeManager:
             "breakeven": breakeven,
             "open_trades": sum(
                 t.status == "OPEN" for t in self.trades
+            ),
+            "gap_exits": sum(
+                t.exit_reason == "GAP_EXIT" for t in closed
             ),
             "win_rate": win_rate,
             "total_r": round(total_r, 2),
