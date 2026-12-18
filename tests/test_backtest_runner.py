@@ -82,6 +82,23 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["total_trades"], 0)
         self.assertEqual(results["gap_exits"], 0)
 
+    def test_signal_indices_limit_strategy_evaluations(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 101, "low": 99, "close": 100},
+            {"open": 100, "high": 101, "low": 99, "close": 100},
+            {"open": 100, "high": 101, "low": 99, "close": 100}
+        ])
+        calls = []
+
+        results = run_backtest(
+            data,
+            lambda index, history: calls.append(index),
+            signal_indices={1}
+        )
+
+        self.assertEqual(calls, [1])
+        self.assertEqual(results["total_trades"], 0)
+
     def test_runner_ignores_no_signal(self):
         data = pd.DataFrame([
             {"open": 100, "high": 100, "low": 99, "close": 99.5},
