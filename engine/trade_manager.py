@@ -218,7 +218,32 @@ class TradeManager:
             if closed_count else 0.0
         )
 
+        trade_ledger = [
+            {
+                "trade_number": number,
+                "direction": trade.direction,
+                "entry": trade.entry,
+                "stop_loss_initial": (
+                    trade.entry + trade.initial_risk
+                    if trade.direction == "SELL"
+                    else trade.entry - trade.initial_risk
+                ),
+                "structural_target": trade.structural_target,
+                "exit_price": trade.exit_price if trade.status == "CLOSED" else None,
+                "status": trade.status,
+                "result": trade.result,
+                "exit_reason": trade.exit_reason or None,
+                "realized_r": round(trade.realized_r, 4),
+                "partial_closed": trade.partial_closed,
+                "break_even_activated": trade.break_even_activated,
+                "reached_3r": trade.reached_3r,
+                "reached_structural_target": trade.reached_structural_target
+            }
+            for number, trade in enumerate(self.trades, start=1)
+        ]
+
         return {
+            "trades": trade_ledger,
             "total_trades": len(self.trades),
             "closed_trades": closed_count,
             "wins": wins,
