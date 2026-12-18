@@ -153,7 +153,11 @@ def print_backtest_report(results):
     print("--------------------------------")
     print("Solde initial :", results["initial_balance"], "$")
     print("Solde final :", results["final_balance"], "$")
-    print("Résultat net :", results["net_profit"], "$")
-    print("Rendement :", results["return_percent"], "%")
+    print("Résultat brut théorique :", results["net_profit"], "$")
+    print("Rendement brut théorique :", results["return_percent"], "%")
+    print("--------------------------------")
+    print("ATTENTION : frais de trading non intégrés.")
+    print("Spread, slippage et commissions sont actuellement à zéro.")
+    print("Les montants ne représentent pas un résultat net broker.")
 
     print("================================\n")
