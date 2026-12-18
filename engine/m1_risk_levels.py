@@ -26,11 +26,14 @@ def calculate_m1_stop_loss(data, direction, swing_lookback=2):
             "status": "WAIT_FOR_M1_DATA"
         }
 
-    swings = detect_swings(
-        data,
-        left=swing_lookback,
-        right=swing_lookback
-    )
+    if all(column in data.columns for column in ("swing_high", "swing_low")):
+        swings = data
+    else:
+        swings = detect_swings(
+            data,
+            left=swing_lookback,
+            right=swing_lookback
+        )
 
     if direction == "BUY":
         candidates = swings[swings["swing_low"]]
