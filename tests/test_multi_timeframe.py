@@ -100,6 +100,12 @@ class TestMultiTimeframe(unittest.TestCase):
         prepared = prepare_all_timeframes(data)
         actual = prepared["M1_STRUCTURED"].iloc[15:]
         expected = detect_market_structure(data.iloc[15:])
+        self.assertEqual(
+            prepared["M1_STRUCTURED"].iloc[0]["structure_segment"], 0
+        )
+        self.assertEqual(
+            prepared["M1_STRUCTURED"].iloc[15]["structure_segment"], 1
+        )
 
         pd.testing.assert_series_equal(
             actual["swing_high"].reset_index(drop=True),
