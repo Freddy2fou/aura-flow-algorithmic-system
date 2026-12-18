@@ -3,6 +3,7 @@
 import time
 
 from engine.swings import detect_swings
+from engine.progress import report_progress
 
 
 def detect_market_structure(data, left=2, right=2):
