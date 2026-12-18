@@ -117,6 +117,58 @@ def main():
                 f'priorité {gap["review_priority"]}'
             )
 
+        context_rows = []
+        unresolved = [
+            gap for gap in gaps
+            if gap["classification"] == "data_gap"
+        ]
+
+        for gap_number, gap in enumerate(unresolved, start=1):
+            start = pd.Timestamp(gap["start"])
+            end = pd.Timestamp(gap["end"])
+            before = data.index[data["time"] <= start]
+            after = data.index[data["time"] >= end]
+
+            if len(before) == 0 or len(after) == 0:
+                continue
+
+            before_position = int(before[-1])
+            after_position = int(after[0])
+            first_position = max(0, before_position - 2)
+            last_position = min(len(data) - 1, after_position + 2)
+
+            for position in range(first_position, last_position + 1):
+                candle = data.iloc[position]
+                if position <= before_position:
+                    relative = "BEFORE_GAP"
+                elif position >= after_position:
+                    relative = "AFTER_GAP"
+                else:
+                    relative = "BETWEEN_GAP_BOUNDARIES"
+
+                context_rows.append({
+                    "gap_number": gap_number,
+                    "gap_start": gap["start"],
+                    "gap_end": gap["end"],
+                    "gap_duration_minutes": gap["duration_minutes"],
+                    "gap_priority": gap["review_priority"],
+                    "relative_position": relative,
+                    "candle_time": candle["time"],
+                    "open": candle["open"],
+                    "high": candle["high"],
+                    "low": candle["low"],
+                    "close": candle["close"],
+                    "volume": candle.get("volume", None),
+                    "tick_volume": candle.get("tick_volume", None),
+                    "spread": candle.get("spread", None)
+                })
+
+        context_path = file_path.with_name(
+            file_path.stem + "_gap_context.csv"
+        )
+        pd.DataFrame(context_rows).to_csv(context_path, index=False)
+        print("Contexte OHLC des anomalies :", context_path.name)
+
         print("\nAnalyse terminée.")
         print("Aucune bougie n'a été créée ni supprimée.")
 
