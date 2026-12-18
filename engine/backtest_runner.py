@@ -176,18 +176,17 @@ def run_backtest_with_timeframes(data, signal_function=None):
         signal_function = generate_aura_flow_signal
 
     prepared_timeframes = prepare_all_timeframes(data)
-    last_decision_time = [None]
+    decision_timestamps = pd.to_datetime(data["time"]).to_numpy()
 
     def timeframe_signal(index, history):
         current_time = history.iloc[-1]["time"]
-        if last_decision_time[0] is not None:
-            elapsed = (
-                pd.to_datetime(current_time)
-                - pd.to_datetime(last_decision_time[0])
-            )
-            if elapsed > pd.Timedelta(minutes=1) and cache_reset is not None:
-                cache_reset()
-        last_decision_time[0] = current_time
+        if (
+            index > 0
+            and decision_timestamps[index] - decision_timestamps[index - 1]
+            > np.timedelta64(1, "m")
+            and cache_reset is not None
+        ):
+            cache_reset()
 
         if uses_default_strategy:
             m1_end = prepared_timeframes["M1"]["time"].searchsorted(
