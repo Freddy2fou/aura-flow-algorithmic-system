@@ -87,7 +87,11 @@ class TradeManager:
         trade.remaining_volume = 0
         trade.exit_price = price
         trade.status = "CLOSED"
-        trade.result = result
+        trade.result = (
+            "TP" if trade.realized_r > 0
+            else "SL" if trade.realized_r < 0
+            else "BE"
+        )
         trade.realized_cash += closing_cash
         self.balance += closing_cash
         return trade
