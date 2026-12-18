@@ -338,12 +338,22 @@ class TradeManager:
 
         if reached_two and not trade.partial_closed:
             partial_fraction = self.partial_close_percent / 100.0
-            partial_r = self.partial_close_at_r * partial_fraction
+            partial_fill = two_r
+            if opening_price is not None:
+                if buy and opening_price >= two_r:
+                    partial_fill = opening_price
+                elif not buy and opening_price <= two_r:
+                    partial_fill = opening_price
+            partial_exit_r = (
+                (partial_fill - trade.entry) / trade.initial_risk
+                if buy else (trade.entry - partial_fill) / trade.initial_risk
+            )
+            partial_r = partial_exit_r * partial_fraction
             trade.realized_r += partial_r
             partial_cash = partial_r * trade.risk_amount
             trade.realized_cash += partial_cash
             self.balance += partial_cash
-            trade.partial_exit_price = two_r
+            trade.partial_exit_price = partial_fill
             if candle.get("time") is not None:
                 trade.partial_exit_time = str(candle.get("time"))
             trade.balance_after = self.balance
