@@ -1,18 +1,16 @@
 
 # AURA FLOW — Historical Data Loader
-# Version 4.0.0
+# Version 5.0.0 — HistData + MT5 compatible
 
 import pandas as pd
 
 
-REQUIRED_COLUMNS = [
-    "time",
-    "open",
-    "high",
-    "low",
-    "close"
-]
+REQUIRED_COLUMNS = ["time", "open", "high", "low", "close"]
 
+HISTDATA_COLUMNS = [
+    "date", "time", "open", "high",
+    "low", "close", "volume"
+]
 
 ALIASES = {
     "datetime": "time",
@@ -31,64 +29,78 @@ ALIASES = {
 }
 
 
-def load_market_data(file_path):
-    """Charge et nettoie les historiques CSV, notamment MT5."""
+def normalize_name(column):
+    name = str(column).strip().lower()
+    name = name.replace("<", "").replace(">", "")
+    return name.replace(" ", "_")
 
-    data = pd.read_csv(
+
+def load_market_data(file_path):
+    """Charge les CSV HistData sans en-tête et les exports MT5."""
+
+    raw = pd.read_csv(
         file_path,
         sep=None,
         engine="python",
+        header=None,
         encoding="utf-8-sig"
     )
 
-    # Normalisation des noms de colonnes
-    normalized = {}
+    if raw.empty:
+        raise ValueError("Le fichier CSV est vide.")
 
-    for column in data.columns:
-        name = str(column).strip().lower()
-        name = name.replace("<", "").replace(">", "")
-        name = name.replace(" ", "_")
+    first_row = [normalize_name(x) for x in raw.iloc[0].tolist()]
+    known_names = set(ALIASES)
 
-        normalized[column] = ALIASES.get(name, name)
+    has_header = any(name in known_names for name in first_row)
 
+    if has_header:
+        raw.columns = first_row
+        data = raw.iloc[1:].copy()
+    else:
+        if len(raw.columns) != 7:
+            raise ValueError(
+                "CSV sans en-tête non reconnu : "
+                "7 colonnes Date, Time, Open, High, Low, Close, Volume attendues."
+            )
+        raw.columns = HISTDATA_COLUMNS
+        data = raw.copy()
+
+    normalized = {
+        column: ALIASES.get(normalize_name(column), normalize_name(column))
+        for column in data.columns
+    }
     data = data.rename(columns=normalized)
 
-    # Assemblage de Date et Time si nécessaire
     if "date" in data.columns and "time" in data.columns:
-        dates = data["date"].astype(str).str.strip()
-        times = data["time"].astype(str).str.strip()
+        date_values = data["date"].astype(str).str.strip()
+        time_values = data["time"].astype(str).str.strip()
 
         data["time"] = pd.to_datetime(
-            dates + " " + times,
+            date_values + " " + time_values,
+            format="mixed",
             errors="coerce"
         )
-
         data = data.drop(columns=["date"])
 
     elif "date" in data.columns:
         data = data.rename(columns={"date": "time"})
 
-    # Vérification des colonnes obligatoires
     missing = [
         column for column in REQUIRED_COLUMNS
         if column not in data.columns
     ]
 
     if missing:
-        raise ValueError(
-            f"Colonnes manquantes : {missing}"
-        )
+        raise ValueError(f"Colonnes manquantes : {missing}")
 
-    # Conversion des dates
     data["time"] = pd.to_datetime(
         data["time"],
+        format="mixed",
         errors="coerce"
     )
 
-    # Conversion des prix
-    numeric_columns = [
-        "open", "high", "low", "close"
-    ]
+    numeric_columns = ["open", "high", "low", "close"]
 
     for column in numeric_columns:
         data[column] = pd.to_numeric(
@@ -96,24 +108,19 @@ def load_market_data(file_path):
             errors="coerce"
         )
 
-    # Conversion du volume si disponible
-    if "tick_volume" in data.columns:
-        data["tick_volume"] = pd.to_numeric(
-            data["tick_volume"],
-            errors="coerce"
-        )
+    for column in ["volume", "tick_volume", "spread"]:
+        if column in data.columns:
+            data[column] = pd.to_numeric(
+                data[column],
+                errors="coerce"
+            )
 
-    # Nettoyage
     data = data.dropna(subset=REQUIRED_COLUMNS)
 
-    data = data.sort_values("time")
+    data = data[
+        (data[numeric_columns] > 0).all(axis=1)
+    ]
 
-    data = data.drop_duplicates(
-        subset="time",
-        keep="last"
-    )
-
-    # Vérification de la cohérence OHLC
     invalid = (
         (data["high"] < data["low"]) |
         (data["high"] < data["open"]) |
@@ -122,7 +129,15 @@ def load_market_data(file_path):
         (data["low"] > data["close"])
     )
 
-    data = data.loc[~invalid]
+    data = data.loc[~invalid].copy()
+
+    # Supprimer les lignes strictement identiques.
+    data = data.drop_duplicates()
+
+    # Trier chronologiquement puis conserver une seule bougie
+    # par horodatage, comme dans les anciens tests du projet.
+    data = data.sort_values("time")
+    data = data.drop_duplicates(subset="time", keep="last")
 
     data = data.reset_index(drop=True)
 
