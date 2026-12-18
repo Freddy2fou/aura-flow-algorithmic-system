@@ -65,7 +65,7 @@ def generate_signal(
                 and not sequence_data.empty
                 and (
                     sequence_data.iloc[-1]["bos"] == direction
-                    if has_precomputed_m1_structure
+                    if has_precomputed_m1_structure or m1_bos is None
                     else m1_bos == direction
                 )
             )
