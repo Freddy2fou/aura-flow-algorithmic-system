@@ -455,5 +455,24 @@ class TestTradeManager(unittest.TestCase):
         self.assertIsNone(rows[0]["duration_minutes"])
         self.assertIsNone(rows[1]["duration_minutes"])
 
+
+    def test_cannot_open_new_trade_after_balance_is_depleted(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=100)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(trade, 99, "SL")
+
+        self.assertEqual(manager.balance, 0.0)
+        with self.assertRaisesRegex(ValueError, "Insufficient balance"):
+            manager.open_trade("BUY", 100, 99, 104)
+
+    def test_cannot_open_new_trade_with_negative_balance(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=100)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(trade, 98, "GAP_EXIT")
+
+        self.assertLess(manager.balance, 0)
+        with self.assertRaisesRegex(ValueError, "Insufficient balance"):
+            manager.open_trade("BUY", 100, 99, 104)
+
 if __name__ == "__main__":
     unittest.main()
