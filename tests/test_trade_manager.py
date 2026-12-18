@@ -434,6 +434,53 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(summary["return_percent"], 3.0)
         self.assertEqual(summary["risk_percent"], 1.0)
 
+    def test_position_limit_blocks_extra_open_trade(self):
+        manager = TradeManager(
+            initial_balance=1000, risk_percent=1,
+            max_simultaneous_trades=1
+        )
+        first = manager.open_trade("BUY", 100, 99, 104)
+
+        with self.assertRaisesRegex(ValueError, "Maximum simultaneous"):
+            manager.open_trade("SELL", 100, 101, 96)
+
+        self.assertEqual(len(manager.trades), 1)
+        self.assertEqual(first.status, "OPEN")
+
+        manager.close_trade(first, 100, "BE")
+        second = manager.open_trade("SELL", 100, 101, 96)
+        self.assertEqual(second.status, "OPEN")
+        self.assertEqual(len(manager.trades), 2)
+
+    def test_position_limit_allows_configured_number_only(self):
+        manager = TradeManager(
+            initial_balance=1000, risk_percent=1,
+            max_simultaneous_trades=2
+        )
+        manager.open_trade("BUY", 100, 99, 104)
+        manager.open_trade("SELL", 100, 101, 96)
+
+        with self.assertRaisesRegex(ValueError, "Maximum simultaneous"):
+            manager.open_trade("BUY", 100, 99, 104)
+
+        self.assertEqual(manager.get_summary()["open_trades"], 2)
+
+    def test_foreign_trade_cannot_change_manager_balance(self):
+        first_manager = TradeManager()
+        second_manager = TradeManager()
+        foreign_trade = first_manager.open_trade("BUY", 100, 99, 104)
+
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            second_manager.close_trade(foreign_trade, 103, "TP")
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            second_manager.update_trade(foreign_trade, {
+                "high": 101, "low": 100
+            })
+
+        self.assertEqual(first_manager.balance, 1000.0)
+        self.assertEqual(second_manager.balance, 1000.0)
+        self.assertEqual(foreign_trade.status, "OPEN")
+
     def test_closing_same_trade_twice_does_not_double_count_cash(self):
         manager = TradeManager(initial_balance=1000, risk_percent=1)
         trade = manager.open_trade("BUY", 100, 99, 104)
