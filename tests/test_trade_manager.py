@@ -35,8 +35,9 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.realized_r, 0)
 
     def test_sell_returns_to_entry_same_candle(self):
-        trade = self.manager.open_trade("SELL", 100, 101, 96)
-        self.manager.update_trade(trade, {
+        manager = TradeManager()
+        trade = manager.open_trade("SELL", 100, 101, 96)
+        manager.update_trade(trade, {
             "high": 100,
             "low": 99
         })
@@ -52,6 +53,31 @@ class TestTradeManager(unittest.TestCase):
         self.assertTrue(self.trade.partial_closed)
         self.assertEqual(self.trade.remaining_volume, 0.5)
         self.assertEqual(self.trade.realized_r, 1.0)
+
+    def test_simultaneous_position_limit_is_enforced(self):
+        manager = TradeManager(max_simultaneous_trades=1)
+        manager.open_trade("BUY", 100, 99, 104)
+        with self.assertRaisesRegex(ValueError, "Maximum simultaneous"):
+            manager.open_trade("SELL", 100, 101, 96)
+
+    def test_closed_position_releases_simultaneous_slot(self):
+        manager = TradeManager(max_simultaneous_trades=1)
+        first = manager.open_trade("BUY", 100, 99, 104)
+        manager.close_trade(first, 100, "BE")
+        second = manager.open_trade("SELL", 100, 101, 96)
+        self.assertEqual(second.status, "OPEN")
+
+    def test_foreign_trade_cannot_change_manager_balance(self):
+        owner = TradeManager()
+        other = TradeManager()
+        foreign = owner.open_trade("BUY", 100, 99, 104)
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            other.close_trade(foreign, 103, "TP")
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            other.update_trade(foreign, {"high": 101, "low": 100.5})
+        self.assertEqual(other.balance, 1000.0)
+        self.assertEqual(owner.balance, 1000.0)
+        self.assertEqual(foreign.status, "OPEN")
 
     def test_risk_amount_compounds_from_actual_balance(self):
         manager = TradeManager(initial_balance=1000, risk_percent=1)
@@ -184,7 +210,7 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.status, "OPEN")
         self.assertEqual(trade.remaining_volume, 0.5)
 
-        self.manager.update_trade(trade, {
+        manager.update_trade(trade, {
             "high": 103,
             "low": 102.5
         })
@@ -201,8 +227,9 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.status, "OPEN")
 
     def test_target_alone_does_not_close_trade(self):
-        trade = self.manager.open_trade("BUY", 100, 99, 102.5)
-        self.manager.update_trade(trade, {
+        manager = TradeManager()
+        trade = manager.open_trade("BUY", 100, 99, 102.5)
+        manager.update_trade(trade, {
             "high": 102.5,
             "low": 101
         })
@@ -225,9 +252,10 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(self.trade.realized_r, 3.0)
 
     def test_sell_trade_management(self):
-        trade = self.manager.open_trade("SELL", 100, 101, 96)
+        manager = TradeManager()
+        trade = manager.open_trade("SELL", 100, 101, 96)
 
-        self.manager.update_trade(trade, {
+        manager.update_trade(trade, {
             "high": 99,
             "low": 97
         })
@@ -256,10 +284,11 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.realized_r, -1.0)
 
     def test_sell_profit_protecting_stop_is_recorded_as_take_profit(self):
-        trade = self.manager.open_trade("SELL", 100, 101, 96)
+        manager = TradeManager()
+        trade = manager.open_trade("SELL", 100, 101, 96)
         trade.stop_loss = 99
 
-        self.manager.update_trade(trade, {
+        manager.update_trade(trade, {
             "high": 99,
             "low": 98
         })
@@ -525,9 +554,10 @@ class TestTradeManager(unittest.TestCase):
 
 
     def test_sell_initial_stop_has_priority_when_candle_crosses_both_sides(self):
-        trade = self.manager.open_trade("SELL", 100, 101, 96)
+        manager = TradeManager()
+        trade = manager.open_trade("SELL", 100, 101, 96)
 
-        self.manager.update_trade(trade, {"high": 102, "low": 95})
+        manager.update_trade(trade, {"high": 102, "low": 95})
 
         self.assertEqual(trade.status, "CLOSED")
         self.assertEqual(trade.result, "SL")
@@ -552,18 +582,20 @@ class TestTradeManager(unittest.TestCase):
 
 
     def test_buy_same_candle_dual_target_uses_conservative_nearer_level(self):
-        trade = self.manager.open_trade("BUY", 100, 99, 102.5)
+        manager = TradeManager()
+        trade = manager.open_trade("BUY", 100, 99, 102.5)
 
-        self.manager.update_trade(trade, {"high": 103, "low": 101})
+        manager.update_trade(trade, {"high": 103, "low": 101})
 
         self.assertEqual(trade.status, "CLOSED")
         self.assertEqual(trade.exit_price, 102.5)
         self.assertEqual(trade.realized_r, 2.25)
 
     def test_sell_same_candle_dual_target_uses_conservative_nearer_level(self):
-        trade = self.manager.open_trade("SELL", 100, 101, 97.5)
+        manager = TradeManager()
+        trade = manager.open_trade("SELL", 100, 101, 97.5)
 
-        self.manager.update_trade(trade, {"high": 99, "low": 97})
+        manager.update_trade(trade, {"high": 99, "low": 97})
 
         self.assertEqual(trade.status, "CLOSED")
         self.assertEqual(trade.exit_price, 97.5)
