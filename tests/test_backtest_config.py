@@ -48,6 +48,11 @@ class TestBacktestConfig(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         config.validate_config()
 
+    def test_runner_rejects_multiple_simultaneous_positions(self):
+        with patch.object(config, "MAX_SIMULTANEOUS_TRADES", 2):
+            with self.assertRaisesRegex(ValueError, "qu'une seule position"):
+                config.validate_config()
+
     def test_max_simultaneous_trades_must_be_positive_integer(self):
         for value in (0, -1, 1.5, True, "2"):
             with self.subTest(value=value):
