@@ -2,6 +2,7 @@
 # AURA FLOW — Main Backtest Launcher V1
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -99,7 +100,10 @@ def main():
 
         ledger = results.get("trades", [])
         if ledger:
-            ledger_path = Path("aura_flow_xauusd_2025_trade_ledger.csv")
+            ledger_path = Path(os.getenv(
+                "AURA_FLOW_LEDGER_PATH",
+                "aura_flow_xauusd_2025_trade_ledger.csv"
+            ))
             pd.DataFrame(ledger).to_csv(ledger_path, index=False)
             print(f"Journal détaillé enregistré : {ledger_path}")
 
