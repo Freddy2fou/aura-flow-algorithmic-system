@@ -207,7 +207,10 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertIn("Taux de réussite", report)
         self.assertIn("Résultat total", report)
         self.assertIn("Solde final", report)
-        self.assertIn("Rendement", report)
+        self.assertIn("Résultat brut théorique", report)
+        self.assertIn("Rendement brut théorique", report)
+        self.assertIn("frais de trading non intégrés", report)
+        self.assertIn("pas un résultat net broker", report)
 
 
 if __name__ == "__main__":
