@@ -159,26 +159,29 @@ def prepare_timeframes_at(
     available_close = decision_time + pd.Timedelta(minutes=1)
 
     if prepared_timeframes is not None:
-        h4 = prepared_timeframes["H4"].copy()
-        m15 = prepared_timeframes["M15"].copy()
-        m1 = prepared_timeframes["M1"].copy()
+        # Les index temporels sont deja tries : searchsorted donne la borne
+        # de chaque timeframe en O(log n), sans recopier tout l'historique.
+        h4 = prepared_timeframes["H4"]
+        m15 = prepared_timeframes["M15"]
+        m1 = prepared_timeframes["M1"]
 
-        h4["time"] = pd.to_datetime(h4["time"])
-        m15["time"] = pd.to_datetime(m15["time"])
-        m1["time"] = pd.to_datetime(m1["time"])
+        h4_end = h4["time"].searchsorted(
+            available_close - pd.Timedelta(hours=4),
+            side="right"
+        )
+        m15_end = m15["time"].searchsorted(
+            available_close - pd.Timedelta(minutes=15),
+            side="right"
+        )
+        m1_end = m1["time"].searchsorted(
+            decision_time,
+            side="right"
+        )
 
         return {
-            "H4": h4[
-                h4["time"] + pd.Timedelta(hours=4)
-                <= available_close
-            ].reset_index(drop=True),
-            "M15": m15[
-                m15["time"] + pd.Timedelta(minutes=15)
-                <= available_close
-            ].reset_index(drop=True),
-            "M1": m1[
-                m1["time"] <= decision_time
-            ].reset_index(drop=True)
+            "H4": h4.iloc[:h4_end],
+            "M15": m15.iloc[:m15_end],
+            "M1": m1.iloc[:m1_end]
         }
 
     candles = m1_data.copy()
