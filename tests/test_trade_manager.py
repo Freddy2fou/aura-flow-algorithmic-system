@@ -357,5 +357,17 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.remaining_volume, 1.0)
 
 
+
+    def test_sell_initial_stop_has_priority_when_candle_crosses_both_sides(self):
+        trade = self.manager.open_trade("SELL", 100, 101, 96)
+
+        self.manager.update_trade(trade, {"high": 102, "low": 95})
+
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.result, "SL")
+        self.assertEqual(trade.exit_reason, "SL")
+        self.assertEqual(trade.realized_r, -1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
