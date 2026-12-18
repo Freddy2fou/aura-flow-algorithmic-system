@@ -73,6 +73,9 @@ class TradeManager:
         return trade
 
     def close_trade(self, trade, price, result):
+        if trade.status != "OPEN":
+            return trade
+
         exit_r = (
             (price - trade.entry) / trade.initial_risk
             if trade.direction == "BUY"
@@ -216,5 +219,14 @@ class TradeManager:
             ),
             "win_rate": win_rate,
             "total_r": round(total_r, 2),
-            "average_r": average_r
+            "average_r": average_r,
+            "initial_balance": round(self.initial_balance, 2),
+            "final_balance": round(self.balance, 2),
+            "net_profit": round(self.balance - self.initial_balance, 2),
+            "return_percent": round(
+                (self.balance - self.initial_balance)
+                / self.initial_balance * 100,
+                2
+            ),
+            "risk_percent": self.risk_percent
         }
