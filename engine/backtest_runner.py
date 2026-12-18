@@ -143,6 +143,7 @@ def run_backtest_with_timeframes(data, signal_function=None):
             "La colonne time est obligatoire pour le backtest multi-timeframe."
         )
 
+    cache_reset = None
     if signal_function is None:
         from engine.aura_flow_strategy import (
             generate_aura_flow_signal,
@@ -150,12 +151,22 @@ def run_backtest_with_timeframes(data, signal_function=None):
         )
 
         reset_strategy_cache()
+        cache_reset = reset_strategy_cache
         signal_function = generate_aura_flow_signal
 
     prepared_timeframes = prepare_all_timeframes(data)
+    last_decision_time = [None]
 
     def timeframe_signal(index, history):
         current_time = history.iloc[-1]["time"]
+        if last_decision_time[0] is not None:
+            elapsed = (
+                pd.to_datetime(current_time)
+                - pd.to_datetime(last_decision_time[0])
+            )
+            if elapsed > pd.Timedelta(minutes=1) and cache_reset is not None:
+                cache_reset()
+        last_decision_time[0] = current_time
 
         timeframes = prepare_timeframes_at(
             history,
