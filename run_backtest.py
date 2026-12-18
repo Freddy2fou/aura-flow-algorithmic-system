@@ -5,6 +5,8 @@ import argparse
 import sys
 from pathlib import Path
 
+import pandas as pd
+
 from engine.data_loader import load_market_data
 from engine.data_validation import validate_market_data
 from engine.backtest_runner import (
@@ -94,6 +96,12 @@ def main():
 
         print("\n5. Lancement du moteur AURA FLOW...")
         results = run_backtest_with_timeframes(data)
+
+        ledger = results.get("trades", [])
+        if ledger:
+            ledger_path = Path("aura_flow_xauusd_2025_trade_ledger.csv")
+            pd.DataFrame(ledger).to_csv(ledger_path, index=False)
+            print(f"Journal détaillé enregistré : {ledger_path}")
 
         print_backtest_report(results)
 
