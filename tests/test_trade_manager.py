@@ -754,5 +754,29 @@ class TestTradeManager(unittest.TestCase):
         self.assertAlmostEqual(manager.balance, 1036.25)
 
 
+
+    def test_partial_exit_uses_better_open_price_on_buy_gap(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 104)
+        manager.update_trade(trade, {
+            "open": 102.5, "high": 103, "low": 102, "time": "2025-01-01T10:00:00"
+        })
+        self.assertTrue(trade.partial_closed)
+        self.assertEqual(trade.partial_exit_price, 102.5)
+        self.assertAlmostEqual(trade.realized_r, 1.25)
+        self.assertAlmostEqual(trade.realized_cash, 12.5)
+
+    def test_partial_exit_uses_better_open_price_on_sell_gap(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("SELL", 100, 101, 96)
+        manager.update_trade(trade, {
+            "open": 97.5, "high": 98, "low": 97, "time": "2025-01-01T10:00:00"
+        })
+        self.assertTrue(trade.partial_closed)
+        self.assertEqual(trade.partial_exit_price, 97.5)
+        self.assertAlmostEqual(trade.realized_r, 1.25)
+        self.assertAlmostEqual(trade.realized_cash, 12.5)
+
+
 if __name__ == "__main__":
     unittest.main()
