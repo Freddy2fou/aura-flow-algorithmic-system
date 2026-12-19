@@ -492,6 +492,9 @@ class TradeManager:
             "gap_exits": sum(
                 t.exit_reason in ("GAP_EXIT", "GAP_STOP") for t in closed
             ),
+            "pre_gap_exits": sum(
+                t.exit_reason == "PRE_GAP_EXIT" for t in closed
+            ),
             "ledger_realized_cash": round(
                 sum(t.realized_cash for t in self.trades), 2
             ),
