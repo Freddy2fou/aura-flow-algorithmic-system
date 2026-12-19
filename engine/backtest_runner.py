@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from engine.trade_manager import TradeManager
+from engine.hfm_xauusd import calculate_xauusd_position_size, get_xauusd_contract
 from engine.multi_timeframe import (
     prepare_timeframes_at,
     prepare_all_timeframes
@@ -84,7 +85,7 @@ def validate_market_data(data):
     return True
 
 
-def run_backtest(data, signal_function, signal_indices=None):
+def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=None):
     validate_config()
     validate_market_data(data)
 
@@ -97,6 +98,10 @@ def run_backtest(data, signal_function, signal_indices=None):
         partial_close_at_r=PARTIAL_CLOSE_AT_R,
         partial_close_percent=PARTIAL_CLOSE_PERCENT,
         final_target_r=FINAL_TARGET_R
+    )
+    hfm_contract = (
+        get_xauusd_contract(hfm_account_type)
+        if hfm_account_type is not None else None
     )
     pending_signal = None
     active_trade = None
@@ -205,15 +210,35 @@ def run_backtest(data, signal_function, signal_indices=None):
                     rejected_signals += 1
                 else:
                     try:
+                        entry_price = float(candle["open"])
+                        stop_price = float(pending_signal["stop_loss"])
+                        sizing = None
+                        if hfm_contract is not None:
+                            sizing = calculate_xauusd_position_size(
+                                hfm_contract.account_type,
+                                manager.balance,
+                                RISK_PERCENT,
+                                entry_price,
+                                stop_price
+                            )
                         active_trade = manager.open_trade(
                             direction=direction,
-                            entry=float(candle["open"]),
-                            stop_loss=float(pending_signal["stop_loss"]),
+                            entry=entry_price,
+                            stop_loss=stop_price,
                             structural_target=float(
                                 pending_signal["structural_target"]
                             ),
                             entry_time=candle["time"],
-                            diagnostics=diagnostics
+                            diagnostics=diagnostics,
+                            risk_amount_override=(
+                                sizing["estimated_stop_loss"]
+                                if sizing is not None else None
+                            )
+                        )
+                        active_trade.lots = sizing["lots"] if sizing else None
+                        active_trade.account_currency = (
+                            sizing["account_currency"] if sizing
+                            else "USD"
                         )
                     except (ValueError, TypeError, OverflowError):
                         active_trade = None
@@ -246,6 +271,12 @@ def run_backtest(data, signal_function, signal_indices=None):
     if not summary["cash_reconciliation_ok"]:
         raise RuntimeError("Cash ledger does not reconcile with account balance")
     summary["rejected_signals"] = rejected_signals
+    summary["account_currency"] = (
+        hfm_contract.account_currency if hfm_contract is not None else "USD"
+    )
+    summary["hfm_account_type"] = (
+        hfm_contract.account_type if hfm_contract is not None else None
+    )
     report_progress(
         "Fin de boucle backtest : "
         f"index {min(index, len(data))}/{len(data)} atteint, "
@@ -370,9 +401,11 @@ def print_backtest_report(results):
     print("Résultat total :", results["total_r"], "R")
     print("Moyenne par trade :", results["average_r"], "R")
     print("--------------------------------")
-    print("Solde initial :", results["initial_balance"], "$")
-    print("Solde final :", results["final_balance"], "$")
-    print("Résultat brut théorique :", results["net_profit"], "$")
+    currency = results.get("account_currency", "USD")
+    print("Devise du compte :", currency)
+    print("Solde initial :", results["initial_balance"], currency)
+    print("Solde final :", results["final_balance"], currency)
+    print("Résultat brut théorique :", results["net_profit"], currency)
     print("Rendement brut théorique :", results["return_percent"], "%")
     print("--------------------------------")
     print("ATTENTION : frais de trading non intégrés.")
