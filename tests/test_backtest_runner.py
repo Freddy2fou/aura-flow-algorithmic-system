@@ -64,6 +64,35 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["open_trades"], 0)
         self.assertEqual(results["total_r"], 1.0)
 
+    def test_pre_gap_mode_closes_at_last_observed_close(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"time": "2025-01-06 10:01", "open": 100, "high": 100.8, "low": 99.8, "close": 100.5},
+            {"time": "2025-01-06 10:05", "open": 101, "high": 102, "low": 100.5, "close": 101.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104
+                }
+            return None
+
+        results = run_backtest(
+            data, signal_function, close_before_gap=True
+        )
+
+        trade = results["trades"][0]
+        self.assertEqual(results["closed_trades"], 1)
+        self.assertEqual(results["pre_gap_exits"], 1)
+        self.assertEqual(results["gap_exits"], 0)
+        self.assertEqual(trade["exit_reason"], "PRE_GAP_EXIT")
+        self.assertEqual(trade["exit_price"], 100.5)
+        self.assertEqual(trade["exit_time"], "2025-01-06T10:01:00")
+        self.assertEqual(results["total_r"], 0.5)
+
     def test_pending_signal_is_cancelled_across_data_gap(self):
         data = pd.DataFrame([
             {"time": "2025-01-06 10:00", "open": 100, "high": 100.5, "low": 99.5, "close": 100},
