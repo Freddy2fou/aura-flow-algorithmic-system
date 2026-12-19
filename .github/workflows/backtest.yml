@@ -142,6 +142,7 @@ jobs:
           python analyze_cost_sensitivity.py \
             aura_flow_xauusd_2025_baseline_ledger.csv \
             aura_flow_xauusd_2025_h4-filtered_ledger.csv \
+            aura_flow_xauusd_2025_h4-pre-gap_ledger.csv \
             --spread-prices 0.32 0.50 0.75 1.00
 
       - name: Upload indicative spread sensitivity
