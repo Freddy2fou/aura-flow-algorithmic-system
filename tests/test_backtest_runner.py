@@ -387,7 +387,7 @@ class TestBacktestRunner(unittest.TestCase):
     def test_runner_integrates_hfm_premium_sizing_and_ledger(self):
         data = pd.DataFrame([
             {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
-            {"open": 3000, "high": 3035, "low": 2995, "close": 3030},
+            {"open": 3000, "high": 3035, "low": 3001, "close": 3030},
         ])
 
         def signal_function(index, history):
@@ -409,12 +409,15 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(trade["account_currency"], "USD")
         self.assertEqual(trade["lots"], 0.01)
         self.assertEqual(trade["risk_amount"], 10.0)
+        self.assertEqual(trade["realized_r"], 2.5)
+        self.assertEqual(trade["realized_cash"], 25.0)
+        self.assertEqual(results["net_profit"], 25.0)
         self.assertTrue(results["cash_reconciliation_ok"])
 
     def test_runner_integrates_hfm_cent_currency_without_usd_conversion(self):
         data = pd.DataFrame([
             {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
-            {"open": 3000, "high": 3035, "low": 2995, "close": 3030},
+            {"open": 3000, "high": 3035, "low": 3001, "close": 3030},
         ])
 
         def signal_function(index, history):
@@ -436,6 +439,9 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(trade["account_currency"], "USC")
         self.assertEqual(trade["lots"], 0.1)
         self.assertEqual(trade["risk_amount"], 100.0)
+        self.assertEqual(trade["realized_r"], 2.5)
+        self.assertEqual(trade["realized_cash"], 250.0)
+        self.assertEqual(results["net_profit"], 250.0)
         self.assertTrue(results["cash_reconciliation_ok"])
 
 
