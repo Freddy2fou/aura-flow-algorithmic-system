@@ -61,6 +61,8 @@ jobs:
         timeout-minutes: 45
         env:
           AURA_FLOW_REQUIRE_H4_ALIGNMENT: "0"
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_baseline_ledger.csv
           AURA_FLOW_PROGRESS_PATH: aura_flow_A_progress.log
         run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
@@ -84,6 +86,8 @@ jobs:
       - name: Run B — require H4 alignment outside H4 zones
         env:
           AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4-filtered_ledger.csv
           AURA_FLOW_PROGRESS_PATH: aura_flow_B_progress.log
         timeout-minutes: 45
