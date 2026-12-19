@@ -85,7 +85,7 @@ def validate_market_data(data):
     return True
 
 
-def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=None):
+def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=None, close_before_gap=False):
     validate_config()
     validate_market_data(data)
 
@@ -174,12 +174,23 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
         if is_gap:
             pending_signal = None
             if active_trade is not None and active_trade.status == "OPEN":
+                if close_before_gap:
+                    exit_price = float(closes[index - 1])
+                    exit_time = (
+                        pd.Timestamp(timestamps[index - 1]).isoformat()
+                        if timestamps is not None else None
+                    )
+                    exit_reason = "PRE_GAP_EXIT"
+                else:
+                    exit_price = float(candle["open"])
+                    exit_time = candle["time"]
+                    exit_reason = "GAP_EXIT"
                 manager.close_trade(
                     active_trade,
-                    float(candle["open"]),
-                    "GAP_EXIT",
-                    exit_reason="GAP_EXIT",
-                    exit_time=candle["time"]
+                    exit_price,
+                    exit_reason,
+                    exit_reason=exit_reason,
+                    exit_time=exit_time
                 )
             active_trade = None
             index += 1
@@ -287,7 +298,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
     return summary
 
 
-def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=None):
+def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=None, close_before_gap=False):
     """
     Backtest multi-timeframe H4/M15/M1.
 
@@ -378,7 +389,8 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
         data,
         timeframe_signal,
         signal_indices=signal_indices,
-        hfm_account_type=hfm_account_type
+        hfm_account_type=hfm_account_type,
+        close_before_gap=close_before_gap
     )
 
 
