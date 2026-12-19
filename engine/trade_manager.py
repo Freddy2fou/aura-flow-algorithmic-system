@@ -183,7 +183,7 @@ class TradeManager:
         if not isfinite(risk_amount) or risk_amount <= 0:
             raise ValueError("Invalid monetary risk amount")
         if risk_amount > self.balance:
-            raise ValueError("Monetary risk cannot exceed account balance")
+            raise ValueError("monetary risk cannot exceed account balance")
 
         trade = SimulatedTrade(
             direction=direction,
