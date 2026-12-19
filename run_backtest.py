@@ -16,6 +16,7 @@ from engine.backtest_runner import (
 )
 from engine.backtest_config import validate_config
 from engine.gap_analysis import analyze_gaps
+from engine.hfm_xauusd import get_xauusd_contract
 
 
 def ensure_no_unclassified_gaps(data):
@@ -62,6 +63,17 @@ def main():
     try:
         print("\n1. Vérification de la configuration...")
         validate_config()
+        hfm_account_type = os.getenv("AURA_FLOW_HFM_ACCOUNT_TYPE", "").strip().upper() or None
+        if hfm_account_type is not None:
+            contract = get_xauusd_contract(hfm_account_type)
+            print(
+                f"Compte HFM : {contract.account_type} | "
+                f"devise : {contract.account_currency} | "
+                f"solde initial : {os.getenv('AURA_FLOW_INITIAL_BALANCE', '1000.0')} "
+                f"{contract.account_currency}"
+            )
+        else:
+            print("Mode générique USD (aucun compte HFM sélectionné).")
         print("Configuration valide.")
 
         print("\n2. Chargement de l'historique...")
@@ -96,7 +108,10 @@ def main():
         )
 
         print("\n5. Lancement du moteur AURA FLOW...")
-        results = run_backtest_with_timeframes(data)
+        results = run_backtest_with_timeframes(
+            data,
+            hfm_account_type=hfm_account_type
+        )
 
         ledger = results.get("trades", [])
         if ledger:
