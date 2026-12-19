@@ -387,15 +387,15 @@ class TestBacktestRunner(unittest.TestCase):
     def test_runner_integrates_hfm_premium_sizing_and_ledger(self):
         data = pd.DataFrame([
             {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
-            {"open": 3000, "high": 3035, "low": 3001, "close": 3030},
+            {"open": 3000.1, "high": 3035, "low": 3000.1, "close": 3030.1},
         ])
 
         def signal_function(index, history):
             if index == 0:
                 return {
                     "signal": "BUY",
-                    "stop_loss": 2990,
-                    "structural_target": 3030
+                    "stop_loss": 2990.1,
+                    "structural_target": 3030.1
                 }
             return None
 
@@ -417,15 +417,15 @@ class TestBacktestRunner(unittest.TestCase):
     def test_runner_integrates_hfm_cent_currency_without_usd_conversion(self):
         data = pd.DataFrame([
             {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
-            {"open": 3000, "high": 3035, "low": 3001, "close": 3030},
+            {"open": 3000.1, "high": 3035, "low": 3000.1, "close": 3030.1},
         ])
 
         def signal_function(index, history):
             if index == 0:
                 return {
                     "signal": "BUY",
-                    "stop_loss": 2990,
-                    "structural_target": 3030
+                    "stop_loss": 2990.1,
+                    "structural_target": 3030.1
                 }
             return None
 
