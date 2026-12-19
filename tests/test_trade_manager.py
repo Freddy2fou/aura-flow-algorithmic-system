@@ -778,5 +778,31 @@ class TestTradeManager(unittest.TestCase):
         self.assertAlmostEqual(trade.realized_cash, 12.5)
 
 
+    def test_explicit_broker_risk_amount_controls_cash_accounting(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade(
+            "BUY", 100, 99, 104, risk_amount_override=4.5
+        )
+
+        self.assertEqual(trade.risk_amount, 4.5)
+        manager.close_trade(trade, 102, "TP")
+
+        self.assertEqual(trade.realized_r, 2.0)
+        self.assertEqual(trade.realized_cash, 9.0)
+        self.assertEqual(manager.balance, 1009.0)
+        self.assertTrue(manager.get_summary()["cash_reconciliation_ok"])
+
+    def test_invalid_broker_risk_amount_is_rejected(self):
+        for value in (0, -1, float("nan"), float("inf"), "invalid", 1001):
+            with self.subTest(value=value):
+                manager = TradeManager(initial_balance=1000)
+                with self.assertRaisesRegex(ValueError, "monetary risk"):
+                    manager.open_trade(
+                        "BUY", 100, 99, 104, risk_amount_override=value
+                    )
+                self.assertEqual(manager.trades, [])
+                self.assertEqual(manager.balance, 1000.0)
+
+
 if __name__ == "__main__":
     unittest.main()
