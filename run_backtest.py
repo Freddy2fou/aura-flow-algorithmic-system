@@ -1,4 +1,3 @@
-
 # AURA FLOW — Main Backtest Launcher V1
 
 import argparse
@@ -38,6 +37,35 @@ def ensure_no_unclassified_gaps(data):
         "total_gaps": len(gaps),
         "unclassified_gaps": len(unresolved)
     }
+
+
+def print_spread_data_status(data):
+    """Report whether the source contains usable historical spread values."""
+    if "spread" not in data.columns:
+        print(
+            "Spread historique : ABSENT. "
+            "Aucune simulation Bid/Ask historique possible avec ce fichier."
+        )
+        return
+
+    spread = pd.to_numeric(data["spread"], errors="coerce")
+    valid = spread.notna()
+    if not valid.any():
+        print(
+            "Colonne Spread présente, mais aucune valeur numérique exploitable."
+        )
+        return
+
+    print(
+        "Spread historique : colonne présente | "
+        f"{int(valid.sum())}/{len(data)} valeurs numériques | "
+        f"min={spread[valid].min()} max={spread[valid].max()}."
+    )
+    print(
+        "Attention : l'unité du spread doit être confirmée dans les "
+        "paramètres d'export du broker avant toute conversion en prix."
+    )
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -79,6 +107,7 @@ def main():
         print("\n2. Chargement de l'historique...")
         data = load_market_data(str(file_path))
         print(f"{len(data)} bougies chargées.")
+        print_spread_data_status(data)
 
         print("\n3. Validation des données...")
         validation = validate_market_data(data)
