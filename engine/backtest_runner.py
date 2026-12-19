@@ -406,6 +406,7 @@ def print_backtest_report(results):
     print("Breakeven :", results["breakeven"])
     print("Trades ouverts :", results["open_trades"])
     print("Sorties gap (interruption ou stop traversé) :", results.get("gap_exits", 0))
+    print("Sorties avant interruption (mode B2) :", results.get("pre_gap_exits", 0))
     print("Signaux rejetés :", results.get("rejected_signals", 0))
     print("Réconciliation du journal :", results.get("cash_reconciliation_ok", False))
 
