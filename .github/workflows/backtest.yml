@@ -103,3 +103,19 @@ jobs:
           name: aura-flow-xauusd-2025-B-progress
           path: aura_flow_B_progress.log
           if-no-files-found: warn
+
+      - name: Generate indicative HFM spread sensitivity
+        if: success()
+        run: |
+          python analyze_cost_sensitivity.py \
+            aura_flow_xauusd_2025_baseline_ledger.csv \
+            aura_flow_xauusd_2025_h4-filtered_ledger.csv \
+            --spread-price 0.32
+
+      - name: Upload indicative spread sensitivity
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-hfm-spread-sensitivity
+          path: aura_flow_hfm_spread_sensitivity.csv
+          if-no-files-found: warn
