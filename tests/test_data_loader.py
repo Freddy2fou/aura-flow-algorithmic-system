@@ -1,4 +1,3 @@
-
 # AURA FLOW — Data Loader Tests V2
 
 import unittest
@@ -131,6 +130,29 @@ class TestDataLoader(unittest.TestCase):
         finally:
             folder.cleanup()
 
+    def test_load_mt5_export_preserves_historical_spread_column(self):
+        content = (
+            "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t"
+            "<CLOSE>\t<TICKVOL>\t<SPREAD>\n"
+            "2026.01.01\t10:00:00\t100.0\t102.0\t"
+            "99.0\t101.0\t250\t18\n"
+            "2026.01.01\t10:01:00\t101.0\t103.0\t"
+            "100.0\t102.0\t300\t22\n"
+        )
+
+        folder = tempfile.TemporaryDirectory()
+        path = os.path.join(folder.name, "mt5_spread_export.csv")
+
+        try:
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(content)
+
+            result = load_market_data(path)
+
+            self.assertIn("spread", result.columns)
+            self.assertEqual(result["spread"].tolist(), [18, 22])
+        finally:
+            folder.cleanup()
 
     def test_optional_cleaning_report_counts_removed_rows(self):
         data = pd.DataFrame({
@@ -170,7 +192,6 @@ class TestDataLoader(unittest.TestCase):
             self.assertIsInstance(result, pd.DataFrame)
         finally:
             folder.cleanup()
-
 
 
 if __name__ == "__main__":
