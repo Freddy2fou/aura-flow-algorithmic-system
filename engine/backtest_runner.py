@@ -287,7 +287,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
     return summary
 
 
-def run_backtest_with_timeframes(data, signal_function=None):
+def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=None):
     """
     Backtest multi-timeframe H4/M15/M1.
 
@@ -377,7 +377,8 @@ def run_backtest_with_timeframes(data, signal_function=None):
     return run_backtest(
         data,
         timeframe_signal,
-        signal_indices=signal_indices
+        signal_indices=signal_indices,
+        hfm_account_type=hfm_account_type
     )
 
 
