@@ -127,7 +127,7 @@ class TradeManager:
 
     def open_trade(
         self, direction, entry, stop_loss, structural_target,
-        entry_time=None, diagnostics=None
+        entry_time=None, diagnostics=None, risk_amount_override=None
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
@@ -171,9 +171,17 @@ class TradeManager:
         if open_count >= self.max_simultaneous_trades:
             raise ValueError("Maximum simultaneous trades reached")
 
-        risk_amount = self.balance * (self.risk_percent / 100.0)
+        if risk_amount_override is None:
+            risk_amount = self.balance * (self.risk_percent / 100.0)
+        else:
+            try:
+                risk_amount = float(risk_amount_override)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("Invalid monetary risk amount")
         if not isfinite(risk_amount) or risk_amount <= 0:
             raise ValueError("Invalid monetary risk amount")
+        if risk_amount > self.balance:
+            raise ValueError("Monetary risk cannot exceed account balance")
 
         trade = SimulatedTrade(
             direction=direction,
