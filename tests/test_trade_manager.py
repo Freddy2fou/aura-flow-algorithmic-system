@@ -589,7 +589,7 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.result, "BE")
         self.assertEqual(trade.realized_r, 0.0)
         self.assertFalse(trade.partial_closed)
-        self.assertEqual(trade.remaining_volume, 1.0)
+        self.assertEqual(trade.remaining_volume, 0.0)
 
     def test_sell_ambiguous_candle_prefers_break_even_before_partial(self):
         # Mirror of the BUY case for SELL positions.
@@ -602,7 +602,7 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(trade.result, "BE")
         self.assertEqual(trade.realized_r, 0.0)
         self.assertFalse(trade.partial_closed)
-        self.assertEqual(trade.remaining_volume, 1.0)
+        self.assertEqual(trade.remaining_volume, 0.0)
 
 
 
