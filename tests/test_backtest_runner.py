@@ -384,5 +384,61 @@ class TestBacktestRunner(unittest.TestCase):
             prepare.assert_not_called()
 
 
+    def test_runner_integrates_hfm_premium_sizing_and_ledger(self):
+        data = pd.DataFrame([
+            {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
+            {"open": 3000, "high": 3035, "low": 2995, "close": 3030},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 2990,
+                    "structural_target": 3030
+                }
+            return None
+
+        with patch("engine.backtest_runner.INITIAL_BALANCE", 1000.0):
+            results = run_backtest(
+                data, signal_function, hfm_account_type="PREMIUM"
+            )
+
+        trade = results["trades"][0]
+        self.assertEqual(results["account_currency"], "USD")
+        self.assertEqual(trade["account_currency"], "USD")
+        self.assertEqual(trade["lots"], 0.01)
+        self.assertEqual(trade["risk_amount"], 10.0)
+        self.assertTrue(results["cash_reconciliation_ok"])
+
+    def test_runner_integrates_hfm_cent_currency_without_usd_conversion(self):
+        data = pd.DataFrame([
+            {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
+            {"open": 3000, "high": 3035, "low": 2995, "close": 3030},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 2990,
+                    "structural_target": 3030
+                }
+            return None
+
+        with patch("engine.backtest_runner.INITIAL_BALANCE", 10000.0):
+            results = run_backtest(
+                data, signal_function, hfm_account_type="CENT"
+            )
+
+        trade = results["trades"][0]
+        self.assertEqual(results["account_currency"], "USC")
+        self.assertEqual(trade["account_currency"], "USC")
+        self.assertEqual(trade["lots"], 0.1)
+        self.assertEqual(trade["risk_amount"], 100.0)
+        self.assertTrue(results["cash_reconciliation_ok"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
