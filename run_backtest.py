@@ -101,16 +101,26 @@ def main():
             f'{gap_audit["total_gaps"]} interruptions détectées, '
             f'{gap_audit["unclassified_gaps"]} non classées.'
         )
-        print(
-            "Sécurité activée : toute position ouverte est clôturée au "
-            "premier prix disponible après une interruption. "
-            "Aucune bougie manquante n'est reconstruite."
-        )
+        close_before_gap = os.getenv(
+            "AURA_FLOW_CLOSE_BEFORE_GAP", "0"
+        ).strip().lower() in ("1", "true", "yes")
+        if close_before_gap:
+            print(
+                "Mode B2 activé : liquidation au dernier close observé "
+                "avant chaque interruption."
+            )
+        else:
+            print(
+                "Mode standard : liquidation au premier open observé "
+                "après chaque interruption."
+            )
+        print("Aucune bougie manquante n'est reconstruite.")
 
         print("\n5. Lancement du moteur AURA FLOW...")
         results = run_backtest_with_timeframes(
             data,
-            hfm_account_type=hfm_account_type
+            hfm_account_type=hfm_account_type,
+            close_before_gap=close_before_gap
         )
 
         ledger = results.get("trades", [])
