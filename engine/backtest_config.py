@@ -2,8 +2,9 @@
 # Version 1.1.0
 
 from math import isfinite
+import os
 
-INITIAL_BALANCE = 1000.0
+INITIAL_BALANCE = float(os.getenv("AURA_FLOW_INITIAL_BALANCE", "1000.0"))
 RISK_PERCENT = 1.0
 MARKET = "XAUUSD"
 TIMEFRAMES = ["H4", "M15", "M1"]
