@@ -25,6 +25,8 @@ class SimulatedTrade:
     realized_r: float = 0.0
     balance_before: float = 0.0
     risk_amount: float = 0.0
+    lots: float = None
+    account_currency: str = "USD"
     realized_cash: float = 0.0
     partial_exit_price: float = None
     partial_exit_time: str = None
@@ -459,6 +461,8 @@ class TradeManager:
                 "realized_r": round(trade.realized_r, 4),
                 "balance_before": round(trade.balance_before, 2),
                 "risk_amount": round(trade.risk_amount, 2),
+                "lots": trade.lots,
+                "account_currency": trade.account_currency,
                 "realized_cash": round(trade.realized_cash, 2),
                 "remaining_volume": trade.remaining_volume,
                 "partial_exit_price": trade.partial_exit_price,
