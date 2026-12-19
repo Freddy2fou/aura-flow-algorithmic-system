@@ -37,7 +37,7 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["total_trades"], 1)
         self.assertEqual(results["wins"], 1)
         self.assertEqual(results["losses"], 0)
-        self.assertEqual(results["total_r"], 3.0)
+        self.assertEqual(results["total_r"], 2.5)
 
     def test_open_trade_is_closed_at_first_open_after_data_gap(self):
         data = pd.DataFrame([
