@@ -47,6 +47,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         self, mock_fvg, mock_reaction
     ):
         mock_reaction.return_value = self.reaction
+        mock_fvg.return_value = {"status": "WAIT_FOR_M15_MSS"}
         m1 = self.m1.iloc[:3].copy()
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), m1,
