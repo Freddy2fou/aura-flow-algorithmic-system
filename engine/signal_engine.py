@@ -31,9 +31,13 @@ def generate_signal(
     if m1_data is not None:
 
         direction = (
-            h4_bias
-            if price_in_h4_zone and m15_direction != h4_bias
-            else m15_direction
+            confirmed_direction
+            if confirmed_direction is not None
+            else (
+                h4_bias
+                if price_in_h4_zone and m15_direction != h4_bias
+                else m15_direction
+            )
         )
 
         if direction not in ("BULLISH", "BEARISH"):
@@ -160,7 +164,14 @@ def generate_signal(
     # 5. Choisir le timeframe de la cible
     target_timeframe = (
         "H4"
-        if scenario["scenario"] == "H4_ZONE_REVERSAL"
+        if (
+            scenario["scenario"] == "H4_ZONE_REVERSAL"
+            or (
+                confirmed_direction is not None
+                and price_in_h4_zone
+                and confirmed_direction != h4_bias
+            )
+        )
         else "M15"
     )
 
