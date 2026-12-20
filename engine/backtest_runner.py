@@ -438,6 +438,12 @@ def print_backtest_report(results):
     print("Solde final :", results["final_balance"], currency)
     print("Résultat brut théorique :", results["net_profit"], currency)
     print("Rendement brut théorique :", results["return_percent"], "%")
+    if currency == "USC":
+        print("--------------------------------")
+        print("Équivalent USD (affichage seulement, USC / 100) :")
+        print("Solde initial :", results.get("initial_balance_usd"), "USD")
+        print("Solde final :", results.get("final_balance_usd"), "USD")
+        print("Résultat brut :", results.get("net_profit_usd"), "USD")
     print("--------------------------------")
     print("ATTENTION : frais de trading non intégrés.")
     print("Spread, slippage et commissions sont actuellement à zéro.")
