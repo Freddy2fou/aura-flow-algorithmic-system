@@ -104,7 +104,10 @@ def generate_aura_flow_signal(index, history, timeframes):
         h4_data=h4_recent,
         m15_data=m15_recent,
         m1_data=m1_recent,
-        current_time=(\n            __import__("pandas").to_datetime(m1_recent.iloc[-1]["time"])\n            + __import__("pandas").Timedelta(minutes=1)\n        ),
+        current_time=(
+            pd.to_datetime(m1_recent.iloc[-1]["time"])
+            + pd.Timedelta(minutes=1)
+        ),
     )
     if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
         return None
