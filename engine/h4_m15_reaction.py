@@ -32,6 +32,14 @@ def detect_h4_m15_reaction(h4_data, m15_data=None, current_time=None,
     if not sweeps:
         return {"status": "WAIT_FOR_H4_LIQUIDITY_SWEEP"}
 
+    sweeps = [
+        zone for zone in sweeps
+        if isinstance(zone.get("candle_index"), int)
+        and 0 <= zone["candle_index"] < len(h4)
+    ]
+    if not sweeps:
+        return {"status": "WAIT_FOR_H4_LIQUIDITY_SWEEP"}
+
     latest = max(sweeps, key=lambda item: item["candle_index"])
     pos = latest["candle_index"]
     direction = "BEARISH" if latest["type"] == "H4_HIGH_SWEEP" else "BULLISH"
