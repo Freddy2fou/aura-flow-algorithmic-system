@@ -62,22 +62,7 @@ def route_aura_flow_setups(
     direction = reaction["direction"]
     reaction_close = reaction["m15_sweep_close_time"]
 
-    # Chemin 1 : le balayage M15 de réaction est lui-même le déclencheur
-    # du passage en M1. Aucun MSS M15 supplémentaire n'est demandé.
-    direct_sequence = _closed_m1_sequence(
-        m1_data, reaction_close, current_time=current_time
-    )
-    if _m1_confirms(direct_sequence, direction):
-        return {
-            "status": "AURA_FLOW_SETUP_CONFIRMED",
-            "setup": "DIRECT_M15_SWEEP",
-            "direction": direction,
-            "reaction": reaction,
-            "m15_setup": None,
-            "m1_sequence_data": direct_sequence,
-        }
-
-    # Chemin 2 : après la réaction, MSS M15 + FVG + nouveau sweep du swing.
+    # Chemin FVG prioritaire : après la réaction, MSS M15 + FVG + nouveau sweep du swing.
     fvg_setup = detect_m15_fvg_liquidity_setup(
         m15_data,
         direction,
@@ -125,3 +110,20 @@ def route_aura_flow_setups(
         "m15_setup": fvg_setup,
         "m1_sequence_data": fvg_sequence,
     }
+
+
+    # Chemin direct : le balayage M15 de réaction est lui-même le déclencheur
+    # du passage en M1. Aucun MSS M15 supplémentaire n'est demandé.
+    direct_sequence = _closed_m1_sequence(
+        m1_data, reaction_close, current_time=current_time
+    )
+    if _m1_confirms(direct_sequence, direction):
+        return {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": "DIRECT_M15_SWEEP",
+            "direction": direction,
+            "reaction": reaction,
+            "m15_setup": None,
+            "m1_sequence_data": direct_sequence,
+        }
+
