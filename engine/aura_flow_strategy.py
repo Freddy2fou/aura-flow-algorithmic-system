@@ -8,7 +8,7 @@ import os
 
 from engine.h4_bias import detect_h4_bias
 from engine.h4_zones import detect_h4_zones
-from engine.m15_analyzer import analyze_m15
+from engine.aura_flow_setup_router import route_aura_flow_setups
 from engine.signal_engine import generate_signal
 
 
@@ -97,38 +97,36 @@ def generate_aura_flow_signal(index, history, timeframes):
     if h4_bias not in ("BULLISH", "BEARISH"):
         return None
 
-    # 2. L'analyse M15 est recalculée uniquement à la clôture d'une M15.
-    m15_key = _frame_key(m15_recent)
-    if _M15_CACHE.get("key") != m15_key:
-        _M15_CACHE["key"] = m15_key
-        _M15_CACHE["result"] = analyze_m15(m15_recent)
-
-    m15_context = _M15_CACHE["result"]
-    if m15_context["status"] != "M15_CONFIRMED":
+    # 2. Routeur des deux chemins après réaction H4 confirmée.
+    routed = route_aura_flow_setups(
+        h4_data=h4_recent,
+        m15_data=m15_recent,
+        m1_data=m1_recent,
+        current_time=m1_recent.iloc[-1]["time"],
+    )
+    if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
         return None
 
-    # Experimental A/B switch: reject only counter-H4 M15 signals outside H4 zones.
-    # Disabled by default; baseline behavior remains unchanged.
-    require_h4_alignment = os.getenv("AURA_FLOW_REQUIRE_H4_ALIGNMENT", "0") == "1"
-    if (
-        require_h4_alignment
-        and not price_in_h4_zone
-        and m15_context["direction"] != h4_bias
-    ):
-        return None
+    direction = routed["direction"]
+    setup_type = routed["setup"]
+    m1_sequence = routed["m1_sequence_data"]
 
-    # 3. Confirmation MSS/BOS et risque sur une fenêtre M1 récente.
+    # Le SL utilise tout l'historique M1 récent ; la séquence MSS/BOS
+    # utilise uniquement les bougies postérieures au sweep M15 du setup.
     result = generate_signal(
         h4_bias=h4_bias,
-        m15_direction=m15_context["direction"],
+        m15_direction=direction,
         price_in_h4_zone=price_in_h4_zone,
-        m15_sweep=m15_context["sweep"],
-        m1_mss=None,
-        m1_bos=None,
+        m15_sweep=routed["reaction"].get("m15_sweep"),
+        m1_mss=direction,
+        m1_bos=direction,
         entry=current_price,
         m1_data=m1_recent,
+        m1_sequence_data=m1_sequence,
         h4_data=h4_recent,
-        m15_data=m15_recent
+        m15_data=m15_recent,
+        confirmed_direction=direction,
+        setup_type=setup_type,
     )
 
     if result["status"] != "ENTRY_CONFIRMED":
@@ -144,9 +142,11 @@ def generate_aura_flow_signal(index, history, timeframes):
         # Diagnostic context only: these fields do not alter signal decisions.
         "diagnostics": {
             "h4_bias": h4_bias,
-            "m15_direction": m15_context["direction"],
+            "m15_direction": direction,
+            "setup": setup_type,
             "scenario": result["scenario"],
             "price_in_h4_zone": price_in_h4_zone,
-            "m15_sweep": m15_context["sweep"]
+            "m15_sweep": routed["reaction"].get("m15_sweep"),
+            "m15_setup": routed.get("m15_setup")
         }
     }
