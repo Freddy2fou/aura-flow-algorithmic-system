@@ -72,9 +72,15 @@ def generate_signal(
                 else:
                     sequence_data = None
 
+            # Une séquence pré-calculée sans OHLC ne permet pas de vérifier
+            # que le marché reste exploitable après le BOS : refus conservateur.
+            has_price_context = all(
+                column in m1_data.columns for column in ("high", "low", "close")
+            )
             sequence_valid = (
                 sequence_data is not None
                 and not sequence_data.empty
+                and has_price_context
                 and validate_mss_bos_sequence(sequence_data, direction)
             )
 
