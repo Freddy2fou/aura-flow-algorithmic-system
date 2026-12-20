@@ -12,7 +12,7 @@ class TestM15FvgLiquiditySetup(unittest.TestCase):
         self.data = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=8, freq="15min"),
             "high":  [12, 15, 11, 10, 9, 10, 16, 12],
-            "low":   [10, 11, 9, 8, 7, 8, 9, 8],
+            "low":   [10, 11, 10, 8, 7, 8, 9, 8],
             "close": [11, 14, 10, 9, 8, 8, 14, 10],
         })
         self.structure = pd.DataFrame({
@@ -55,7 +55,7 @@ class TestM15FvgLiquiditySetup(unittest.TestCase):
         )
         self.assertEqual(result["status"], "M15_SETUP_CONFIRMED")
         self.assertEqual(result["direction"], "BEARISH")
-        self.assertEqual(result["fvg"], {"bottom": 9.0, "top": 11.0})
+        self.assertEqual(result["fvg"], {"bottom": 9.0, "top": 10.0})
         self.assertEqual(result["liquidity_price"], 15.0)
         self.assertEqual(result["sweep_position"], 6)
 
