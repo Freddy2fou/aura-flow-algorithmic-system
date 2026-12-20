@@ -83,25 +83,24 @@ def detect_m15_fvg_liquidity_setup(
         }
 
     swings = detect_swings(data, left=swing_lookback, right=swing_lookback)
-    last_confirmable = mss_position - swing_lookback
-    pivots = [
-        pos for pos in range(max(0, last_confirmable + 1))
-        if bool(swings.iloc[pos][pivot_column])
-    ]
-    if not pivots:
-        return {
-            "status": "WAIT_FOR_M15_LIQUIDITY_LEVEL",
-            "direction": direction,
-            "mss_position": mss_position,
-            "fvg": fvg,
-        }
-
-    liquidity_position = pivots[-1]
-    liquidity_price = float(data.iloc[liquidity_position][pivot_price_column])
-
-    # Ne rechercher que les balayages postérieurs à la clôture du MSS.
+    # Le niveau surveillé est le dernier swing confirmé disponible
+    # au moment de chaque bougie post-MSS : il peut donc évoluer si un
+    # nouveau swing se forme avant le balayage.
+    liquidity_position = None
+    liquidity_price = None
     sweep_position = None
     for pos in range(mss_position + 1, len(data)):
+        last_confirmable = pos - swing_lookback
+        pivots = [
+            pivot for pivot in range(max(0, last_confirmable + 1))
+            if bool(swings.iloc[pivot][pivot_column])
+        ]
+        if not pivots:
+            continue
+        liquidity_position = pivots[-1]
+        liquidity_price = float(
+            data.iloc[liquidity_position][pivot_price_column]
+        )
         candle = data.iloc[pos]
         if direction == "BEARISH":
             swept = (
@@ -115,6 +114,15 @@ def detect_m15_fvg_liquidity_setup(
             )
         if swept:
             sweep_position = pos
+            break
+
+    if liquidity_position is None:
+        return {
+            "status": "WAIT_FOR_M15_LIQUIDITY_LEVEL",
+            "direction": direction,
+            "mss_position": mss_position,
+            "fvg": fvg,
+        }
 
     base = {
         "direction": direction,
