@@ -46,7 +46,7 @@ class TestDirectionalFibonacci(unittest.TestCase):
             "close": [9, 11, 10, 12, 11, 9],
         })
         result = calculate_mss_fibonacci(
-            data, "BEARISH", mss_position=4, left=1, right=1
+            data, "BEARISH", mss_position=3, left=1, right=1
         )
         self.assertNotEqual(result.get("anchor_position"), 3)
 
