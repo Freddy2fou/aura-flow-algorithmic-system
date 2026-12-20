@@ -46,7 +46,7 @@ class TestH4M15Reaction(unittest.TestCase):
         self.assertEqual(result["m15_sweep"], "BUY_SIDE")
         self.assertEqual(result["m15_sweep_price"], 11.5)
         self.assertGreater(
-            result["m15_sweep_time"],
+            result["m15_sweep_close_time"],
             result["h4_sweep_time"] + pd.Timedelta(hours=4)
         )
 
