@@ -39,6 +39,7 @@ def detect_m15_fvg_liquidity_setup(
 
     data = m15_data.copy().reset_index(drop=True)
     data["time"] = pd.to_datetime(data["time"])
+    data["close_time"] = data["time"] + pd.Timedelta(minutes=15)
     structure = detect_market_structure(
         data, left=swing_lookback, right=swing_lookback
     )
@@ -51,7 +52,7 @@ def detect_m15_fvg_liquidity_setup(
             value in ("BULLISH", "BEARISH")
             and (
                 reaction_time is None
-                or data.iloc[i]["time"] >= reaction_time
+                or data.iloc[i]["close_time"] > reaction_time
             )
         )
     ]
@@ -172,5 +173,6 @@ def detect_m15_fvg_liquidity_setup(
         **base,
         "sweep_position": sweep_position,
         "sweep_time": data.iloc[sweep_position]["time"],
+        "sweep_close_time": data.iloc[sweep_position]["close_time"],
         "sweep_close": float(data.iloc[sweep_position]["close"]),
     }
