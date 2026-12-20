@@ -30,6 +30,15 @@ def validate_mss_bos_sequence(data, direction):
     if expected_mss.size == 0 or expected_bos.size == 0:
         return False
 
+    # Une configuration déjà formée reste valide après quelques bougies
+    # neutres, mais pas si un nouveau MSS est apparu après le dernier BOS.
+    event_positions = np.flatnonzero(mss_present | bos_present)
+    if event_positions.size == 0:
+        return False
+    last_event = int(event_positions[-1])
+    if bos[last_event] != direction:
+        return False
+
     # Pour chaque BOS attendu, il faut un MSS antérieur et aucun événement
     # opposé entre les deux. Un MSS et un BOS sur la même bougie sont refusés.
     last_reset_positions = np.searchsorted(
