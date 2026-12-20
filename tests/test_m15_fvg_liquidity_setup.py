@@ -78,8 +78,6 @@ class TestM15FvgLiquiditySetup(unittest.TestCase):
 
     @patch("engine.m15_fvg_liquidity_setup.detect_swings")
     @patch("engine.m15_fvg_liquidity_setup.detect_market_structure")
-    @patch("engine.m15_fvg_liquidity_setup.detect_swings")
-    @patch("engine.m15_fvg_liquidity_setup.detect_market_structure")
     def test_mss_closing_at_reaction_time_is_not_after_reaction(
         self, mock_structure, mock_swings
     ):
@@ -95,6 +93,8 @@ class TestM15FvgLiquiditySetup(unittest.TestCase):
         )
         self.assertEqual(result["status"], "WAIT_FOR_M15_MSS")
 
+    @patch("engine.m15_fvg_liquidity_setup.detect_swings")
+    @patch("engine.m15_fvg_liquidity_setup.detect_market_structure")
     def test_mss_before_h4_reaction_is_ignored(
         self, mock_structure, mock_swings
     ):
