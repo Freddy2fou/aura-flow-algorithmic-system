@@ -30,6 +30,20 @@ class TestStructureSequence(unittest.TestCase):
             validate_mss_bos_sequence(data, "BEARISH")
         )
 
+    def test_completed_sequence_remains_valid_after_neutral_candles(self):
+        data = pd.DataFrame({
+            "mss": [None, "BULLISH", None, None, None],
+            "bos": [None, None, None, "BULLISH", None]
+        })
+        self.assertTrue(validate_mss_bos_sequence(data, "BULLISH"))
+
+    def test_new_mss_after_bos_requires_a_new_bos(self):
+        data = pd.DataFrame({
+            "mss": [None, "BULLISH", None, "BULLISH", None],
+            "bos": [None, None, "BULLISH", None, None]
+        })
+        self.assertFalse(validate_mss_bos_sequence(data, "BULLISH"))
+
     def test_bos_before_mss_is_rejected(self):
         data = pd.DataFrame({
             "mss": [None, None, "BULLISH"],
