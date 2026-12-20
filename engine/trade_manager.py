@@ -262,7 +262,8 @@ class TradeManager:
             else (trade.entry - price) / trade.initial_risk
         )
 
-        closing_r = trade.remaining_volume * exit_r
+        closing_volume = trade.remaining_volume
+        closing_r = closing_volume * exit_r
         closing_cash = closing_r * trade.risk_amount
         if not isfinite(closing_r) or not isfinite(closing_cash):
             raise ValueError("Trade result is not finite")
@@ -281,7 +282,7 @@ class TradeManager:
         )
         trade.realized_cash += closing_cash
         self.balance += closing_cash
-        self._charge_commission(trade, trade.remaining_volume)
+        self._charge_commission(trade, closing_volume)
         trade.balance_after = self.balance
         return trade
 
