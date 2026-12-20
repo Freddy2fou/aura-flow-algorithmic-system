@@ -15,6 +15,7 @@ def detect_m15_fvg_liquidity_setup(
     direction,
     h4_reaction_confirmed=False,
     swing_lookback=2,
+    after_time=None,
 ):
     """Repère le MSS M15, le FVG du déplacement et le swing à balayer.
 
@@ -41,9 +42,18 @@ def detect_m15_fvg_liquidity_setup(
     structure = detect_market_structure(
         data, left=swing_lookback, right=swing_lookback
     )
+    reaction_time = (
+        pd.to_datetime(after_time) if after_time is not None else None
+    )
     all_mss_positions = [
         i for i, value in enumerate(structure["mss"])
-        if value in ("BULLISH", "BEARISH")
+        if (
+            value in ("BULLISH", "BEARISH")
+            and (
+                reaction_time is None
+                or data.iloc[i]["time"] >= reaction_time
+            )
+        )
     ]
     if not all_mss_positions:
         return {"status": "WAIT_FOR_M15_MSS"}
