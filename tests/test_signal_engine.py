@@ -77,7 +77,10 @@ class TestSignalEngine(unittest.TestCase):
     def test_m1_data_overrides_external_boolean(self):
         data = pd.DataFrame({
             "mss": [None, "BULLISH", None, None],
-            "bos": [None, None, None, "BULLISH"]
+            "bos": [None, None, None, "BULLISH"],
+            "high": [101, 102, 103, 104],
+            "low": [99, 100, 101, 102],
+            "close": [100, 101, 102, 103]
         })
         result = self.valid_signal(
             m1_sequence_valid=False,
