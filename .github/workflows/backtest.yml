@@ -140,9 +140,9 @@ jobs:
       - name: Generate strategy context diagnostics
         if: success()
         run: |
-          python analyze_strategy_performance.py \\
-            --input BASELINE aura_flow_xauusd_2025_baseline_ledger.csv \\
-            --input H4_FILTER aura_flow_xauusd_2025_h4-filtered_ledger.csv \\
+          python analyze_strategy_performance.py \
+            --input BASELINE aura_flow_xauusd_2025_baseline_ledger.csv \
+            --input H4_FILTER aura_flow_xauusd_2025_h4-filtered_ledger.csv \
             --input H4_FILTER_PRE_GAP aura_flow_xauusd_2025_h4-pre-gap_ledger.csv
 
       - name: Upload strategy context diagnostics
