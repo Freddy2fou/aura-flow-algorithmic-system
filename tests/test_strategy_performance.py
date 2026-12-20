@@ -61,6 +61,13 @@ class TestStrategyPerformance(unittest.TestCase):
         scenario = result[result["dimension"] == "scenario"]
         self.assertEqual(set(scenario["value"]), {"M15_ALIGNED", "M15_INDEPENDENT"})
 
+    def test_missing_h4_or_m15_direction_is_unknown_not_counter_h4(self):
+        frame = pd.DataFrame(self.rows[:1])
+        frame.loc[0, "h4_bias"] = None
+        frame.to_csv(self.path, index=False)
+        data = load_ledger(self.path)
+        self.assertEqual(data.iloc[0]["h4_alignment"], "UNKNOWN")
+
     def test_invalid_risk_is_rejected(self):
         frame = pd.DataFrame(self.rows)
         frame.loc[0, "risk_amount"] = 0
