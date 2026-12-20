@@ -72,23 +72,10 @@ def generate_signal(
                 else:
                     sequence_data = None
 
-            latest_bos_confirmed = (
-                sequence_data is not None
-                and not sequence_data.empty
-                and (
-                    sequence_data.iloc[-1]["bos"] == direction
-                    if has_precomputed_m1_structure or m1_bos is None
-                    else m1_bos == direction
-                )
-            )
-
             sequence_valid = (
                 sequence_data is not None
-                and latest_bos_confirmed
-                and validate_mss_bos_sequence(
-                    sequence_data,
-                    direction
-                )
+                and not sequence_data.empty
+                and validate_mss_bos_sequence(sequence_data, direction)
             )
 
             if sequence_valid:
