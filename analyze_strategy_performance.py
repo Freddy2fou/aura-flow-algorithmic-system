@@ -51,10 +51,14 @@ def load_ledger(path):
     data["gross_cash"] = data["realized_r"] * data["risk_amount"]
     data["net_cash"] = data["gross_cash"] - data["execution_costs"]
     data["net_r"] = data["net_cash"] / data["risk_amount"]
-    data["h4_alignment"] = (
-        data["h4_bias"].eq(data["m15_direction"])
-        .map({True: "ALIGNED", False: "COUNTER_H4"})
-    )
+
+    h4 = data["h4_bias"].fillna("").astype(str).str.strip().str.upper()
+    m15 = data["m15_direction"].fillna("").astype(str).str.strip().str.upper()
+    known = h4.ne("") & m15.ne("")
+    data["h4_alignment"] = "UNKNOWN"
+    data.loc[known & h4.eq(m15), "h4_alignment"] = "ALIGNED"
+    data.loc[known & h4.ne(m15), "h4_alignment"] = "COUNTER_H4"
+
     data["price_in_h4_zone"] = data["price_in_h4_zone"].map(
         {True: "YES", False: "NO", "True": "YES", "False": "NO"}
     ).fillna("UNKNOWN")
