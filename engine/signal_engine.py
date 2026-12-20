@@ -28,11 +28,6 @@ def generate_signal(
     # 1. Vérifier la séquence MSS puis BOS sur M1
     if m1_data is not None:
 
-        has_precomputed_m1_structure = all(
-            column in m1_data.columns
-            for column in ("mss", "bos")
-        )
-
         direction = (
             h4_bias
             if price_in_h4_zone and m15_direction != h4_bias
@@ -49,6 +44,10 @@ def generate_signal(
                 m1_sequence_data
                 if m1_sequence_data is not None
                 else m1_data
+            )
+            has_precomputed_m1_structure = all(
+                column in sequence_data.columns
+                for column in ("mss", "bos")
             )
 
             if not all(
