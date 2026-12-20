@@ -804,5 +804,41 @@ class TestTradeManager(unittest.TestCase):
                 self.assertEqual(manager.balance, 1000.0)
 
 
+    def test_commission_is_charged_at_entry_and_full_exit(self):
+        manager = TradeManager(
+            initial_balance=1000, risk_percent=1,
+            commission_per_lot_per_side=2.0
+        )
+        trade = manager.open_trade("BUY", 100, 99, 104, lots=0.1)
+        self.assertAlmostEqual(manager.balance, 999.8)
+        manager.close_trade(trade, 103, "TP")
+        self.assertAlmostEqual(trade.execution_costs, 0.4)
+        self.assertAlmostEqual(manager.balance, 1029.6)
+        summary = manager.get_summary()
+        self.assertTrue(summary["cash_reconciliation_ok"])
+        self.assertAlmostEqual(summary["total_execution_costs"], 0.4)
+        self.assertAlmostEqual(summary["net_profit"], 29.6)
+
+    def test_commission_is_charged_proportionally_on_partial_and_final_exits(self):
+        manager = TradeManager(
+            initial_balance=1000, risk_percent=1,
+            commission_per_lot_per_side=2.0
+        )
+        trade = manager.open_trade("BUY", 100, 99, 104, lots=0.1)
+        manager.update_trade(trade, {"high": 102, "low": 101})
+        self.assertAlmostEqual(trade.execution_costs, 0.3)
+        manager.close_trade(trade, 103, "TP")
+        self.assertAlmostEqual(trade.execution_costs, 0.4)
+        self.assertAlmostEqual(manager.balance, 1024.6)
+        self.assertTrue(manager.get_summary()["cash_reconciliation_ok"])
+
+    def test_commission_requires_volume(self):
+        manager = TradeManager(commission_per_lot_per_side=1.0)
+        with self.assertRaisesRegex(ValueError, "Lots are required"):
+            manager.open_trade("BUY", 100, 99, 104)
+        self.assertEqual(manager.trades, [])
+        self.assertEqual(manager.balance, 1000.0)
+
+
 if __name__ == "__main__":
     unittest.main()
