@@ -288,6 +288,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
     summary["hfm_account_type"] = (
         hfm_contract.account_type if hfm_contract is not None else None
     )
+    add_usd_equivalents(summary)
     report_progress(
         "Fin de boucle backtest : "
         f"index {min(index, len(data))}/{len(data)} atteint, "
@@ -392,6 +393,22 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
         hfm_account_type=hfm_account_type,
         close_before_gap=close_before_gap
     )
+
+
+def add_usd_equivalents(summary):
+    """Add USD display equivalents without changing account-currency accounting."""
+    currency = summary.get("account_currency", "USD")
+    if currency == "USC":
+        divisor = 100.0
+    elif currency == "USD":
+        divisor = 1.0
+    else:
+        return summary
+
+    for field in ("initial_balance", "final_balance", "net_profit"):
+        if field in summary and summary[field] is not None:
+            summary[field + "_usd"] = round(float(summary[field]) / divisor, 2)
+    return summary
 
 
 def print_backtest_report(results):
