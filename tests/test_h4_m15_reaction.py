@@ -52,7 +52,7 @@ class TestH4Reaction(unittest.TestCase):
         result = detect_h4_m15_reaction(
             self.h4, current_time=pd.Timestamp("2025-01-01 11:59")
         )
-        self.assertEqual(result["status"], "WAIT_FOR_H4_LIQUIDITY_SWEEP")
+        self.assertEqual(result["status"], "WAIT_FOR_H4_ZONE_REACTION")
 
 
 if __name__ == "__main__":
