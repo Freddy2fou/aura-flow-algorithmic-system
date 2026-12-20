@@ -52,6 +52,24 @@ class TestSignalEngine(unittest.TestCase):
         )
         self.assertIsNone(result["signal"])
 
+    def test_confirmed_route_direction_is_not_overridden_by_h4_bias(self):
+        result = self.valid_signal(
+            h4_bias="BULLISH",
+            m15_direction="BEARISH",
+            price_in_h4_zone=True,
+            m1_mss="BEARISH",
+            m1_bos="BEARISH",
+            entry=100,
+            stop_loss=110,
+            structural_target=70,
+            confirmed_direction="BEARISH",
+            setup_type="DIRECT_M15_SWEEP",
+        )
+        self.assertEqual(result["status"], "ENTRY_CONFIRMED")
+        self.assertEqual(result["signal"], "SELL")
+        self.assertEqual(result["scenario"], "DIRECT_M15_SWEEP")
+        self.assertEqual(result["target_timeframe"], "H4")
+
     def test_insufficient_risk_reward(self):
         result = self.valid_signal(structural_target=115)
         self.assertEqual(result["status"], "TRADE_REJECTED")
