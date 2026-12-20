@@ -10,7 +10,7 @@ from engine.market_structure import detect_market_structure
 from engine.swings import detect_swings
 
 
-FIBONACCI_LEVELS = (0.5, 0.618, 0.705, 0.79)
+FIBONACCI_LEVELS = (0.382, 0.5, 0.618, 0.705, 0.79)
 
 
 def detect_m15_mss_retracement_bos(
@@ -149,7 +149,7 @@ def detect_m15_mss_retracement_bos(
         "bos_close_time": data.iloc[bos_position]["close_time"],
         "fibonacci": fib,
         "fibonacci_zone": {
-            "bottom": min(fib["0.5"], fib["0.618"]),
-            "top": max(fib["0.5"], fib["0.618"]),
+            "bottom": min(fib["0.5"], fib["0.618"]) if direction == "BEARISH" else min(fib["0.382"], fib["0.5"]),
+            "top": max(fib["0.5"], fib["0.618"]) if direction == "BEARISH" else max(fib["0.382"], fib["0.5"]),
         },
     }
