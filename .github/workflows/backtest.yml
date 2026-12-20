@@ -17,6 +17,7 @@ on:
       - 'run_backtest.py'
       - 'analyze_historical_gaps.py'
       - 'analyze_cost_sensitivity.py'
+      - 'analyze_strategy_performance.py'
       - 'engine/**'
       - 'tests/**'
       - '.github/workflows/backtest.yml'
@@ -134,6 +135,22 @@ jobs:
         with:
           name: aura-flow-xauusd-2025-B2-progress
           path: aura_flow_B2_progress.log
+          if-no-files-found: warn
+
+      - name: Generate strategy context diagnostics
+        if: success()
+        run: |
+          python analyze_strategy_performance.py \\
+            --input BASELINE aura_flow_xauusd_2025_baseline_ledger.csv \\
+            --input H4_FILTER aura_flow_xauusd_2025_h4-filtered_ledger.csv \\
+            --input H4_FILTER_PRE_GAP aura_flow_xauusd_2025_h4-pre-gap_ledger.csv
+
+      - name: Upload strategy context diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-strategy-diagnostics
+          path: aura_flow_strategy_diagnostics.csv
           if-no-files-found: warn
 
       - name: Generate indicative HFM spread sensitivity
