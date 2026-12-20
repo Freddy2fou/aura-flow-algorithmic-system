@@ -6,6 +6,8 @@
 
 import os
 
+import pandas as pd
+
 from engine.h4_bias import detect_h4_bias
 from engine.h4_zones import detect_h4_zones
 from engine.aura_flow_setup_router import route_aura_flow_setups
