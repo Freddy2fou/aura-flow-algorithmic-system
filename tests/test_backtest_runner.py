@@ -10,7 +10,8 @@ from unittest.mock import patch
 from engine.backtest_runner import (
     run_backtest,
     run_backtest_with_timeframes,
-    print_backtest_report
+    print_backtest_report,
+    add_usd_equivalents
 )
 
 
@@ -475,6 +476,35 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["net_profit"], 250.0)
         self.assertTrue(results["cash_reconciliation_ok"])
 
+
+    def test_cent_summary_adds_usd_equivalents_without_changing_usc(self):
+        summary = {
+            "account_currency": "USC",
+            "initial_balance": 100000.0,
+            "final_balance": 92428.70,
+            "net_profit": -7571.30
+        }
+        result = add_usd_equivalents(summary)
+        self.assertEqual(result["initial_balance"], 100000.0)
+        self.assertEqual(result["final_balance"], 92428.70)
+        self.assertEqual(result["initial_balance_usd"], 1000.0)
+        self.assertEqual(result["final_balance_usd"], 924.29)
+        self.assertEqual(result["net_profit_usd"], -75.71)
+
+    def test_usd_summary_is_not_scaled(self):
+        summary = {
+            "account_currency": "USD",
+            "initial_balance": 1000.0,
+            "final_balance": 924.29,
+            "net_profit": -75.71
+        }
+        result = add_usd_equivalents(summary)
+        self.assertEqual(result["final_balance_usd"], 924.29)
+
+    def test_unknown_currency_is_not_converted(self):
+        summary = {"account_currency": "XOF", "final_balance": 600000.0}
+        result = add_usd_equivalents(summary)
+        self.assertNotIn("final_balance_usd", result)
 
 
 if __name__ == "__main__":
