@@ -11,7 +11,6 @@ from engine.swings import detect_swings
 
 
 FIBONACCI_LEVELS = (0.382, 0.5, 0.618, 0.705, 0.79)
-_STRUCTURE_CACHE = {}
 
 
 def detect_m15_mss_retracement_bos(
@@ -55,21 +54,12 @@ def detect_m15_mss_retracement_bos(
     if data.empty:
         return {"status": "WAIT_FOR_CLOSED_CANDLES"}
 
-    cache_key = (
-        len(data), data.iloc[0]['time'], data.iloc[-1]['time'],
-        float(data.iloc[-1]['high']), float(data.iloc[-1]['low']),
-        float(data.iloc[-1]['close']), swing_lookback,
+    # Calcul déterministe à chaque snapshot : évite de réutiliser une structure
+    # calculée sur un historique différent partageant la même dernière bougie.
+    structure = detect_market_structure(
+        data, left=swing_lookback, right=swing_lookback
     )
-    cached = _STRUCTURE_CACHE.get(cache_key)
-    if cached is None:
-        structure = detect_market_structure(
-            data, left=swing_lookback, right=swing_lookback
-        )
-        swings = detect_swings(data, left=swing_lookback, right=swing_lookback)
-        _STRUCTURE_CACHE.clear()
-        _STRUCTURE_CACHE[cache_key] = (structure, swings)
-    else:
-        structure, swings = cached
+    swings = detect_swings(data, left=swing_lookback, right=swing_lookback)
 
     mss_positions = [
         i for i, value in enumerate(structure["mss"])
