@@ -54,7 +54,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             current_time=pd.Timestamp("2025-01-01 10:17")
         )
         self.assertNotEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
-        self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
+        self.assertEqual(result["status"], "WAIT_FOR_M15_MSS")
 
     @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
     @patch("engine.aura_flow_setup_router.detect_m15_fvg_liquidity_setup")
