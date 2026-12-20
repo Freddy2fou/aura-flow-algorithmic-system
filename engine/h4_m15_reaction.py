@@ -1,7 +1,7 @@
-"""AURA FLOW — confirmation de la réaction H4.
+"""AURA FLOW — confirmation d'une réaction sur zone H4 clôturée.
 
-La réaction H4 est validée par un sweep H4 clôturé. Les deux chemins
-M15 (sweep direct ou MSS/FVG/liquidité) sont évalués séparément ensuite.
+Une réaction peut être confirmée par un sweep H4 ou par un rejet d'un FVG
+H4 déjà créé. Les bougies H4 incomplètes ne sont jamais utilisées.
 """
 import pandas as pd
 
@@ -19,35 +19,71 @@ def detect_h4_m15_reaction(h4_data, m15_data=None, current_time=None,
     h4 = h4_data.copy().reset_index(drop=True)
     h4["time"] = pd.to_datetime(h4["time"])
     h4["close_time"] = h4["time"] + pd.Timedelta(hours=4)
-    now = pd.to_datetime(current_time) if current_time is not None else h4["close_time"].iloc[-1]
-    h4 = h4[h4["close_time"] <= now]
+    now = (
+        pd.to_datetime(current_time)
+        if current_time is not None
+        else h4["close_time"].iloc[-1]
+    )
+    h4 = h4[h4["close_time"] <= now].reset_index(drop=True)
     if h4.empty:
         return {"status": "WAIT_FOR_CLOSED_CANDLES"}
 
     zones = detect_h4_zones(h4, swing_lookback=swing_lookback)
-    sweeps = [
-        zone for zone in zones
-        if zone.get("type") in ("H4_HIGH_SWEEP", "H4_LOW_SWEEP")
-    ]
-    if not sweeps:
-        return {"status": "WAIT_FOR_H4_LIQUIDITY_SWEEP"}
+    reactions = []
 
-    sweeps = [
-        zone for zone in sweeps
-        if isinstance(zone.get("candle_index"), int)
-        and 0 <= zone["candle_index"] < len(h4)
-    ]
-    if not sweeps:
-        return {"status": "WAIT_FOR_H4_LIQUIDITY_SWEEP"}
+    for zone in zones:
+        zone_type = zone.get("type")
+        pos = zone.get("candle_index")
+        direction = zone.get("direction")
+        if not isinstance(pos, int) or not 0 <= pos < len(h4):
+            continue
 
-    latest = max(sweeps, key=lambda item: item["candle_index"])
-    pos = latest["candle_index"]
-    direction = "BEARISH" if latest["type"] == "H4_HIGH_SWEEP" else "BULLISH"
+        if zone_type in ("H4_HIGH_SWEEP", "H4_LOW_SWEEP"):
+            reactions.append({
+                "position": pos,
+                "direction": (
+                    "BEARISH" if zone_type == "H4_HIGH_SWEEP" else "BULLISH"
+                ),
+                "type": zone_type,
+                "zone": zone,
+            })
+            continue
+
+        if zone_type != "H4_FVG" or direction not in ("BULLISH", "BEARISH"):
+            continue
+
+        # Le FVG doit être retesté sur une bougie ultérieure, qui clôture
+        # à nouveau du côté directionnel de la zone.
+        for reaction_pos in range(pos + 1, len(h4)):
+            candle = h4.iloc[reaction_pos]
+            overlaps = (
+                float(candle["low"]) <= float(zone["top"])
+                and float(candle["high"]) >= float(zone["bottom"])
+            )
+            rejected = (
+                float(candle["close"]) > float(zone["top"])
+                if direction == "BULLISH"
+                else float(candle["close"]) < float(zone["bottom"])
+            )
+            if overlaps and rejected:
+                reactions.append({
+                    "position": reaction_pos,
+                    "direction": direction,
+                    "type": "H4_FVG_REJECTION",
+                    "zone": zone,
+                })
+
+    if not reactions:
+        return {"status": "WAIT_FOR_H4_ZONE_REACTION"}
+
+    latest = max(reactions, key=lambda item: item["position"])
+    pos = latest["position"]
     row = h4.iloc[pos]
     return {
         "status": "H4_REACTION_CONFIRMED",
-        "direction": direction,
-        "h4_sweep": latest["type"],
-        "h4_sweep_time": row["time"],
+        "direction": latest["direction"],
+        "h4_reaction_type": latest["type"],
+        "h4_zone": latest["zone"],
+        "h4_reaction_time": row["time"],
         "h4_reaction_close_time": row["close_time"],
     }
