@@ -32,6 +32,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         self, mock_fvg, mock_reaction
     ):
         mock_reaction.return_value = self.reaction
+        mock_fvg.return_value = {"status": "WAIT_FOR_M15_MSS"}
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), self.m1,
             current_time=pd.Timestamp("2025-01-01 10:18")
@@ -39,7 +40,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
         self.assertEqual(result["setup"], "DIRECT_M15_SWEEP")
         self.assertEqual(len(result["m1_sequence_data"]), 3)
-        mock_fvg.assert_not_called()
+        mock_fvg.assert_called_once()
 
     @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
     @patch("engine.aura_flow_setup_router.detect_m15_fvg_liquidity_setup")
