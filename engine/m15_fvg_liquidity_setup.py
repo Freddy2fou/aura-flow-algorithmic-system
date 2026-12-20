@@ -41,48 +41,67 @@ def detect_m15_fvg_liquidity_setup(
     structure = detect_market_structure(
         data, left=swing_lookback, right=swing_lookback
     )
-    mss_positions = [
+    all_mss_positions = [
         i for i, value in enumerate(structure["mss"])
-        if value == direction
+        if value in ("BULLISH", "BEARISH")
     ]
-    if not mss_positions:
+    if not all_mss_positions:
         return {"status": "WAIT_FOR_M15_MSS"}
-
-    mss_position = mss_positions[-1]
-    # FVG 3 bougies dont la troisième est la bougie du MSS.
-    if mss_position < 2:
-        return {"status": "WAIT_FOR_M15_FVG", "mss_position": mss_position}
-
-    first = data.iloc[mss_position - 2]
-    third = data.iloc[mss_position]
-    if direction == "BEARISH":
-        has_fvg = float(third["high"]) < float(first["low"])
-        fvg = {
-            "bottom": float(third["high"]),
-            "top": float(first["low"]),
+    mss_position = all_mss_positions[-1]
+    if structure.iloc[mss_position]["mss"] != direction:
+        return {
+            "status": "WAIT_FOR_M15_MSS",
+            "last_mss": structure.iloc[mss_position]["mss"],
         }
+
+    swings = detect_swings(data, left=swing_lookback, right=swing_lookback)
+    if direction == "BEARISH":
         pivot_column = "swing_high"
         pivot_price_column = "high"
         sweep_side = "BUY_SIDE"
     else:
-        has_fvg = float(third["low"]) > float(first["high"])
-        fvg = {
-            "bottom": float(first["high"]),
-            "top": float(third["low"]),
-        }
         pivot_column = "swing_low"
         pivot_price_column = "low"
         sweep_side = "SELL_SIDE"
 
-    if not has_fvg:
+    # Ancrer la recherche du FVG au dernier swing opposé confirmé avant
+    # le MSS, puis retenir le FVG directionnel le plus récent du déplacement.
+    anchor_positions = [
+        pos for pos in range(max(0, mss_position - swing_lookback + 1))
+        if bool(swings.iloc[pos][pivot_column])
+    ]
+    if not anchor_positions:
+        return {
+            "status": "WAIT_FOR_M15_FVG_ANCHOR",
+            "direction": direction,
+            "mss_position": mss_position,
+        }
+    impulse_anchor = anchor_positions[-1]
+    fvg_position = None
+    fvg = None
+    for pos in range(max(impulse_anchor + 1, 2), mss_position + 1):
+        first = data.iloc[pos - 2]
+        third = data.iloc[pos]
+        if direction == "BEARISH" and float(third["high"]) < float(first["low"]):
+            fvg_position = pos
+            fvg = {
+                "bottom": float(third["high"]),
+                "top": float(first["low"]),
+            }
+        elif direction == "BULLISH" and float(third["low"]) > float(first["high"]):
+            fvg_position = pos
+            fvg = {
+                "bottom": float(first["high"]),
+                "top": float(third["low"]),
+            }
+
+    if fvg is None:
         return {
             "status": "WAIT_FOR_M15_FVG",
             "direction": direction,
             "mss_position": mss_position,
             "mss_time": data.iloc[mss_position]["time"],
         }
-
-    swings = detect_swings(data, left=swing_lookback, right=swing_lookback)
     # Le niveau surveillé est le dernier swing confirmé disponible
     # au moment de chaque bougie post-MSS : il peut donc évoluer si un
     # nouveau swing se forme avant le balayage.
@@ -129,7 +148,7 @@ def detect_m15_fvg_liquidity_setup(
         "mss_position": mss_position,
         "mss_time": data.iloc[mss_position]["time"],
         "fvg": fvg,
-        "fvg_position": mss_position,
+        "fvg_position": fvg_position,\n        "impulse_anchor_position": impulse_anchor,
         "liquidity_side": sweep_side,
         "liquidity_position": liquidity_position,
         "liquidity_price": liquidity_price,
