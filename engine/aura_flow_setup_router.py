@@ -26,10 +26,7 @@ def _m1_confirms(sequence, direction):
         return False
     if not all(column in sequence.columns for column in ("mss", "bos")):
         return False
-    return (
-        sequence.iloc[-1]["bos"] == direction
-        and validate_mss_bos_sequence(sequence, direction)
-    )
+    return validate_mss_bos_sequence(sequence, direction)
 
 
 def _m15_poi_touch(m15_data, continuation):
