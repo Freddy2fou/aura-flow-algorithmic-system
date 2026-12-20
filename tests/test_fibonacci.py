@@ -15,7 +15,7 @@ class TestDirectionalFibonacci(unittest.TestCase):
         self.assertEqual(levels["0.0"], 110)
         self.assertEqual(levels["0.5"], 100)
         self.assertEqual(levels["1.0"], 90)
-        self.assertGreater(levels["0.618"], levels["0.5"])
+        self.assertLess(levels["0.618"], levels["0.5"])
 
     def test_buy_fibonacci_starts_at_low(self):
         levels = calculate_directional_fibonacci("BULLISH", 90, 110)
