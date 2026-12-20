@@ -49,7 +49,11 @@ def detect_h4_m15_reaction(h4_data, m15_data=None, current_time=None,
             })
             continue
 
-        if zone_type != "H4_FVG" or direction not in ("BULLISH", "BEARISH"):
+        if (
+            zone_type != "H4_FVG"
+            or direction not in ("BULLISH", "BEARISH")
+            or not all(key in zone for key in ("bottom", "top"))
+        ):
             continue
 
         # Le FVG doit être retesté sur une bougie ultérieure, qui clôture
