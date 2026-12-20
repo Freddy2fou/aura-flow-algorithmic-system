@@ -63,8 +63,10 @@ def detect_h4_m15_reaction(h4_data, m15_data, current_time=None,
         else "BULLISH"
     )
 
-    m15_after_h4 = m15[m15["close_time"] > h4_close_time].copy()
-    if m15_after_h4.empty:
+    # Détecter les swings sur tout l'historique M15 disponible :
+    # le dernier high/low M15 peut avoir été formé AVANT le sweep H4.
+    # Filtrer ensuite les événements de sweep clôturés après le sweep H4.
+    if not (m15["close_time"] > h4_close_time).any():
         return {
             "status": "WAIT_FOR_M15_AFTER_H4_SWEEP",
             "h4_sweep": latest_h4_sweep["type"],
@@ -72,12 +74,15 @@ def detect_h4_m15_reaction(h4_data, m15_data, current_time=None,
         }
 
     swept = detect_liquidity_sweeps(
-        m15_after_h4.reset_index(drop=True),
+        m15,
         swing_lookback=swing_lookback
     )
     valid_positions = [
         pos for pos, value in enumerate(swept["liquidity_sweep"])
-        if value == expected_m15_sweep
+        if (
+            value == expected_m15_sweep
+            and m15.iloc[pos]["close_time"] > h4_close_time
+        )
     ]
     if not valid_positions:
         return {
@@ -89,7 +94,7 @@ def detect_h4_m15_reaction(h4_data, m15_data, current_time=None,
         }
 
     m15_position = valid_positions[-1]
-    m15_row = m15_after_h4.iloc[m15_position]
+    m15_row = m15.iloc[m15_position]
     return {
         "status": "M15_REACTION_CONFIRMED",
         "direction": direction,
