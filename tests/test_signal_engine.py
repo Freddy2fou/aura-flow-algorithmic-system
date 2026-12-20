@@ -79,5 +79,42 @@ class TestSignalEngine(unittest.TestCase):
         self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
 
 
+    def test_post_sweep_sequence_window_can_confirm_entry(self):
+        full_history = pd.DataFrame({
+            "mss": [None, None, None, None],
+            "bos": [None, None, None, None],
+            "high": [101, 102, 103, 104],
+            "low": [99, 100, 101, 102],
+            "close": [100, 101, 102, 103]
+        })
+        post_sweep = pd.DataFrame({
+            "mss": [None, "BULLISH", None],
+            "bos": [None, None, "BULLISH"]
+        })
+        result = self.valid_signal(
+            m1_data=full_history,
+            m1_sequence_data=post_sweep
+        )
+        self.assertEqual(result["status"], "ENTRY_CONFIRMED")
+
+    def test_old_m1_sequence_before_sweep_cannot_confirm_entry(self):
+        full_history = pd.DataFrame({
+            "mss": [None, "BULLISH", None, None],
+            "bos": [None, None, "BULLISH", None],
+            "high": [101, 102, 103, 104],
+            "low": [99, 100, 101, 102],
+            "close": [100, 101, 102, 103]
+        })
+        post_sweep = pd.DataFrame({
+            "mss": [None, None],
+            "bos": [None, None]
+        })
+        result = self.valid_signal(
+            m1_data=full_history,
+            m1_sequence_data=post_sweep
+        )
+        self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
+
+
 if __name__ == "__main__":
     unittest.main()
