@@ -124,3 +124,37 @@ def calculate_xauusd_price_pnl(account_type, lots, price_change):
         "gross_pnl": float(pnl),
         "costs_included": False,
     }
+
+
+def calculate_xauusd_execution_cost(account_type, lots, price_adjustment, commission=0):
+    """Convert adverse price adjustments and commission into account currency.
+
+    price_adjustment is a non-negative XAUUSD price distance (for example,
+    spread or slippage). Commission is already expressed in account currency.
+    The result is a cost magnitude; it does not infer quote basis or execution.
+    """
+    contract = get_xauusd_contract(account_type)
+    volume = _decimal(lots, "lots")
+    adjustment = _decimal(price_adjustment, "price_adjustment")
+    fee = _decimal(commission, "commission")
+
+    if volume < contract.minimum_lot or volume > contract.maximum_lot:
+        raise ValueError("lots outside allowed HFM range")
+    if volume % contract.lot_step != 0:
+        raise ValueError("lots must respect the 0.01 lot step")
+    if adjustment < 0:
+        raise ValueError("price_adjustment must be non-negative")
+    if fee < 0:
+        raise ValueError("commission must be non-negative")
+
+    ticks = adjustment / contract.tick_size
+    price_cost = ticks * contract.tick_value_per_lot * volume
+    total = price_cost + fee
+    return {
+        "account_type": contract.account_type,
+        "account_currency": contract.account_currency,
+        "price_cost": float(price_cost),
+        "commission": float(fee),
+        "total_cost": float(total),
+        "costs_included": True,
+    }
