@@ -21,7 +21,8 @@ def generate_signal(
     structural_target=None,
     m1_data=None,
     h4_data=None,
-    m15_data=None
+    m15_data=None,
+    m1_sequence_data=None
 ):
 
     # 1. Vérifier la séquence MSS puis BOS sur M1
@@ -42,7 +43,13 @@ def generate_signal(
             sequence_valid = False
 
         else:
-            sequence_data = m1_data
+            # La séquence MSS→BOS peut être limitée aux bougies postérieures
+            # au balayage M15, sans réduire l'historique utilisé pour le SL.
+            sequence_data = (
+                m1_sequence_data
+                if m1_sequence_data is not None
+                else m1_data
+            )
 
             if not all(
                 column in sequence_data.columns
