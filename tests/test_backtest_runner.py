@@ -371,7 +371,7 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertIn("Résultat brut théorique", report)
         self.assertIn("Rendement brut théorique", report)
         self.assertIn("Spread et slippage : non intégrés", report)
-        self.assertIn("pas un résultat net broker", report)
+        self.assertIn("Ce n'est pas un relevé ni une performance broker garantie.", report)
 
 
     def test_runner_rejects_duplicate_timestamps(self):
