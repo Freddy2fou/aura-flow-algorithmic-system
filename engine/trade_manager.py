@@ -28,6 +28,7 @@ class SimulatedTrade:
     lots: float = None
     account_currency: str = "USD"
     realized_cash: float = 0.0
+    execution_costs: float = 0.0
     partial_exit_price: float = None
     partial_exit_time: str = None
     balance_after: float = None
@@ -65,7 +66,8 @@ class TradeManager:
         self, initial_balance=1000.0, risk_percent=1.0,
         max_simultaneous_trades=1, minimum_structural_rr=2.0,
         break_even_at_r=1.0, partial_close_at_r=2.0,
-        partial_close_percent=50.0, final_target_r=3.0
+        partial_close_percent=50.0, final_target_r=3.0,
+        commission_per_lot_per_side=0.0
     ):
         try:
             initial_balance = float(initial_balance)
@@ -121,6 +123,13 @@ class TradeManager:
         self.partial_close_at_r = numeric_settings["partial_close_at_r"]
         self.partial_close_percent = numeric_settings["partial_close_percent"]
         self.final_target_r = numeric_settings["final_target_r"]
+        try:
+            commission_per_lot_per_side = float(commission_per_lot_per_side)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Invalid commission per lot per side")
+        if not isfinite(commission_per_lot_per_side) or commission_per_lot_per_side < 0:
+            raise ValueError("Invalid commission per lot per side")
+        self.commission_per_lot_per_side = commission_per_lot_per_side
         self.trades = []
 
     def _ensure_owned_trade(self, trade):
@@ -129,7 +138,8 @@ class TradeManager:
 
     def open_trade(
         self, direction, entry, stop_loss, structural_target,
-        entry_time=None, diagnostics=None, risk_amount_override=None
+        entry_time=None, diagnostics=None, risk_amount_override=None,
+        lots=None
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
@@ -185,6 +195,16 @@ class TradeManager:
         if risk_amount > self.balance:
             raise ValueError("monetary risk cannot exceed account balance")
 
+        if lots is not None:
+            try:
+                lots = float(lots)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("Invalid trade volume")
+            if not isfinite(lots) or lots <= 0:
+                raise ValueError("Invalid trade volume")
+        if self.commission_per_lot_per_side > 0 and lots is None:
+            raise ValueError("Lots are required when commission is enabled")
+
         trade = SimulatedTrade(
             direction=direction,
             entry=entry,
@@ -194,6 +214,7 @@ class TradeManager:
             initial_risk=risk,
             balance_before=self.balance,
             risk_amount=risk_amount,
+            lots=lots,
             h4_bias=(diagnostics or {}).get("h4_bias"),
             m15_direction=(diagnostics or {}).get("m15_direction"),
             scenario=(diagnostics or {}).get("scenario"),
@@ -202,7 +223,25 @@ class TradeManager:
         )
 
         self.trades.append(trade)
+        self._charge_commission(trade, 1.0)
+        trade.balance_after = self.balance
         return trade
+
+    def _charge_commission(self, trade, volume_fraction):
+        if self.commission_per_lot_per_side <= 0:
+            return 0.0
+        if trade.lots is None:
+            raise ValueError("Lots are required when commission is enabled")
+        cost = (
+            self.commission_per_lot_per_side
+            * trade.lots
+            * float(volume_fraction)
+        )
+        if not isfinite(cost) or cost < 0:
+            raise ValueError("Invalid execution commission")
+        trade.execution_costs += cost
+        self.balance -= cost
+        return cost
 
     def close_trade(self, trade, price, result, exit_reason=None, exit_time=None):
         self._ensure_owned_trade(trade)
@@ -242,6 +281,7 @@ class TradeManager:
         )
         trade.realized_cash += closing_cash
         self.balance += closing_cash
+        self._charge_commission(trade, trade.remaining_volume)
         trade.balance_after = self.balance
         return trade
 
@@ -363,6 +403,7 @@ class TradeManager:
             partial_cash = partial_r * trade.risk_amount
             trade.realized_cash += partial_cash
             self.balance += partial_cash
+            self._charge_commission(trade, partial_fraction)
             trade.partial_exit_price = partial_fill
             if candle.get("time") is not None:
                 trade.partial_exit_time = str(candle.get("time"))
@@ -464,6 +505,8 @@ class TradeManager:
                 "lots": trade.lots,
                 "account_currency": trade.account_currency,
                 "realized_cash": round(trade.realized_cash, 2),
+                "execution_costs": round(trade.execution_costs, 2),
+                "net_realized_cash": round(trade.realized_cash - trade.execution_costs, 2),
                 "remaining_volume": trade.remaining_volume,
                 "partial_exit_price": trade.partial_exit_price,
                 "partial_exit_time": trade.partial_exit_time,
@@ -498,17 +541,23 @@ class TradeManager:
             "ledger_realized_cash": round(
                 sum(t.realized_cash for t in self.trades), 2
             ),
+            "total_execution_costs": round(
+                sum(t.execution_costs for t in self.trades), 2
+            ),
+            "ledger_net_realized_cash": round(
+                sum(t.realized_cash - t.execution_costs for t in self.trades), 2
+            ),
             "cash_reconciliation_difference": round(
                 self.balance - (
                     self.initial_balance
-                    + sum(t.realized_cash for t in self.trades)
+                    + sum(t.realized_cash - t.execution_costs for t in self.trades)
                 ),
                 8
             ),
             "cash_reconciliation_ok": abs(
                 self.balance - (
                     self.initial_balance
-                    + sum(t.realized_cash for t in self.trades)
+                    + sum(t.realized_cash - t.execution_costs for t in self.trades)
                 )
             ) < 1e-7,
             "win_rate": win_rate,
