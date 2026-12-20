@@ -370,7 +370,7 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertIn("Solde final", report)
         self.assertIn("Résultat brut théorique", report)
         self.assertIn("Rendement brut théorique", report)
-        self.assertIn("frais de trading non intégrés", report)
+        self.assertIn("Spread et slippage : non intégrés", report)
         self.assertIn("pas un résultat net broker", report)
 
 
