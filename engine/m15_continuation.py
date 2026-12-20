@@ -90,7 +90,10 @@ def detect_m15_mss_retracement_bos(
         anchor_column = "high"
         anchor_positions = [
             i for i in range(mss_position + 1, bos_position)
-            if bool(swings.iloc[i][retracement_column])
+            if (
+                bool(swings.iloc[i][retracement_column])
+                and i + swing_lookback < bos_position
+            )
         ]
     else:
         retracement_column = "swing_low"
@@ -130,8 +133,9 @@ def detect_m15_mss_retracement_bos(
         span = extreme_price - anchor_price
         if span <= 0:
             return {"status": "INVALID_M15_FIBONACCI_RANGE"}
+        # En BUY, le retracement est mesuré depuis l'extrême haut vers le bas.
         fib = {
-            str(level): anchor_price + span * level
+            str(level): extreme_price - span * level
             for level in FIBONACCI_LEVELS
         }
 
