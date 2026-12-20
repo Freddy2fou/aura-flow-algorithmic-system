@@ -22,7 +22,9 @@ def generate_signal(
     m1_data=None,
     h4_data=None,
     m15_data=None,
-    m1_sequence_data=None
+    m1_sequence_data=None,
+    confirmed_direction=None,
+    setup_type=None
 ):
 
     # 1. Vérifier la séquence MSS puis BOS sur M1
@@ -99,22 +101,37 @@ def generate_signal(
             "reason": "Séquence MSS puis BOS non confirmée."
         }
 
-    # 2. Sélection du scénario
-    scenario = select_scenario(
-        h4_bias=h4_bias,
-        m15_direction=m15_direction,
-        price_in_h4_zone=price_in_h4_zone,
-        m15_sweep=m15_sweep,
-        m1_mss=m1_mss,
-        m1_bos=m1_bos
-    )
-
-    if scenario["status"] != "ENTRY_CONFIRMED":
-        return {
-            "signal": None,
-            "status": scenario["status"],
-            "reason": scenario["reason"]
+    # 2. Sélection du scénario. Le routeur AURA FLOW peut fournir
+    # une direction déjà confirmée par la séquence H4/M15/M1.
+    if confirmed_direction is not None:
+        if confirmed_direction not in ("BULLISH", "BEARISH"):
+            return {
+                "signal": None,
+                "status": "INVALID_CONFIRMED_DIRECTION",
+                "reason": "Direction AURA FLOW confirmée invalide."
+            }
+        scenario = {
+            "scenario": setup_type or "AURA_FLOW_CONFIRMED",
+            "direction": confirmed_direction,
+            "status": "ENTRY_CONFIRMED",
+            "reason": "Chemin AURA FLOW confirmé par le routeur."
         }
+    else:
+        scenario = select_scenario(
+            h4_bias=h4_bias,
+            m15_direction=m15_direction,
+            price_in_h4_zone=price_in_h4_zone,
+            m15_sweep=m15_sweep,
+            m1_mss=m1_mss,
+            m1_bos=m1_bos
+        )
+
+        if scenario["status"] != "ENTRY_CONFIRMED":
+            return {
+                "signal": None,
+                "status": scenario["status"],
+                "reason": scenario["reason"]
+            }
 
     direction = scenario["direction"]
 
