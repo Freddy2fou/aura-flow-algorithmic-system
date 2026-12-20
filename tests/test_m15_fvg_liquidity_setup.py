@@ -78,6 +78,23 @@ class TestM15FvgLiquiditySetup(unittest.TestCase):
 
     @patch("engine.m15_fvg_liquidity_setup.detect_swings")
     @patch("engine.m15_fvg_liquidity_setup.detect_market_structure")
+    @patch("engine.m15_fvg_liquidity_setup.detect_swings")
+    @patch("engine.m15_fvg_liquidity_setup.detect_market_structure")
+    def test_mss_closing_at_reaction_time_is_not_after_reaction(
+        self, mock_structure, mock_swings
+    ):
+        mock_structure.return_value = self.structure
+        mock_swings.return_value = self.swings
+        reaction_close = self.data.iloc[5]["time"] + pd.Timedelta(minutes=15)
+        result = detect_m15_fvg_liquidity_setup(
+            self.data,
+            "BEARISH",
+            h4_reaction_confirmed=True,
+            swing_lookback=1,
+            after_time=reaction_close,
+        )
+        self.assertEqual(result["status"], "WAIT_FOR_M15_MSS")
+
     def test_mss_before_h4_reaction_is_ignored(
         self, mock_structure, mock_swings
     ):
