@@ -122,7 +122,7 @@ def generate_aura_flow_signal(index, history, timeframes):
         h4_bias=h4_bias,
         m15_direction=direction,
         price_in_h4_zone=price_in_h4_zone,
-        m15_sweep=routed["reaction"].get("m15_sweep"),
+        m15_sweep=routed["m15_setup"].get("liquidity_side"),
         m1_mss=direction,
         m1_bos=direction,
         entry=current_price,
@@ -151,7 +151,7 @@ def generate_aura_flow_signal(index, history, timeframes):
             "setup": setup_type,
             "scenario": result["scenario"],
             "price_in_h4_zone": price_in_h4_zone,
-            "m15_sweep": routed["reaction"].get("m15_sweep"),
+            "m15_sweep": routed["m15_setup"].get("liquidity_side"),
             "m15_setup": routed.get("m15_setup")
         }
     }
