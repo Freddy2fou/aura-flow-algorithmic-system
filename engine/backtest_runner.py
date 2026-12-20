@@ -15,7 +15,7 @@ from engine.multi_timeframe import (
 from engine.backtest_config import (
     INITIAL_BALANCE, RISK_PERCENT, MAX_SIMULTANEOUS_TRADES,
     MINIMUM_STRUCTURAL_RR, BREAK_EVEN_AT_R, PARTIAL_CLOSE_AT_R,
-    PARTIAL_CLOSE_PERCENT, FINAL_TARGET_R, validate_config
+    PARTIAL_CLOSE_PERCENT, FINAL_TARGET_R, COMMISSION_PER_LOT, validate_config
 )
 from engine.progress import report_progress
 
@@ -97,7 +97,8 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
         break_even_at_r=BREAK_EVEN_AT_R,
         partial_close_at_r=PARTIAL_CLOSE_AT_R,
         partial_close_percent=PARTIAL_CLOSE_PERCENT,
-        final_target_r=FINAL_TARGET_R
+        final_target_r=FINAL_TARGET_R,
+        commission_per_lot_per_side=COMMISSION_PER_LOT
     )
     hfm_contract = (
         get_xauusd_contract(hfm_account_type)
@@ -244,9 +245,9 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                             risk_amount_override=(
                                 sizing["estimated_stop_loss"]
                                 if sizing is not None else None
-                            )
+                            ),
+                            lots=sizing["lots"] if sizing else None
                         )
-                        active_trade.lots = sizing["lots"] if sizing else None
                         active_trade.account_currency = (
                             sizing["account_currency"] if sizing
                             else "USD"
@@ -445,8 +446,9 @@ def print_backtest_report(results):
         print("Solde final :", results.get("final_balance_usd"), "USD")
         print("Résultat brut :", results.get("net_profit_usd"), "USD")
     print("--------------------------------")
-    print("ATTENTION : frais de trading non intégrés.")
-    print("Spread, slippage et commissions sont actuellement à zéro.")
-    print("Les montants ne représentent pas un résultat net broker.")
+    print("Commissions débitées :", results.get("total_execution_costs", 0), currency)
+    print("Spread et slippage : non intégrés (base historique non vérifiée).")
+    print("Le résultat net tient compte uniquement de la commission configurée.")
+    print("Ce n'est pas un relevé ni une performance broker garantie.")
 
     print("================================\n")
