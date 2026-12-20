@@ -3,6 +3,7 @@ import unittest
 from engine.hfm_xauusd import (
     calculate_xauusd_position_size,
     calculate_xauusd_price_pnl,
+    calculate_xauusd_execution_cost,
     get_xauusd_contract,
 )
 
@@ -44,6 +45,29 @@ class TestHFMXAUUSD(unittest.TestCase):
         self.assertEqual(premium["account_currency"], "USD")
         self.assertEqual(cent["gross_pnl"], 100.0)
         self.assertEqual(cent["account_currency"], "USC")
+
+
+    def test_execution_cost_converts_price_distance_to_account_currency(self):
+        premium = calculate_xauusd_execution_cost("PREMIUM", 0.1, 0.2, 0.5)
+        cent = calculate_xauusd_execution_cost("CENT", 0.1, 0.2, 0.5)
+        self.assertEqual(premium["account_currency"], "USD")
+        self.assertAlmostEqual(premium["price_cost"], 2.0)
+        self.assertAlmostEqual(premium["total_cost"], 2.5)
+        self.assertEqual(cent["account_currency"], "USC")
+        self.assertAlmostEqual(cent["price_cost"], 2.0)
+        self.assertAlmostEqual(cent["total_cost"], 2.5)
+
+    def test_execution_cost_rejects_invalid_inputs(self):
+        invalid = [
+            ("CENT", 0.001, 0.2, 0),
+            ("CENT", 0.015, 0.2, 0),
+            ("CENT", 0.1, -0.2, 0),
+            ("CENT", 0.1, 0.2, -1),
+        ]
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    calculate_xauusd_execution_cost(*args)
 
     def test_rejects_risk_budget_below_minimum_lot(self):
         with self.assertRaisesRegex(ValueError, "below the minimum"):
