@@ -25,7 +25,7 @@ on:
 jobs:
   backtest:
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 300
 
     steps:
       - name: Get repository
@@ -59,7 +59,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Run A — baseline unchanged
-        timeout-minutes: 45
+        timeout-minutes: 90
         env:
           AURA_FLOW_REQUIRE_H4_ALIGNMENT: "0"
           AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
@@ -91,7 +91,7 @@ jobs:
           AURA_FLOW_INITIAL_BALANCE: "100000"
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4-filtered_ledger.csv
           AURA_FLOW_PROGRESS_PATH: aura_flow_B_progress.log
-        timeout-minutes: 45
+        timeout-minutes: 90
         run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
       - name: Upload B — H4-filtered ledger
@@ -118,7 +118,7 @@ jobs:
           AURA_FLOW_CLOSE_BEFORE_GAP: "1"
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4-pre-gap_ledger.csv
           AURA_FLOW_PROGRESS_PATH: aura_flow_B2_progress.log
-        timeout-minutes: 45
+        timeout-minutes: 90
         run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
       - name: Upload B2 — pre-gap ledger
