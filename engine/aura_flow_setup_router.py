@@ -53,19 +53,17 @@ def _m15_poi_touch(m15_data, continuation):
 
 def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
                      current_time=None, swing_lookback=2):
-    """Repère un sweep M1 dans le POI après le retour M15."""
+    """Repère un sweep M1 dans le POI en conservant les swings antérieurs."""
     if m1_data is None or m1_data.empty:
         return None
     data = m1_data.copy().reset_index(drop=True)
     data["time"] = pd.to_datetime(data["time"])
     data["close_time"] = data["time"] + pd.Timedelta(minutes=1)
+    # Les niveaux de liquidité peuvent s'être formés avant le retour dans le POI.
+    sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
     mask = data["close_time"] > pd.to_datetime(poi_touch_close)
     if current_time is not None:
         mask &= data["close_time"] <= pd.to_datetime(current_time)
-    data = data.loc[mask].reset_index(drop=True)
-    if data.empty:
-        return None
-    sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
     expected = "BUY_SIDE" if direction == "BEARISH" else "SELL_SIDE"
     in_zone = (
         (data["low"].astype(float) <= float(zone["top"]))
@@ -73,7 +71,7 @@ def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
     )
     candidates = [
         pos for pos, side in enumerate(sweeps["liquidity_sweep"])
-        if side == expected and bool(in_zone.iloc[pos])
+        if side == expected and bool(mask.iloc[pos]) and bool(in_zone.iloc[pos])
     ]
     if not candidates:
         return None
@@ -139,6 +137,12 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                     "poi_touch_close_time": poi_touch_close,
                     **sweep,
                 }
+            else:
+                continuation = {
+                    **continuation,
+                    "status": "WAIT_FOR_M1_POI_SWEEP",
+                    "poi_touch_close_time": poi_touch_close,
+                }
         else:
             continuation = {
                 **continuation,
@@ -188,6 +192,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
         "M15_MSS_RETRACEMENT_BOS_CONFIRMED",
         "WAIT_FOR_M1_SEQUENCE",
         "WAIT_FOR_M15_FIBONACCI_RETURN",
+        "WAIT_FOR_M1_POI_SWEEP",
     ):
         return {
             "status": continuation.get("status"),
