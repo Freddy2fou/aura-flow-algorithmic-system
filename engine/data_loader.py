@@ -40,13 +40,22 @@ def normalize_name(column):
 def load_market_data(file_path, return_report=False):
     """Charge les CSV HistData/MT5; optionnellement renvoie le bilan de nettoyage."""
 
+    # Dukascopy exports comma-separated CSV with a header; MT5 exports
+    # may be tab-separated. Prefer the standard CSV parser, then fall back
+    # to delimiter detection for legacy exports.
     raw = pd.read_csv(
         file_path,
-        sep=None,
-        engine="python",
         header=None,
         encoding="utf-8-sig"
     )
+    if len(raw.columns) == 1:
+        raw = pd.read_csv(
+            file_path,
+            sep=None,
+            engine="python",
+            header=None,
+            encoding="utf-8-sig"
+        )
 
     if raw.empty:
         raise ValueError("Le fichier CSV est vide.")
@@ -96,11 +105,23 @@ def load_market_data(file_path, return_report=False):
     if missing:
         raise ValueError(f"Colonnes manquantes : {missing}")
 
-    data["time"] = pd.to_datetime(
-        data["time"],
-        format="mixed",
-        errors="coerce"
-    )
+    # Dukascopy timestamps are Unix epoch milliseconds in UTC.
+    # Other supported sources use readable date/time strings.
+    time_values = data["time"]
+    numeric_time = pd.to_numeric(time_values, errors="coerce")
+    if numeric_time.notna().all() and len(numeric_time) and numeric_time.abs().median() >= 1e11:
+        data["time"] = pd.to_datetime(
+            numeric_time,
+            unit="ms",
+            utc=True,
+            errors="coerce"
+        ).dt.tz_localize(None)
+    else:
+        data["time"] = pd.to_datetime(
+            time_values,
+            format="mixed",
+            errors="coerce"
+        )
 
     rows_read = len(data)
     report = {"rows_read": rows_read}
