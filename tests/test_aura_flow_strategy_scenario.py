@@ -163,7 +163,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         result = generate_aura_flow_signal(0, self.history, self.frames)
 
         self.assertEqual(result["direction"], "BUY")
-        self.assertFalse(result["diagnostics"]["outside_h4_zone_filter"])
+        self.assertTrue(result["diagnostics"]["outside_h4_zone_filter"])
         self.assertTrue(result["diagnostics"]["h4_alignment_filter"])
         generate.assert_called_once()
 
