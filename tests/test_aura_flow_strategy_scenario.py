@@ -27,10 +27,10 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "close": [2000.0, 2001.0, 1999.0],
         })
         self.m1 = pd.DataFrame({
-            "time": pd.date_range("2025-01-01", periods=4, freq="min"),
-            "high": [2001.0, 2002.0, 2003.0, 2004.0],
-            "low": [1999.0, 2000.0, 2001.0, 2002.0],
-            "close": [2000.0, 2001.0, 2002.0, 2003.0],
+            "time": pd.date_range("2025-01-01", periods=20, freq="min"),
+            "high": [2001.0 + i for i in range(20)],
+            "low": [1999.0 + i for i in range(20)],
+            "close": [2000.0 + i for i in range(20)],
         })
         self.frames = {"H4": self.h4, "M15": self.m15, "M1": self.m1}
 
@@ -47,6 +47,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": "BEARISH",
             "sweep": "BUY_SIDE",
             "status": "M15_CONFIRMED",
+            "sweep_index": 0,
         }
 
         result = generate_aura_flow_signal(0, self.history, self.frames)
@@ -67,6 +68,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": "BEARISH",
             "sweep": "BUY_SIDE",
             "status": "M15_CONFIRMED",
+            "sweep_index": 0,
         }
         generate.return_value = {
             "signal": "SELL",
@@ -86,6 +88,11 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         self.assertNotIn("confirmed_direction", kwargs)
         self.assertEqual(kwargs["m1_mss"], None)
         self.assertEqual(kwargs["m1_bos"], None)
+        sequence_data = kwargs["m1_sequence_data"]
+        self.assertGreaterEqual(
+            pd.to_datetime(sequence_data["time"]).min(),
+            pd.Timestamp("2025-01-01 00:15:00")
+        )
 
 
     @patch.dict("os.environ", {"AURA_FLOW_REQUIRE_H4_ALIGNMENT": "1"})
@@ -102,6 +109,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": "BEARISH",
             "sweep": "BUY_SIDE",
             "status": "M15_CONFIRMED",
+            "sweep_index": 0,
         }
 
         result = generate_aura_flow_signal(0, self.history, self.frames)
@@ -126,6 +134,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": "BULLISH",
             "sweep": "SELL_SIDE",
             "status": "M15_CONFIRMED",
+            "sweep_index": 0,
         }
 
         result = generate_aura_flow_signal(0, self.history, self.frames)
@@ -150,6 +159,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": "BULLISH",
             "sweep": "SELL_SIDE",
             "status": "M15_CONFIRMED",
+            "sweep_index": 0,
         }
         generate.return_value = {
             "signal": "BUY",
