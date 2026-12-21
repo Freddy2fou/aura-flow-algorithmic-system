@@ -40,22 +40,22 @@ def normalize_name(column):
 def load_market_data(file_path, return_report=False):
     """Charge les CSV HistData/MT5; optionnellement renvoie le bilan de nettoyage."""
 
-    # Dukascopy exports comma-separated CSV with a header; MT5 exports
-    # may be tab-separated. Prefer the standard CSV parser, then fall back
-    # to delimiter detection for legacy exports.
+    # Detect the separator from the first physical line. MT5 exports
+    # are commonly tab-separated, while Dukascopy/HistData use commas.
+    # Explicit detection is more reliable than pandas' CSV sniffer for
+    # angle-bracket MT5 headers and headerless HistData files.
+    with open(file_path, "r", encoding="utf-8-sig", newline="") as source:
+        first_line = source.readline()
+    separators = [",", "\\t", ";"]
+    separator = max(separators, key=lambda item: first_line.count(item))
+    if first_line.count(separator) == 0:
+        separator = ","
     raw = pd.read_csv(
         file_path,
+        sep=separator,
         header=None,
         encoding="utf-8-sig"
     )
-    if len(raw.columns) == 1:
-        raw = pd.read_csv(
-            file_path,
-            sep=None,
-            engine="python",
-            header=None,
-            encoding="utf-8-sig"
-        )
 
     if raw.empty:
         raise ValueError("Le fichier CSV est vide.")
