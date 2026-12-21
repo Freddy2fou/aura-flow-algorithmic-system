@@ -1,4 +1,5 @@
 name: AURA FLOW Backtest
+run-name: AURA FLOW — H4 aligned outside-zone experiment
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
