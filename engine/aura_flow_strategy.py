@@ -109,6 +109,12 @@ def generate_aura_flow_signal(index, history, timeframes):
     if require_h4_alignment and h4_bias != m15_direction:
         return None
 
+    require_outside_h4_zone = os.getenv(
+        "AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE", "0"
+    ).strip().lower() in ("1", "true", "yes")
+    if require_outside_h4_zone and price_in_h4_zone:
+        return None
+
     # M1 MSS -> BOS remains mandatory. The signal engine validates the sequence
     # from actual M1 data; no synthetic MSS/BOS flags are supplied here.
     result = generate_signal(
@@ -143,6 +149,7 @@ def generate_aura_flow_signal(index, history, timeframes):
             "scenario": result["scenario"],
             "price_in_h4_zone": price_in_h4_zone,
             "m15_sweep": m15_result.get("sweep"),
-            "h4_alignment_filter": require_h4_alignment
+            "h4_alignment_filter": require_h4_alignment,
+            "outside_h4_zone_filter": require_outside_h4_zone
         }
     }
