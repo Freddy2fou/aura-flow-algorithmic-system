@@ -1,16 +1,19 @@
-# AURA FLOW — Strategy Connector V2
+# AURA FLOW — Strategy Connector V3
 #
-# Fenêtres de calcul bornées pour un backtest annuel exploitable :
-# H4 = 250 bougies, M15 = 500 bougies, M1 = 500 bougies.
-# Les signaux restent calculés uniquement sur les bougies clôturées.
-
-import os
+# Scenario A rules:
+# - H4/M15 aligned: follow their common direction.
+# - Opposed outside an H4 zone: follow M15.
+# - Opposed inside an H4 zone: no trade.
+#
+# M15 direction is provisionally detected by sweep + subsequent MSS.
+# All timeframe inputs must contain closed candles only.
 
 import pandas as pd
 
 from engine.h4_bias import detect_h4_bias
 from engine.h4_zones import detect_h4_zones
-from engine.aura_flow_setup_router import route_aura_flow_setups
+from engine.m15_analyzer import analyze_m15
+from engine.scenario_selector import select_scenario
 from engine.signal_engine import generate_signal
 
 
@@ -39,29 +42,18 @@ def _frame_key(data):
 
 
 def generate_aura_flow_signal(index, history, timeframes):
-    """
-    Connecte H4/M15/M1 sans recalculer les contextes lents à chaque minute.
-    Les fenêtres sont bornées et aucun timeframe incomplet n'est utilisé.
-    """
+    """Connecte H4/M15/M1 en appliquant directement les règles Scenario A."""
 
     if history.empty:
         return None
 
     h4_data = timeframes.get("H4")
     m15_data = timeframes.get("M15")
-    m1_data = timeframes.get(
-        "M1_STRUCTURED",
-        timeframes.get("M1")
-    )
+    m1_data = timeframes.get("M1_STRUCTURED", timeframes.get("M1"))
 
-    if h4_data is None or m15_data is None or m1_data is None:
+    if any(data is None or data.empty for data in (h4_data, m15_data, m1_data)):
         return None
 
-    if h4_data.empty or m15_data.empty or m1_data.empty:
-        return None
-
-    # Le moteur peut aussi reconnaître une séquence MSS/BOS déjà formée
-    # dans l'historique récent, même si le BOS n'est pas sur la dernière M1.
     h4_recent = h4_data.tail(H4_LOOKBACK)
     m15_recent = m15_data.tail(M15_LOOKBACK)
 
@@ -75,7 +67,7 @@ def generate_aura_flow_signal(index, history, timeframes):
     m1_recent = m1_data.tail(M1_LOOKBACK)
     current_price = float(history.iloc[-1]["close"])
 
-    # 1. Le biais et les zones H4 ne changent qu'à la clôture d'une H4.
+    # H4 bias and zones are refreshed only when the H4 frame changes.
     h4_key = _frame_key(h4_recent)
     if _H4_CACHE.get("key") != h4_key:
         _H4_CACHE["key"] = h4_key
@@ -83,48 +75,44 @@ def generate_aura_flow_signal(index, history, timeframes):
         _H4_CACHE["zones"] = detect_h4_zones(h4_recent)
 
     h4_bias = _H4_CACHE["bias"]
+    if h4_bias not in ("BULLISH", "BEARISH"):
+        return None
+
     matching_zones = [
         zone for zone in _H4_CACHE["zones"]
         if zone["bottom"] <= current_price <= zone["top"]
     ]
     price_in_h4_zone = bool(matching_zones)
 
-    if h4_bias not in ("BULLISH", "BEARISH"):
+    # M15 direction is independent from H4; do not derive it from an H4 reaction.
+    m15_result = analyze_m15(m15_recent)
+    m15_direction = m15_result.get("direction")
+    if m15_result.get("status") != "M15_CONFIRMED":
         return None
 
-    # 2. Routeur des deux chemins après réaction H4 confirmée.
-    routed = route_aura_flow_setups(
-        h4_data=h4_recent,
-        m15_data=m15_recent,
-        m1_data=m1_recent,
-        current_time=(
-            pd.to_datetime(m1_recent.iloc[-1]["time"])
-            + pd.Timedelta(minutes=1)
-        ),
+    # Apply the official no-trade rule before spending effort on M1 confirmation.
+    scenario_gate = select_scenario(
+        h4_bias=h4_bias,
+        m15_direction=m15_direction,
+        price_in_h4_zone=price_in_h4_zone
     )
-    if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
+    if scenario_gate["status"] == "NO_TRADE_H4_ZONE":
         return None
 
-    direction = routed["direction"]
-    setup_type = routed["setup"]
-    m1_sequence = routed["m1_sequence_data"]
-
-    # Le SL utilise tout l'historique M1 récent ; la séquence MSS/BOS
-    # utilise uniquement les bougies postérieures au sweep M15 du setup.
+    # M1 MSS -> BOS remains mandatory. The signal engine validates the sequence
+    # from actual M1 data; no synthetic MSS/BOS flags are supplied here.
     result = generate_signal(
         h4_bias=h4_bias,
-        m15_direction=direction,
+        m15_direction=m15_direction,
         price_in_h4_zone=price_in_h4_zone,
-        m15_sweep=routed["m15_setup"].get("liquidity_side"),
-        m1_mss=direction,
-        m1_bos=direction,
+        m15_sweep=m15_result.get("sweep"),
+        m1_mss=None,
+        m1_bos=None,
         entry=current_price,
         m1_data=m1_recent,
-        m1_sequence_data=m1_sequence,
+        m1_sequence_data=m1_recent,
         h4_data=h4_recent,
-        m15_data=m15_recent,
-        confirmed_direction=direction,
-        setup_type=setup_type,
+        m15_data=m15_recent
     )
 
     if result["status"] != "ENTRY_CONFIRMED":
@@ -137,14 +125,13 @@ def generate_aura_flow_signal(index, history, timeframes):
         "structural_target": result["structural_target"],
         "scenario": result["scenario"],
         "target_timeframe": result["target_timeframe"],
-        # Diagnostic context only: these fields do not alter signal decisions.
         "diagnostics": {
             "h4_bias": h4_bias,
-            "m15_direction": direction,
-            "setup": setup_type,
+            "m15_direction": m15_direction,
+            "m15_status": m15_result.get("status"),
+            "setup": "SCENARIO_A",
             "scenario": result["scenario"],
             "price_in_h4_zone": price_in_h4_zone,
-            "m15_sweep": routed["m15_setup"].get("liquidity_side"),
-            "m15_setup": routed.get("m15_setup")
+            "m15_sweep": m15_result.get("sweep")
         }
     }
