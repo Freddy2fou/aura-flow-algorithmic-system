@@ -108,5 +108,63 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         self.assertIsNone(result)
         generate.assert_not_called()
 
+    @patch.dict("os.environ", {
+        "AURA_FLOW_REQUIRE_H4_ALIGNMENT": "1",
+        "AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE": "1"
+    })
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.analyze_m15")
+    @patch("engine.aura_flow_strategy.detect_h4_zones")
+    @patch("engine.aura_flow_strategy.detect_h4_bias")
+    def test_aligned_outside_zone_filter_blocks_price_inside_zone(
+        self, bias, zones, m15, generate
+    ):
+        bias.return_value = {"bias": "BULLISH"}
+        zones.return_value = [{"bottom": 1990.0, "top": 2010.0}]
+        m15.return_value = {
+            "direction": "BULLISH",
+            "sweep": "SELL_SIDE",
+            "status": "M15_CONFIRMED",
+        }
+
+        result = generate_aura_flow_signal(0, self.history, self.frames)
+
+        self.assertIsNone(result)
+        generate.assert_not_called()
+
+    @patch.dict("os.environ", {
+        "AURA_FLOW_REQUIRE_H4_ALIGNMENT": "1",
+        "AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE": "1"
+    })
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.analyze_m15")
+    @patch("engine.aura_flow_strategy.detect_h4_zones")
+    @patch("engine.aura_flow_strategy.detect_h4_bias")
+    def test_aligned_outside_zone_filter_allows_price_outside_zone(
+        self, bias, zones, m15, generate
+    ):
+        bias.return_value = {"bias": "BULLISH"}
+        zones.return_value = [{"bottom": 1980.0, "top": 1990.0}]
+        m15.return_value = {
+            "direction": "BULLISH",
+            "sweep": "SELL_SIDE",
+            "status": "M15_CONFIRMED",
+        }
+        generate.return_value = {
+            "signal": "BUY",
+            "status": "ENTRY_CONFIRMED",
+            "stop_loss": 1995.0,
+            "structural_target": 2020.0,
+            "scenario": "M15_ALIGNED",
+            "target_timeframe": "H4",
+        }
+
+        result = generate_aura_flow_signal(0, self.history, self.frames)
+
+        self.assertEqual(result["direction"], "BUY")
+        self.assertFalse(result["diagnostics"]["outside_h4_zone_filter"])
+        self.assertTrue(result["diagnostics"]["h4_alignment_filter"])
+        generate.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()
