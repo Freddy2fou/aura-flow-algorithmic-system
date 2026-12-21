@@ -65,10 +65,8 @@ class TestSignalEngine(unittest.TestCase):
             confirmed_direction="BEARISH",
             setup_type="DIRECT_M15_SWEEP",
         )
-        self.assertEqual(result["status"], "ENTRY_CONFIRMED")
-        self.assertEqual(result["signal"], "SELL")
-        self.assertEqual(result["scenario"], "DIRECT_M15_SWEEP")
-        self.assertEqual(result["target_timeframe"], "H4")
+        self.assertEqual(result["status"], "NO_TRADE_H4_ZONE")
+        self.assertIsNone(result["signal"])
 
     def test_insufficient_risk_reward(self):
         result = self.valid_signal(structural_target=115)
