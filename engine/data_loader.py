@@ -109,7 +109,12 @@ def load_market_data(file_path, return_report=False):
     # Other supported sources use readable date/time strings.
     time_values = data["time"]
     numeric_time = pd.to_numeric(time_values, errors="coerce")
-    if (not pd.api.types.is_datetime64_any_dtype(time_values)\n            and numeric_time.notna().all() and len(numeric_time)\n            and numeric_time.abs().median() >= 1e11):
+    if (
+        not pd.api.types.is_datetime64_any_dtype(time_values)
+        and numeric_time.notna().all()
+        and len(numeric_time)
+        and numeric_time.abs().median() >= 1e11
+    ):
         data["time"] = pd.to_datetime(
             numeric_time,
             unit="ms",
