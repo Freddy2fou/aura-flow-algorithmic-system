@@ -8,6 +8,8 @@
 # M15 direction is provisionally detected by sweep + subsequent MSS.
 # All timeframe inputs must contain closed candles only.
 
+import os
+
 import pandas as pd
 
 from engine.h4_bias import detect_h4_bias
@@ -99,6 +101,14 @@ def generate_aura_flow_signal(index, history, timeframes):
     if scenario_gate["status"] == "NO_TRADE_H4_ZONE":
         return None
 
+    # Optional research filter: compare a strict H4-aligned variant without
+    # changing the default official Scenario A rules.
+    require_h4_alignment = os.getenv(
+        "AURA_FLOW_REQUIRE_H4_ALIGNMENT", "0"
+    ).strip().lower() in ("1", "true", "yes")
+    if require_h4_alignment and h4_bias != m15_direction:
+        return None
+
     # M1 MSS -> BOS remains mandatory. The signal engine validates the sequence
     # from actual M1 data; no synthetic MSS/BOS flags are supplied here.
     result = generate_signal(
@@ -132,6 +142,7 @@ def generate_aura_flow_signal(index, history, timeframes):
             "setup": "SCENARIO_A",
             "scenario": result["scenario"],
             "price_in_h4_zone": price_in_h4_zone,
-            "m15_sweep": m15_result.get("sweep")
+            "m15_sweep": m15_result.get("sweep"),
+            "h4_alignment_filter": require_h4_alignment
         }
     }
