@@ -115,8 +115,26 @@ def generate_aura_flow_signal(index, history, timeframes):
     if require_outside_h4_zone and price_in_h4_zone:
         return None
 
-    # M1 MSS -> BOS remains mandatory. The signal engine validates the sequence
-    # from actual M1 data; no synthetic MSS/BOS flags are supplied here.
+    # Le MSS/BOS M1 doit survenir APRES la clôture de la bougie M15
+    # qui a confirmé le sweep. Une séquence M1 antérieure au sweep ne peut
+    # donc jamais servir de confirmation pour cette configuration.
+    sweep_index = m15_result.get("sweep_index")
+    if sweep_index is None or sweep_index not in m15_recent.index:
+        return None
+
+    sweep_candle_time = pd.to_datetime(
+        m15_recent.loc[sweep_index, "time"]
+    )
+    m15_confirmation_time = sweep_candle_time + pd.Timedelta(minutes=15)
+    m1_sequence_recent = m1_recent[
+        pd.to_datetime(m1_recent["time"]) >= m15_confirmation_time
+    ]
+
+    if m1_sequence_recent.empty:
+        return None
+
+    # M1 MSS -> BOS remains mandatory. The signal engine validates the
+    # sequence on post-sweep M1 data; full M1 history remains available for SL.
     result = generate_signal(
         h4_bias=h4_bias,
         m15_direction=m15_direction,
@@ -126,7 +144,7 @@ def generate_aura_flow_signal(index, history, timeframes):
         m1_bos=None,
         entry=current_price,
         m1_data=m1_recent,
-        m1_sequence_data=m1_recent,
+        m1_sequence_data=m1_sequence_recent,
         h4_data=h4_recent,
         m15_data=m15_recent
     )
