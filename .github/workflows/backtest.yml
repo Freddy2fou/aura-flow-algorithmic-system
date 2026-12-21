@@ -2,7 +2,7 @@ name: AURA FLOW Backtest
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ on:
 jobs:
   backtest:
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 240
 
     steps:
       - name: Get repository
@@ -58,88 +58,60 @@ jobs:
             DAT_MT_XAUUSD_M1_2025_gap_context.csv
           if-no-files-found: warn
 
-      - name: Run A — baseline unchanged
+      - name: Run official AURA FLOW — standard gap handling
         timeout-minutes: 90
         env:
-          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "0"
           AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
           AURA_FLOW_INITIAL_BALANCE: "100000"
-          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_baseline_ledger.csv
-          AURA_FLOW_PROGRESS_PATH: aura_flow_A_progress.log
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_official_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_official_progress.log
         run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
-      - name: Upload A — baseline ledger
+      - name: Upload official strategy ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2025-baseline-ledger
-          path: aura_flow_xauusd_2025_baseline_ledger.csv
+          name: aura-flow-xauusd-2025-official-ledger
+          path: aura_flow_xauusd_2025_official_ledger.csv
           if-no-files-found: warn
 
-      - name: Upload A — progress report
+      - name: Upload official strategy progress
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2025-A-progress
-          path: aura_flow_A_progress.log
+          name: aura-flow-xauusd-2025-official-progress
+          path: aura_flow_official_progress.log
           if-no-files-found: warn
 
-      - name: Run B — require H4 alignment outside H4 zones
-        env:
-          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
-          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
-          AURA_FLOW_INITIAL_BALANCE: "100000"
-          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4-filtered_ledger.csv
-          AURA_FLOW_PROGRESS_PATH: aura_flow_B_progress.log
+      - name: Run official AURA FLOW — pre-gap liquidation sensitivity
         timeout-minutes: 90
-        run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
-
-      - name: Upload B — H4-filtered ledger
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: aura-flow-xauusd-2025-h4-filtered-ledger
-          path: aura_flow_xauusd_2025_h4-filtered_ledger.csv
-          if-no-files-found: warn
-
-      - name: Upload B — progress report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: aura-flow-xauusd-2025-B-progress
-          path: aura_flow_B_progress.log
-          if-no-files-found: warn
-
-      - name: Run B2 — H4 filter with pre-gap liquidation
         env:
-          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
           AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
           AURA_FLOW_INITIAL_BALANCE: "100000"
           AURA_FLOW_CLOSE_BEFORE_GAP: "1"
-          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4-pre-gap_ledger.csv
-          AURA_FLOW_PROGRESS_PATH: aura_flow_B2_progress.log
-        timeout-minutes: 90
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_pre_gap_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_pre_gap_progress.log
         run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
-      - name: Upload B2 — pre-gap ledger
+      - name: Upload pre-gap ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2025-h4-pre-gap-ledger
-          path: aura_flow_xauusd_2025_h4-pre-gap_ledger.csv
+          name: aura-flow-xauusd-2025-pre-gap-ledger
+          path: aura_flow_xauusd_2025_pre_gap_ledger.csv
           if-no-files-found: warn
 
-      - name: Upload B2 — progress report
+      - name: Upload pre-gap progress
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2025-B2-progress
-          path: aura_flow_B2_progress.log
+          name: aura-flow-xauusd-2025-pre-gap-progress
+          path: aura_flow_pre_gap_progress.log
           if-no-files-found: warn
 
       - name: Generate strategy context diagnostics
         if: success()
-        run: python analyze_strategy_performance.py --input BASELINE aura_flow_xauusd_2025_baseline_ledger.csv --input H4_FILTER aura_flow_xauusd_2025_h4-filtered_ledger.csv --input H4_FILTER_PRE_GAP aura_flow_xauusd_2025_h4-pre-gap_ledger.csv
+        run: python analyze_strategy_performance.py --input OFFICIAL_STANDARD_GAP aura_flow_xauusd_2025_official_ledger.csv --input OFFICIAL_PRE_GAP aura_flow_xauusd_2025_pre_gap_ledger.csv
 
       - name: Upload strategy context diagnostics
         if: always()
@@ -153,9 +125,8 @@ jobs:
         if: success()
         run: |
           python analyze_cost_sensitivity.py \
-            aura_flow_xauusd_2025_baseline_ledger.csv \
-            aura_flow_xauusd_2025_h4-filtered_ledger.csv \
-            aura_flow_xauusd_2025_h4-pre-gap_ledger.csv \
+            aura_flow_xauusd_2025_official_ledger.csv \
+            aura_flow_xauusd_2025_pre_gap_ledger.csv \
             --spread-prices 0.32 0.50 0.75 1.00
 
       - name: Upload indicative spread sensitivity
