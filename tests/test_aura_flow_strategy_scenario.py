@@ -10,6 +10,7 @@ from engine.aura_flow_strategy import (
 
 
 class TestStrategyScenarioIntegration(unittest.TestCase):
+    """Official rules plus isolated optional research filters."""
     def setUp(self):
         reset_strategy_cache()
         self.history = pd.DataFrame({"close": [2000.0]})
