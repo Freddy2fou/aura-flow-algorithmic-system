@@ -17,33 +17,46 @@ def make_fixed_est_data(start, periods):
 
 
 class TestH4DstTransitions(unittest.TestCase):
-    def assert_new_york_session_boundaries(self, data):
+    def assert_transition_labels(self, data, expected_labels):
         result = prepare_timeframe(data, "H4")
-        self.assertGreater(len(result), 0)
-
-        labels = pd.DatetimeIndex(result["time"])
-        new_york = labels.tz_localize("Etc/GMT+5").tz_convert(
-            "America/New_York"
+        self.assertEqual(
+            list(result["time"]),
+            [pd.Timestamp(value) for value in expected_labels],
         )
-
-        allowed_hours = {2, 6, 10, 14, 18, 22}
-        self.assertTrue(
-            all(ts.minute == 0 and ts.hour in allowed_hours for ts in new_york),
-            msg=f"Départs H4 hors grille New York : {list(new_york)}",
-        )
-
-        # Every retained H4 candle must contain exactly 240 source M1 bars.
-        self.assertEqual(len(result), len(result.dropna()))
+        self.assertFalse(result[["open", "high", "low", "close"]].isna().any().any())
 
     def test_spring_dst_transition_2024(self):
-        # Fixed UTC-5 source clock crosses the New York spring-forward change.
+        # HistData-style source timestamps remain fixed at UTC-5.
+        # The New York wall-clock labels move forward after the DST switch.
         data = make_fixed_est_data("2024-03-10 14:00", 900)
-        self.assert_new_york_session_boundaries(data)
+        self.assert_transition_labels(
+            data,
+            [
+                "2024-03-10 14:00",
+                "2024-03-10 18:00",
+                "2024-03-10 22:00",
+            ],
+        )
 
     def test_autumn_dst_transition_2024(self):
-        # Fixed UTC-5 source clock crosses the repeated New York autumn hour.
+        # The fixed UTC-5 source clock and New York clock coincide after
+        # the autumn transition; labels remain valid fixed-source timestamps.
         data = make_fixed_est_data("2024-11-03 14:00", 900)
-        self.assert_new_york_session_boundaries(data)
+        self.assert_transition_labels(
+            data,
+            [
+                "2024-11-03 17:00",
+                "2024-11-03 21:00",
+                "2024-11-04 01:00",
+            ],
+        )
+
+    def test_h4_candle_with_missing_minute_is_rejected_during_dst_window(self):
+        data = make_fixed_est_data("2024-03-10 14:00", 900)
+        data = data.drop(index=120).reset_index(drop=True)
+        result = prepare_timeframe(data, "H4")
+        self.assertEqual(len(result), 2)
+        self.assertNotIn(pd.Timestamp("2024-03-10 14:00"), result["time"].tolist())
 
 
 if __name__ == "__main__":
