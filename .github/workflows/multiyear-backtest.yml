@@ -1,4 +1,4 @@
-name: AURA FLOW — XAUUSD multi-year backtest 2020-2024
+name: AURA FLOW — H4 aligned outside-zone 2020-2024 research
 
 on:
   workflow_dispatch:
@@ -94,8 +94,10 @@ jobs:
         env:
           AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
           AURA_FLOW_INITIAL_BALANCE: "100000"
-          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2020_2024_official_ledger.csv
-          AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2020_2024_progress.log
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
+          AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE: "1"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_progress.log
         run: python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv
 
       - name: Generate annual performance summary
@@ -105,7 +107,7 @@ jobs:
           import json
           import pandas as pd
 
-          ledger_path = Path("aura_flow_xauusd_2020_2024_official_ledger.csv")
+          ledger_path = Path("aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_ledger.csv")
           if not ledger_path.is_file():
               raise SystemExit("Journal du backtest absent.")
           trades = pd.read_csv(ledger_path)
@@ -151,7 +153,7 @@ jobs:
               "execution_costs": "historical spread/slippage not available; commission per current config only",
               "annual_results": rows,
           }
-          Path("aura_flow_xauusd_2020_2024_annual_summary.json").write_text(
+          Path("aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_annual_summary.json").write_text(
               json.dumps(summary, indent=2), encoding="utf-8"
           )
           print(json.dumps(summary, indent=2))
@@ -159,22 +161,22 @@ jobs:
 
       - name: Calculate illustrative spread-cost sensitivity (not historical broker spreads)
         run: |
-          python engine/cost_sensitivity.py
-          test -s aura_flow_xauusd_2020_2024_cost_sensitivity.json
-          test -s aura_flow_xauusd_2020_2024_cost_sensitivity.csv
+          python engine/cost_sensitivity.py --ledger aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_ledger.csv --json aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.json --csv aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.csv
+          test -s aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.json
+          test -s aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.csv
 
       - name: Upload multi-year raw data, normalized data and results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2020-2024-backtest
+          name: aura-flow-xauusd-2020-2024-h4-aligned-outside-zone
           path: |
             download/xauusd-m1-bid-2020-01-01-2025-01-01.csv
             download/xauusd-m1-2020-2024-engine-clock.csv
-            aura_flow_xauusd_2020_2024_official_ledger.csv
-            aura_flow_xauusd_2020_2024_annual_summary.json
-            aura_flow_xauusd_2020_2024_cost_sensitivity.json
-            aura_flow_xauusd_2020_2024_cost_sensitivity.csv
-            aura_flow_xauusd_2020_2024_progress.log
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_ledger.csv
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_annual_summary.json
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.json
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.csv
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_progress.log
           if-no-files-found: warn
           retention-days: 30
