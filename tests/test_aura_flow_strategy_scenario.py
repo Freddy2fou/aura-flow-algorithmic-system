@@ -1,0 +1,91 @@
+import unittest
+from unittest.mock import patch
+
+import pandas as pd
+
+from engine.aura_flow_strategy import (
+    generate_aura_flow_signal,
+    reset_strategy_cache,
+)
+
+
+class TestStrategyScenarioIntegration(unittest.TestCase):
+    def setUp(self):
+        reset_strategy_cache()
+        self.history = pd.DataFrame({"close": [2000.0]})
+        self.h4 = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
+            "high": [2010.0, 2012.0, 2015.0],
+            "low": [1990.0, 1992.0, 1995.0],
+            "close": [2005.0, 2008.0, 2010.0],
+        })
+        self.m15 = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=3, freq="15min"),
+            "high": [2002.0, 2004.0, 2003.0],
+            "low": [1998.0, 1999.0, 1997.0],
+            "close": [2000.0, 2001.0, 1999.0],
+        })
+        self.m1 = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=4, freq="min"),
+            "high": [2001.0, 2002.0, 2003.0, 2004.0],
+            "low": [1999.0, 2000.0, 2001.0, 2002.0],
+            "close": [2000.0, 2001.0, 2002.0, 2003.0],
+        })
+        self.frames = {"H4": self.h4, "M15": self.m15, "M1": self.m1}
+
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.analyze_m15")
+    @patch("engine.aura_flow_strategy.detect_h4_zones")
+    @patch("engine.aura_flow_strategy.detect_h4_bias")
+    def test_opposed_inside_h4_zone_blocks_before_m1_signal_engine(
+        self, bias, zones, m15, generate
+    ):
+        bias.return_value = {"bias": "BULLISH"}
+        zones.return_value = [{"bottom": 1990.0, "top": 2010.0}]
+        m15.return_value = {
+            "direction": "BEARISH",
+            "sweep": "BUY_SIDE",
+            "status": "M15_CONFIRMED",
+        }
+
+        result = generate_aura_flow_signal(0, self.history, self.frames)
+
+        self.assertIsNone(result)
+        generate.assert_not_called()
+
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.analyze_m15")
+    @patch("engine.aura_flow_strategy.detect_h4_zones")
+    @patch("engine.aura_flow_strategy.detect_h4_bias")
+    def test_opposed_outside_zone_passes_real_m15_direction(
+        self, bias, zones, m15, generate
+    ):
+        bias.return_value = {"bias": "BULLISH"}
+        zones.return_value = []
+        m15.return_value = {
+            "direction": "BEARISH",
+            "sweep": "BUY_SIDE",
+            "status": "M15_CONFIRMED",
+        }
+        generate.return_value = {
+            "signal": "SELL",
+            "status": "ENTRY_CONFIRMED",
+            "stop_loss": 2005.0,
+            "structural_target": 1985.0,
+            "scenario": "M15_INDEPENDENT",
+            "target_timeframe": "M15",
+        }
+
+        result = generate_aura_flow_signal(0, self.history, self.frames)
+
+        self.assertEqual(result["direction"], "SELL")
+        self.assertEqual(result["diagnostics"]["m15_direction"], "BEARISH")
+        kwargs = generate.call_args.kwargs
+        self.assertEqual(kwargs["m15_direction"], "BEARISH")
+        self.assertNotIn("confirmed_direction", kwargs)
+        self.assertEqual(kwargs["m1_mss"], None)
+        self.assertEqual(kwargs["m1_bos"], None)
+
+
+if __name__ == "__main__":
+    unittest.main()
