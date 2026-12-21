@@ -87,5 +87,26 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         self.assertEqual(kwargs["m1_bos"], None)
 
 
+    @patch.dict("os.environ", {"AURA_FLOW_REQUIRE_H4_ALIGNMENT": "1"})
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.analyze_m15")
+    @patch("engine.aura_flow_strategy.detect_h4_zones")
+    @patch("engine.aura_flow_strategy.detect_h4_bias")
+    def test_optional_h4_alignment_filter_blocks_countertrend(
+        self, bias, zones, m15, generate
+    ):
+        bias.return_value = {"bias": "BULLISH"}
+        zones.return_value = []
+        m15.return_value = {
+            "direction": "BEARISH",
+            "sweep": "BUY_SIDE",
+            "status": "M15_CONFIRMED",
+        }
+
+        result = generate_aura_flow_signal(0, self.history, self.frames)
+
+        self.assertIsNone(result)
+        generate.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
