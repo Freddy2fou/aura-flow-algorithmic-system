@@ -26,15 +26,18 @@ def validate_scenario(
     m1_mss,
     m1_bos,
     m1_mss_closed,
-    m1_bos_closed
+    m1_bos_closed,
+    price_in_h4_zone=False
 ):
-    """Validate M1 confirmation for an allowed Scenario A direction."""
+    """Validate M1 confirmation and the H4-zone no-trade condition."""
 
     expected_scenario = determine_scenario(
-        h4_bias, m15_direction, price_in_h4_zone=False
+        h4_bias,
+        m15_direction,
+        price_in_h4_zone=price_in_h4_zone
     )
 
-    if scenario == "NO_TRADE_H4_ZONE":
+    if expected_scenario == "NO_TRADE_H4_ZONE":
         return False
 
     if scenario not in ("M15_ALIGNED", "M15_INDEPENDENT"):
