@@ -157,6 +157,12 @@ jobs:
           print(json.dumps(summary, indent=2))
           PY
 
+      - name: Calculate illustrative spread-cost sensitivity (not historical broker spreads)
+        run: |
+          python engine/cost_sensitivity.py
+          test -s aura_flow_xauusd_2020_2024_cost_sensitivity.json
+          test -s aura_flow_xauusd_2020_2024_cost_sensitivity.csv
+
       - name: Upload multi-year raw data, normalized data and results
         if: always()
         uses: actions/upload-artifact@v4
@@ -167,6 +173,8 @@ jobs:
             download/xauusd-m1-2020-2024-engine-clock.csv
             aura_flow_xauusd_2020_2024_official_ledger.csv
             aura_flow_xauusd_2020_2024_annual_summary.json
+            aura_flow_xauusd_2020_2024_cost_sensitivity.json
+            aura_flow_xauusd_2020_2024_cost_sensitivity.csv
             aura_flow_xauusd_2020_2024_progress.log
           if-no-files-found: warn
           retention-days: 30
