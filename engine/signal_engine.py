@@ -27,18 +27,33 @@ def generate_signal(
     setup_type=None
 ):
 
-    # 1. Vérifier la séquence MSS puis BOS sur M1
+    # 1. La direction ne peut jamais contourner les règles H4/M15.
+    if h4_bias not in ("BULLISH", "BEARISH") or m15_direction not in ("BULLISH", "BEARISH"):
+        return {
+            "signal": None,
+            "status": "WAIT",
+            "reason": "Biais H4 ou direction M15 invalide."
+        }
+
+    if h4_bias != m15_direction and price_in_h4_zone:
+        return {
+            "signal": None,
+            "status": "NO_TRADE_H4_ZONE",
+            "reason": "H4 et M15 sont opposés dans une zone H4 : aucun trade."
+        }
+
+    official_direction = m15_direction
+    if confirmed_direction is not None and confirmed_direction != official_direction:
+        return {
+            "signal": None,
+            "status": "CONFIRMED_DIRECTION_CONFLICT",
+            "reason": "La direction fournie contredit les règles officielles H4/M15."
+        }
+
+    # 2. Vérifier la séquence MSS puis BOS sur M1.
     if m1_data is not None:
 
-        direction = (
-            confirmed_direction
-            if confirmed_direction is not None
-            else (
-                h4_bias
-                if price_in_h4_zone and m15_direction != h4_bias
-                else m15_direction
-            )
-        )
+        direction = official_direction
 
         if direction not in ("BULLISH", "BEARISH"):
             sequence_valid = False
