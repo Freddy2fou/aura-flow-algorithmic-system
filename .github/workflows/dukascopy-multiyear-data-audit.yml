@@ -5,6 +5,9 @@ on:
   push:
     paths:
       - ".github/workflows/dukascopy-multiyear-data-audit.yml"
+      - "engine/data_loader.py"
+      - "engine/data_validation.py"
+      - "tests/test_dukascopy_csv.py"
 
 permissions:
   contents: read
@@ -36,6 +39,10 @@ jobs:
         run: |
           npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv -v
           find download -maxdepth 2 -type f -name "*.csv" -print
+
+      - name: Run loader regression tests
+        run: |
+          python -m unittest tests.test_dukascopy_csv -v
 
       - name: Validate downloaded data with AURA FLOW loader
         run: |
