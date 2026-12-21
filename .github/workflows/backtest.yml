@@ -192,3 +192,81 @@ jobs:
           name: aura-flow-xauusd-2025-hfm-spread-sensitivity
           path: aura_flow_hfm_spread_sensitivity.csv
           if-no-files-found: warn
+
+
+  multiyear-data-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download XAUUSD M1 from Dukascopy (2020–2024)
+        run: |
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv -v
+          find download -maxdepth 2 -type f -name "*.csv" -print
+
+      - name: Validate downloaded data with AURA FLOW loader
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import pandas as pd
+          from engine.data_loader import load_market_data
+          from engine.data_validation import validate_market_data
+
+          files = sorted(Path("download").glob("*.csv"))
+          if len(files) != 1:
+              raise SystemExit(
+                  f"Expected exactly one Dukascopy CSV, found {len(files)}: "
+                  f"{[str(p) for p in files]}"
+              )
+
+          source = files[0]
+          data, report = load_market_data(str(source), return_report=True)
+          validation = validate_market_data(data)
+          if not validation["valid"]:
+              raise SystemExit(json.dumps(validation, indent=2, default=str))
+
+          timestamps = pd.to_datetime(data["time"])
+          summary = {
+              "source": str(source),
+              "rows": len(data),
+              "first_timestamp": str(timestamps.min()),
+              "last_timestamp": str(timestamps.max()),
+              "calendar_years": sorted(timestamps.dt.year.unique().tolist()),
+              "loader_report": report,
+              "validation": validation,
+              "source_columns": pd.read_csv(source, nrows=0).columns.tolist()
+          }
+          Path("dukascopy_xauusd_m1_2020_2024_audit.json").write_text(
+              json.dumps(summary, indent=2, default=str),
+              encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2, default=str))
+          PY
+
+      - name: Upload raw data and audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dukascopy-xauusd-m1-2020-2024-data-audit
+          path: |
+            download/*.csv
+            dukascopy_xauusd_m1_2020_2024_audit.json
+          if-no-files-found: error
+          retention-days: 14
