@@ -88,6 +88,28 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         self.assertEqual(result["setup"], "D2_M15_POI_M1")
         self.assertEqual(poi.call_args.kwargs["after_time"], bos_close)
 
+    def test_sequence_keeps_prior_ohlc_but_clears_prior_structure(self):
+        data = pd.DataFrame({
+            "time": pd.to_datetime([
+                "2025-01-01 10:00", "2025-01-01 10:01",
+                "2025-01-01 10:02",
+            ]),
+            "high": [10.0, 11.0, 12.0],
+            "low": [9.0, 8.0, 7.0],
+            "close": [9.5, 8.5, 7.5],
+            "mss": ["BULLISH", None, "BEARISH"],
+            "bos": [None, "BULLISH", None],
+        })
+        sequence = _closed_m1_sequence(
+            data, pd.Timestamp("2025-01-01 10:02"),
+            include_boundary=True, preserve_sweep_context=True,
+        )
+        self.assertEqual(len(sequence), 3)
+        self.assertEqual(sequence.iloc[0]["high"], 10.0)
+        self.assertIsNone(sequence.iloc[0]["mss"])
+        self.assertIsNone(sequence.iloc[1]["bos"])
+        self.assertEqual(sequence.iloc[2]["mss"], "BEARISH")
+
     def test_m1_sweep_boundary_can_be_included_for_sequence_validation(self):
         data = pd.DataFrame({
             "time": pd.to_datetime([
