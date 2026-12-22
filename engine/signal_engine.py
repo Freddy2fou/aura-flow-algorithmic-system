@@ -104,7 +104,8 @@ def generate_signal(
                 m1_bos = direction
 
     else:
-        sequence_valid = m1_sequence_valid is True
+        # Aucun booléen externe ne peut remplacer la preuve OHLC du sweep M1.
+        sequence_valid = False
 
     if not sequence_valid:
         return {
