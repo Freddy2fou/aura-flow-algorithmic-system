@@ -29,6 +29,28 @@ class TestM1SweepMssBosSequence(unittest.TestCase):
             validate_m1_sweep_mss_bos_sequence(data, "BEARISH", swing_lookback=1)
         )
 
+    def test_pre_poi_sweep_cannot_validate_post_poi_m1_sequence(self):
+        data = pd.DataFrame({
+            "time": pd.date_range("2025-01-01 10:00", periods=7, freq="min"),
+            "high": [10, 9, 10, 9, 11, 12, 13],
+            "low": [7, 5, 6, 4, 7, 8, 9],
+            "close": [8, 6, 8, 6, 10, 11, 12],
+            "mss": [None, None, None, None, "BULLISH", None, None],
+            "bos": [None, None, None, None, None, None, "BULLISH"],
+        })
+        self.assertTrue(
+            validate_m1_sweep_mss_bos_sequence(
+                data, "BULLISH", swing_lookback=1,
+                sweep_after_time=pd.Timestamp("2025-01-01 10:03"),
+            )
+        )
+        self.assertFalse(
+            validate_m1_sweep_mss_bos_sequence(
+                data, "BULLISH", swing_lookback=1,
+                sweep_after_time=pd.Timestamp("2025-01-01 10:04"),
+            )
+        )
+
     def test_mss_bos_without_directional_sweep_is_rejected(self):
         data = pd.DataFrame({
             "high": [10, 9, 10, 9, 11, 12, 13],
