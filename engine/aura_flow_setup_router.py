@@ -175,13 +175,17 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
             )
             mss_positions = [
                 i for i, value in enumerate(structure["mss"])
-                if value == direction
+                if value in ("BULLISH", "BEARISH")
                 and closed.iloc[i]["close_time"] > pd.to_datetime(h4_close)
             ]
             if not mss_positions:
                 return {"status": "WAIT_FOR_M15_MSS", "variant": variant,
                         "direction": direction, "reaction": reaction}
             mss_pos = mss_positions[-1]
+            if structure.iloc[mss_pos]["mss"] != direction:
+                return {"status": "WAIT_FOR_M15_MSS", "variant": variant,
+                        "direction": direction, "reaction": reaction,
+                        "last_mss": structure.iloc[mss_pos]["mss"]}
             event_close = closed.iloc[mss_pos]["close_time"]
             m15_event = {"mss_position": mss_pos,
                          "mss_time": closed.iloc[mss_pos]["time"],
