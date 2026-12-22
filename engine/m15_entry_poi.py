@@ -29,6 +29,8 @@ def detect_m15_entry_poi(m15_data, direction, after_time, swing_lookback=2,
         data = data[data["close_time"] <= pd.to_datetime(current_time)]
     data = data.reset_index(drop=True)
     event_close = pd.to_datetime(after_time)
+    if not (data["close_time"] > event_close).any():
+        return {"status": "WAIT_FOR_POST_EVENT_CANDLES"}
     event_positions = [i for i in range(len(data))
                        if data.iloc[i]["close_time"] <= event_close]
     if not event_positions:
