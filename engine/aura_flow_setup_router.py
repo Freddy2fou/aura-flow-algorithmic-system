@@ -240,6 +240,34 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
             "m1_sequence_data": sequence,
         }
 
+    if variant == "D3":
+        direct = detect_m15_direct_sweep(
+            m15_data, direction, h4_reaction_confirmed=True,
+            after_time=h4_close, swing_lookback=swing_lookback,
+        )
+        if direct.get("status") != "M15_DIRECT_SWEEP_CONFIRMED":
+            return {"status": direct.get("status", "WAIT_FOR_M15_LIQUIDITY_SWEEP"),
+                    "variant": variant, "direction": direction,
+                    "reaction": reaction, "m15_setup": direct}
+        sequence = _closed_m1_sequence(
+            m1_data, direct["sweep_close_time"], current_time,
+            preserve_sweep_context=True,
+        )
+        if not _m1_confirms(
+            sequence, direction,
+            sweep_after_time=direct["sweep_close_time"],
+        ):
+            return {"status": "WAIT_FOR_M1_SEQUENCE", "variant": variant,
+                    "direction": direction, "reaction": reaction,
+                    "m15_setup": direct}
+        return {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": "D3_DIRECT_M15_SWEEP_M1",
+            "variant": variant, "direction": direction,
+            "reaction": reaction, "m15_setup": direct,
+            "m1_sequence_data": sequence,
+        }
+
     # Chemin continuation : MSS M15 → retracement → BOS distinct → retour
     # Fibonacci → sweep M1 dans le POI → MSS + BOS distincts sur M1.
     continuation = detect_m15_mss_retracement_bos(
