@@ -227,6 +227,9 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
                 "router_status": routed.get("status"),
                 "router_setup": routed.get("setup"),
                 "price_in_h4_zone": price_in_h4_zone,
+                "h4_alignment_filter": require_h4_alignment,
+                "outside_h4_zone_filter": require_outside_h4_zone,
+                "inside_h4_zone_filter": require_inside_h4_zone,
             },
         }
 
