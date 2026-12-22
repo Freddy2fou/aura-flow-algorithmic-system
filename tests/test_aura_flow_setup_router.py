@@ -26,8 +26,12 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         inclusive = _closed_m1_sequence(
             data, boundary, include_boundary=True
         )
-        self.assertEqual(len(exclusive), 0)
-        self.assertEqual(len(inclusive), 1)
+        self.assertEqual(len(exclusive), 1)
+        self.assertEqual(len(inclusive), 2)
+        self.assertEqual(
+            exclusive.iloc[0]["time"],
+            boundary,
+        )
         self.assertEqual(
             inclusive.iloc[0]["time"],
             boundary - pd.Timedelta(minutes=1),
