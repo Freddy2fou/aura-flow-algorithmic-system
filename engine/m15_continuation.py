@@ -154,16 +154,20 @@ def detect_m15_mss_retracement_bos(
         "bos_time": data.iloc[bos_position]["time"],
         "bos_close_time": data.iloc[bos_position]["close_time"],
         "fibonacci": fib,
-        # Zone directionnelle Premium/Discount autour de l'équilibre 0.50.
-        # BUY : zone sous l'équilibre (Discount), entre les niveaux 0.50 et 0.618.
-        # SELL : zone au-dessus de l'équilibre (Premium), entre les niveaux 0.50 et 0.618.
+        # Le POI couvre le demi-range directionnel complet, sans plafond 0.618.
+        # BUY : du swing bas d'ancrage jusqu'à juste sous l'équilibre.
+        # SELL : juste au-dessus de l'équilibre jusqu'au swing haut d'ancrage.
         "equilibrium": fib["0.5"],
         "fibonacci_zone": {
-            "bottom": min(fib["0.5"], fib["0.618"]),
-            # Equilibrium 0.50 is excluded from the entry zone.
-            "top": max(fib["0.5"], fib["0.618"]) - max(abs(span) * 1e-9, 1e-9),
+            "bottom": (
+                anchor_price if direction == "BULLISH"
+                else fib["0.5"] + max(abs(span) * 1e-9, 1e-9)
+            ),
+            "top": (
+                fib["0.5"] - max(abs(span) * 1e-9, 1e-9)
+                if direction == "BULLISH" else anchor_price
+            ),
             "side": "DISCOUNT" if direction == "BULLISH" else "PREMIUM",
-            "lower_fib": 0.5,
-            "upper_fib": 0.618,
+            "equilibrium_excluded": True,
         },
     }
