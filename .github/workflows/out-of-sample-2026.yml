@@ -2,6 +2,9 @@ name: AURA FLOW — Out-of-sample 2026 comparison
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/out-of-sample-2026.yml"
 
 permissions:
   contents: read
