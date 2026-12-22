@@ -159,8 +159,8 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
         }
 
     # D1 : MSS M15 seul, puis POI distinct (FVG OU raid) et retest.
-    # D2 : MSS -> retracement -> BOS M15, puis nouveau POI et retest.
-    if variant in ("D1", "D2"):
+    # D2/B/C/A aligné : MSS -> retracement -> BOS M15, puis nouveau POI.
+    if variant in ("A", "B", "C", "D1", "D2"):
         m15 = m15_data.copy().reset_index(drop=True)
         m15["time"] = pd.to_datetime(m15["time"])
         m15["close_time"] = m15["time"] + pd.Timedelta(minutes=15)
