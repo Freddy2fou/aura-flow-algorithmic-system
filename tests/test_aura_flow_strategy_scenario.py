@@ -54,12 +54,13 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         self.assertIsNone(result)
         generate.assert_not_called()
 
+    @patch("engine.aura_flow_strategy.route_aura_flow_setups")
     @patch("engine.aura_flow_strategy.generate_signal")
     @patch("engine.aura_flow_strategy.analyze_m15")
     @patch("engine.aura_flow_strategy.detect_h4_zones")
     @patch("engine.aura_flow_strategy.detect_h4_bias")
     def test_opposed_outside_zone_passes_real_m15_direction(
-        self, bias, zones, m15, generate
+        self, route, bias, zones, m15, generate
     ):
         bias.return_value = {"bias": "BULLISH"}
         zones.return_value = []
@@ -77,13 +78,19 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "target_timeframe": "M15",
         }
 
+        route.return_value = {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": "A_M15_POI_M1",
+            "direction": m15.return_value.get("direction", "BULLISH"),
+            "m1_sequence_data": self.m1,
+        }
         result = generate_aura_flow_signal(0, self.history, self.frames)
 
         self.assertEqual(result["direction"], "SELL")
         self.assertEqual(result["diagnostics"]["m15_direction"], "BEARISH")
         kwargs = generate.call_args.kwargs
         self.assertEqual(kwargs["m15_direction"], "BEARISH")
-        self.assertNotIn("confirmed_direction", kwargs)
+        self.assertEqual(kwargs["confirmed_direction"], "BEARISH")
         self.assertEqual(kwargs["m1_mss"], None)
         self.assertEqual(kwargs["m1_bos"], None)
 
@@ -137,12 +144,13 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         "AURA_FLOW_REQUIRE_H4_ALIGNMENT": "1",
         "AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE": "1"
     })
+    @patch("engine.aura_flow_strategy.route_aura_flow_setups")
     @patch("engine.aura_flow_strategy.generate_signal")
     @patch("engine.aura_flow_strategy.analyze_m15")
     @patch("engine.aura_flow_strategy.detect_h4_zones")
     @patch("engine.aura_flow_strategy.detect_h4_bias")
     def test_aligned_outside_zone_filter_allows_price_outside_zone(
-        self, bias, zones, m15, generate
+        self, route, bias, zones, m15, generate
     ):
         bias.return_value = {"bias": "BULLISH"}
         zones.return_value = [{"bottom": 1980.0, "top": 1990.0}]
@@ -160,6 +168,12 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "target_timeframe": "H4",
         }
 
+        route.return_value = {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": "A_M15_POI_M1",
+            "direction": m15.return_value.get("direction", "BULLISH"),
+            "m1_sequence_data": self.m1,
+        }
         result = generate_aura_flow_signal(0, self.history, self.frames)
 
         self.assertEqual(result["direction"], "BUY")
@@ -171,12 +185,13 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         "AURA_FLOW_REQUIRE_H4_ALIGNMENT": "1",
         "AURA_FLOW_REQUIRE_INSIDE_H4_ZONE": "1"
     })
+    @patch("engine.aura_flow_strategy.route_aura_flow_setups")
     @patch("engine.aura_flow_strategy.generate_signal")
     @patch("engine.aura_flow_strategy.analyze_m15")
     @patch("engine.aura_flow_strategy.detect_h4_zones")
     @patch("engine.aura_flow_strategy.detect_h4_bias")
     def test_aligned_inside_zone_filter_allows_price_inside_zone(
-        self, bias, zones, m15, generate
+        self, route, bias, zones, m15, generate
     ):
         bias.return_value = {"bias": "BULLISH"}
         zones.return_value = [{"bottom": 1990.0, "top": 2010.0}]
@@ -194,6 +209,12 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "target_timeframe": "H4",
         }
 
+        route.return_value = {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": "A_M15_POI_M1",
+            "direction": m15.return_value.get("direction", "BULLISH"),
+            "m1_sequence_data": self.m1,
+        }
         result = generate_aura_flow_signal(0, self.history, self.frames)
 
         self.assertEqual(result["direction"], "BUY")
