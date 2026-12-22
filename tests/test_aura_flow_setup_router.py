@@ -206,7 +206,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             variant="D3", current_time=pd.Timestamp("2025-01-01 10:04"),
         )
         self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
-        self.assertEqual(result["setup"], "DIRECT_M15_SWEEP")
+        self.assertEqual(result["setup"], "D3_DIRECT_M15_SWEEP_M1")
         direct.assert_called_once()
 
     @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
