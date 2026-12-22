@@ -79,7 +79,12 @@ def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
     data = m1_data.copy().reset_index(drop=True)
     data["time"] = pd.to_datetime(data["time"])
     data["close_time"] = data["time"] + pd.Timedelta(minutes=1)
+    if current_time is not None:
+        data = data[data["close_time"] <= pd.to_datetime(current_time)].reset_index(drop=True)
+    if data.empty:
+        return None
     # Les niveaux de liquidité peuvent s'être formés avant le retour dans le POI.
+    # La détection elle-même ne voit que des bougies déjà clôturées.
     sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
     mask = data["close_time"] > pd.to_datetime(poi_touch_close)
     if current_time is not None:
