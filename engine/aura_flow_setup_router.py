@@ -9,13 +9,17 @@ from engine.liquidity_sweep import detect_liquidity_sweeps
 from engine.structure_sequence import validate_m1_sweep_mss_bos_sequence
 
 
-def _closed_m1_sequence(m1_data, after_time, current_time=None):
+def _closed_m1_sequence(m1_data, after_time, current_time=None, include_boundary=False):
     if m1_data is None or m1_data.empty or "time" not in m1_data.columns:
         return m1_data.iloc[0:0].copy() if m1_data is not None else None
     data = m1_data.copy()
     data["time"] = pd.to_datetime(data["time"])
     data["close_time"] = data["time"] + pd.Timedelta(minutes=1)
-    mask = data["close_time"] > pd.to_datetime(after_time)
+    boundary = pd.to_datetime(after_time)
+    mask = (
+        data["close_time"] >= boundary
+        if include_boundary else data["close_time"] > boundary
+    )
     if current_time is not None:
         mask &= data["close_time"] <= pd.to_datetime(current_time)
     return data.loc[mask].copy()
@@ -112,8 +116,11 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                 current_time=current_time, swing_lookback=swing_lookback,
             )
             if sweep is not None:
+                # Inclure la bougie qui porte le sweep M1 : la séquence
+                # validée doit prouver sweep → MSS → BOS, pas seulement MSS/BOS.
                 sequence = _closed_m1_sequence(
-                    m1_data, sweep["sweep_close_time"], current_time
+                    m1_data, sweep["sweep_close_time"], current_time,
+                    include_boundary=True,
                 )
                 if _m1_confirms(sequence, direction):
                     return {
