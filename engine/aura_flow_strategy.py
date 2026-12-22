@@ -93,9 +93,9 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
     m15_result = analyze_m15(m15_recent)
     m15_direction = m15_result.get("direction")
     accepted_m15_statuses = {"M15_CONFIRMED", "M15_BOS_CONFIRMED"}
-    if variant == "D3":
-        # D3 n'exige pas MSS/BOS M15 : le contexte directionnel reste H4,
-        # puis le routeur exige le sweep direct M15 après réaction H4.
+    if variant in ("B", "C", "D1", "D2", "D3"):
+        # Ces variantes sont alignées par définition. Le routeur confirme
+        # ensuite le setup M15 précis; aucun sweep/MSS synthétique n'est ajouté.
         m15_direction = h4_bias
     elif m15_result.get("status") not in accepted_m15_statuses:
         return None
@@ -185,7 +185,7 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
             },
         }
 
-    if variant in ("D1", "D2", "D3"):
+    if variant in ("A", "B", "C", "D1", "D2", "D3"):
         routed = route_aura_flow_setups(
             h4_recent, m15_recent, m1_recent,
             current_time=pd.to_datetime(m1_recent.iloc[-1]["time"])
