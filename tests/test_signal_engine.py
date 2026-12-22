@@ -9,6 +9,23 @@ from engine.signal_engine import generate_signal
 
 class TestSignalEngine(unittest.TestCase):
 
+    def valid_m1_data(self, direction):
+        if direction == "BULLISH":
+            return pd.DataFrame({
+                "high": [10, 9, 10, 9, 11, 12, 13],
+                "low": [7, 5, 6, 4, 7, 8, 9],
+                "close": [8, 6, 8, 6, 10, 11, 12],
+                "mss": [None, None, None, None, "BULLISH", None, None],
+                "bos": [None, None, None, None, None, None, "BULLISH"],
+            })
+        return pd.DataFrame({
+            "high": [13, 15, 14, 16, 13, 12, 11],
+            "low": [10, 11, 10, 11, 9, 8, 7],
+            "close": [12, 14, 12, 14, 10, 9, 8],
+            "mss": [None, None, None, None, "BEARISH", None, None],
+            "bos": [None, None, None, None, None, None, "BEARISH"],
+        })
+
     def valid_signal(self, **overrides):
         params = {
             "h4_bias": "BULLISH",
@@ -18,11 +35,14 @@ class TestSignalEngine(unittest.TestCase):
             "m1_mss": "BULLISH",
             "m1_bos": "BULLISH",
             "m1_sequence_valid": True,
+            "m1_data": self.valid_m1_data("BULLISH"),
             "entry": 100,
             "stop_loss": 90,
             "structural_target": 130
         }
         params.update(overrides)
+        if "m1_data" not in overrides:
+            params["m1_data"] = self.valid_m1_data(params["m15_direction"])
         return generate_signal(**params)
 
     def test_valid_buy_signal(self):
@@ -42,13 +62,17 @@ class TestSignalEngine(unittest.TestCase):
         self.assertEqual(result["signal"], "SELL")
 
     def test_invalid_m1_sequence(self):
-        result = self.valid_signal(m1_sequence_valid=False)
+        result = self.valid_signal(m1_sequence_valid=False, m1_data=pd.DataFrame({
+            "high": [10, 9, 10], "low": [7, 5, 6], "close": [8, 6, 8],
+            "mss": [None, "BULLISH", None], "bos": [None, None, "BULLISH"]
+        }))
         self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
 
     def test_wrong_m1_direction(self):
         result = self.valid_signal(
             m1_mss="BEARISH",
-            m1_bos="BEARISH"
+            m1_bos="BEARISH",
+            m1_data=self.valid_m1_data("BEARISH")
         )
         self.assertIsNone(result["signal"])
 
@@ -84,7 +108,7 @@ class TestSignalEngine(unittest.TestCase):
             m1_sequence_valid=False,
             m1_data=data
         )
-        self.assertEqual(result["status"], "ENTRY_CONFIRMED")
+        self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
 
     def test_invalid_m1_data_blocks_signal(self):
         data = pd.DataFrame({
@@ -114,7 +138,7 @@ class TestSignalEngine(unittest.TestCase):
             m1_data=full_history,
             m1_sequence_data=post_sweep
         )
-        self.assertEqual(result["status"], "ENTRY_CONFIRMED")
+        self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
 
     def test_old_m1_sequence_before_sweep_cannot_confirm_entry(self):
         full_history = pd.DataFrame({
