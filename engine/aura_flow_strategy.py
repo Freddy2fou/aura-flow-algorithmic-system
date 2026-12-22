@@ -14,6 +14,7 @@ import pandas as pd
 
 from engine.h4_bias import detect_h4_bias
 from engine.h4_zones import detect_h4_zones
+from engine.aura_flow_setup_router import route_aura_flow_setups
 from engine.m15_analyzer import analyze_m15
 from engine.scenario_selector import select_scenario
 from engine.signal_engine import generate_signal
@@ -91,7 +92,12 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
     # M15 direction is independent from H4; do not derive it from an H4 reaction.
     m15_result = analyze_m15(m15_recent)
     m15_direction = m15_result.get("direction")
-    if m15_result.get("status") != "M15_CONFIRMED":
+    accepted_m15_statuses = {"M15_CONFIRMED", "M15_BOS_CONFIRMED"}
+    if variant == "D3":
+        # D3 n'exige pas MSS/BOS M15 : le contexte directionnel reste H4,
+        # puis le routeur exige le sweep direct M15 après réaction H4.
+        m15_direction = h4_bias
+    elif m15_result.get("status") not in accepted_m15_statuses:
         return None
 
     # Filtre de contexte propre à chacune des six variantes.
@@ -129,6 +135,51 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
     ).strip().lower() in ("1", "true", "yes")
     if require_inside_h4_zone and not price_in_h4_zone:
         return None
+
+    if variant in ("D1", "D2", "D3"):
+        routed = route_aura_flow_setups(
+            h4_recent, m15_recent, m1_recent,
+            current_time=pd.to_datetime(m1_recent.iloc[-1]["time"])
+                + pd.Timedelta(minutes=1),
+            variant=variant,
+        )
+        if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
+            return None
+        result = generate_signal(
+            h4_bias=h4_bias,
+            m15_direction=m15_direction,
+            price_in_h4_zone=price_in_h4_zone,
+            m15_sweep=routed.get("m15_setup", {}).get("liquidity_side"),
+            m1_mss=None,
+            m1_bos=None,
+            entry=current_price,
+            m1_data=m1_recent,
+            m1_sequence_data=routed["m1_sequence_data"],
+            h4_data=h4_recent,
+            m15_data=m15_recent,
+            confirmed_direction=routed["direction"],
+            setup_type=routed["setup"],
+        )
+        if result["status"] != "ENTRY_CONFIRMED":
+            return None
+        return {
+            "signal": result["signal"],
+            "direction": result["signal"],
+            "stop_loss": result["stop_loss"],
+            "structural_target": result["structural_target"],
+            "scenario": result["scenario"],
+            "target_timeframe": result["target_timeframe"],
+            "diagnostics": {
+                "h4_bias": h4_bias,
+                "m15_direction": m15_direction,
+                "m15_status": m15_result.get("status"),
+                "setup": variant,
+                "variant": variant,
+                "router_status": routed.get("status"),
+                "router_setup": routed.get("setup"),
+                "price_in_h4_zone": price_in_h4_zone,
+            },
+        }
 
     # M1 MSS -> BOS remains mandatory. The signal engine validates the sequence
     # from actual M1 data; no synthetic MSS/BOS flags are supplied here.
