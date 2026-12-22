@@ -67,3 +67,63 @@ def validate_mss_bos_sequence(data, direction):
         safe[valid] = previous_mss_indices > last_reset_indices
 
     return bool(safe.any())
+
+
+
+def validate_m1_sweep_mss_bos_sequence(data, direction, swing_lookback=2):
+    """Valide un sweep M1 directionnel, puis MSS, puis BOS distinct.
+
+    BUY : sweep SELL_SIDE avant MSS/BOS haussiers.
+    SELL : sweep BUY_SIDE avant MSS/BOS baissiers.
+    Les sweeps et structures sont détectés uniquement avec les bougies
+    présentes dans le snapshot fourni.
+    """
+    from engine.liquidity_sweep import detect_liquidity_sweeps
+
+    if direction not in ("BULLISH", "BEARISH"):
+        raise ValueError("Direction invalide.")
+    required = ("high", "low", "close", "mss", "bos")
+    if data is None or data.empty or not all(c in data.columns for c in required):
+        return False
+
+    expected_sweep = "SELL_SIDE" if direction == "BULLISH" else "BUY_SIDE"
+    sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
+    sweep_positions = [
+        i for i, side in enumerate(sweeps["liquidity_sweep"])
+        if side == expected_sweep
+    ]
+    if not sweep_positions:
+        return False
+
+    mss = data["mss"].to_numpy(dtype=object)
+    bos = data["bos"].to_numpy(dtype=object)
+    event_positions = np.flatnonzero(
+        (~pd.isna(mss)) | (~pd.isna(bos))
+    )
+    if event_positions.size == 0:
+        return False
+    last_event = int(event_positions[-1])
+    if bos[last_event] != direction:
+        return False
+
+    # Un MSS attendu doit suivre le sweep, et un BOS distinct doit suivre ce MSS.
+    for mss_pos in np.flatnonzero(mss == direction):
+        prior_sweeps = [p for p in sweep_positions if p < mss_pos]
+        if not prior_sweeps:
+            continue
+        later_bos = [
+            p for p in np.flatnonzero(bos == direction)
+            if p > mss_pos
+        ]
+        if not later_bos:
+            continue
+        bos_pos = later_bos[0]
+        # Aucun événement structurel opposé entre MSS et BOS.
+        opposite_between = any(
+            (not pd.isna(mss[p]) and mss[p] != direction)
+            or (not pd.isna(bos[p]) and bos[p] != direction)
+            for p in range(mss_pos + 1, bos_pos)
+        )
+        if not opposite_between:
+            return True
+    return False
