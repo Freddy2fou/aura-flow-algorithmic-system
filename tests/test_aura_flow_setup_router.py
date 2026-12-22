@@ -22,10 +22,11 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             "bos": [None, None, None, "BEARISH"],
         })
 
+    @patch("engine.aura_flow_setup_router.validate_m1_sweep_mss_bos_sequence", return_value=True)
     @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
     @patch("engine.aura_flow_setup_router.detect_m15_fvg_liquidity_setup")
     @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
-    def test_direct_path_needs_no_m15_mss(self, direct, fvg, reaction):
+    def test_direct_path_needs_no_m15_mss(self, direct, fvg, reaction, m1_valid):
         reaction.return_value = self.reaction
         fvg.return_value = {"status": "WAIT_FOR_M15_MSS"}
         direct.return_value = {
@@ -58,11 +59,12 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         )
         self.assertNotEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
 
+    @patch("engine.aura_flow_setup_router.validate_m1_sweep_mss_bos_sequence", return_value=True)
     @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
     @patch("engine.aura_flow_setup_router.detect_m15_fvg_liquidity_setup")
     @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
     def test_fvg_path_starts_m1_after_second_m15_sweep(
-        self, direct, fvg, reaction
+        self, direct, fvg, reaction, m1_valid
     ):
         reaction.return_value = self.reaction
         fvg.return_value = {
