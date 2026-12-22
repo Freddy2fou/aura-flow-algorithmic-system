@@ -3,10 +3,36 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from engine.aura_flow_setup_router import route_aura_flow_setups
+from engine.aura_flow_setup_router import (
+    _closed_m1_sequence,
+    route_aura_flow_setups,
+)
 
 
 class TestAuraFlowSetupRouter(unittest.TestCase):
+    def test_m1_sweep_boundary_can_be_included_for_sequence_validation(self):
+        data = pd.DataFrame({
+            "time": pd.to_datetime([
+                "2025-01-01 10:00",
+                "2025-01-01 10:01",
+                "2025-01-01 10:02",
+            ]),
+            "high": [10.0, 11.0, 12.0],
+            "low": [9.0, 8.0, 7.0],
+            "close": [9.5, 8.5, 7.5],
+        })
+        boundary = pd.Timestamp("2025-01-01 10:02")
+        exclusive = _closed_m1_sequence(data, boundary)
+        inclusive = _closed_m1_sequence(
+            data, boundary, include_boundary=True
+        )
+        self.assertEqual(len(exclusive), 0)
+        self.assertEqual(len(inclusive), 1)
+        self.assertEqual(
+            inclusive.iloc[0]["time"],
+            boundary - pd.Timedelta(minutes=1),
+        )
+
     def setUp(self):
         self.reaction = {
             "status": "H4_REACTION_CONFIRMED",
