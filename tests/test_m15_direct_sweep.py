@@ -67,5 +67,21 @@ class TestM15DirectSweep(unittest.TestCase):
         self.assertEqual(result["status"], "WAIT_FOR_M15_LIQUIDITY_SWEEP")
 
 
+    def test_ignores_sweep_on_unclosed_future_candle(self):
+        with patch(
+            "engine.m15_direct_sweep.detect_liquidity_sweeps"
+        ) as mocked:
+            mocked.return_value = pd.DataFrame({
+                "liquidity_sweep": [None, None],
+                "swept_level": [None, None],
+            })
+            result = detect_m15_direct_sweep(
+                self.data, "BEARISH", h4_reaction_confirmed=True,
+                current_time=self.data.iloc[1]["time"] + pd.Timedelta(minutes=15),
+            )
+            self.assertEqual(len(mocked.call_args.args[0]), 2)
+        self.assertEqual(result["status"], "WAIT_FOR_M15_LIQUIDITY_SWEEP")
+
+
 if __name__ == "__main__":
     unittest.main()
