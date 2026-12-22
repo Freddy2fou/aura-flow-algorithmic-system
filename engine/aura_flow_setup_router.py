@@ -42,12 +42,14 @@ def _closed_m1_sequence(m1_data, after_time, current_time=None,
     return data.loc[mask].copy()
 
 
-def _m1_confirms(sequence, direction):
+def _m1_confirms(sequence, direction, sweep_after_time=None):
     if sequence is None or sequence.empty:
         return False
     if not all(column in sequence.columns for column in ("mss", "bos")):
         return False
-    return validate_m1_sweep_mss_bos_sequence(sequence, direction)
+    return validate_m1_sweep_mss_bos_sequence(
+        sequence, direction, sweep_after_time=sweep_after_time
+    )
 
 
 def _m15_poi_touch(m15_data, continuation):
@@ -146,7 +148,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
             m1_data, sweep["sweep_close_time"], current_time,
             include_boundary=True, preserve_sweep_context=True,
         )
-        if not _m1_confirms(sequence, direction):
+        if not _m1_confirms(sequence, direction, sweep_after_time=sweep["sweep_time"]):
             return {"status": "WAIT_FOR_M1_SEQUENCE", "variant": variant,
                     "direction": direction, "reaction": reaction,
                     "m15_setup": {**poi, **sweep}}
@@ -252,9 +254,11 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                 # validée doit prouver sweep → MSS → BOS, pas seulement MSS/BOS.
                 sequence = _closed_m1_sequence(
                     m1_data, sweep["sweep_close_time"], current_time,
-                    include_boundary=True,
+                    include_boundary=True, preserve_sweep_context=True,
                 )
-                if _m1_confirms(sequence, direction):
+                if _m1_confirms(
+                    sequence, direction, sweep_after_time=sweep["sweep_time"]
+                ):
                     return {
                         "status": "AURA_FLOW_SETUP_CONFIRMED",
                         "setup": "M15_MSS_BOS_FIB_M1",
@@ -297,7 +301,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                 m1_data, sweep_close, current_time,
                 preserve_sweep_context=True,
             )
-            if _m1_confirms(sequence, direction):
+            if _m1_confirms(sequence, direction, sweep_after_time=sweep_close):
                 return {
                     "status": "AURA_FLOW_SETUP_CONFIRMED",
                     "setup": "M15_FVG_LIQUIDITY",
@@ -318,7 +322,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
             m1_data, direct["sweep_close_time"], current_time,
             preserve_sweep_context=True,
         )
-        if _m1_confirms(sequence, direction):
+        if _m1_confirms(sequence, direction, sweep_after_time=direct["sweep_close_time"]):
             return {
                 "status": "AURA_FLOW_SETUP_CONFIRMED",
                 "setup": "DIRECT_M15_SWEEP",
