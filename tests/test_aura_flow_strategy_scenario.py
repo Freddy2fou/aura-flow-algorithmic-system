@@ -68,6 +68,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": "BEARISH",
             "sweep": "BUY_SIDE",
             "status": "M15_CONFIRMED",
+            "mss_index": 1,
         }
         generate.return_value = {
             "signal": "SELL",
