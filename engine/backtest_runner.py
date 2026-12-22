@@ -393,7 +393,21 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
         )
 
         if uses_default_strategy:
-            return signal_function(index, history, timeframes, variant=variant)
+            # Garder la compatibilité avec les connecteurs de test ou extensions
+            # historiques qui n'exposent pas encore le paramètre variant.
+            import inspect
+            parameters = inspect.signature(signal_function).parameters
+            accepts_variant = (
+                "variant" in parameters
+                or any(
+                    parameter.kind == inspect.Parameter.VAR_KEYWORD
+                    for parameter in parameters.values()
+                )
+            )
+            if accepts_variant:
+                return signal_function(
+                    index, history, timeframes, variant=variant
+                )
         return signal_function(index, history, timeframes)
 
     signal_indices = None
