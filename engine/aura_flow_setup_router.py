@@ -6,7 +6,7 @@ from engine.m15_continuation import detect_m15_mss_retracement_bos
 from engine.m15_direct_sweep import detect_m15_direct_sweep
 from engine.m15_fvg_liquidity_setup import detect_m15_fvg_liquidity_setup
 from engine.liquidity_sweep import detect_liquidity_sweeps
-from engine.structure_sequence import validate_mss_bos_sequence
+from engine.structure_sequence import validate_m1_sweep_mss_bos_sequence
 
 
 def _closed_m1_sequence(m1_data, after_time, current_time=None):
@@ -26,7 +26,7 @@ def _m1_confirms(sequence, direction):
         return False
     if not all(column in sequence.columns for column in ("mss", "bos")):
         return False
-    return validate_mss_bos_sequence(sequence, direction)
+    return validate_m1_sweep_mss_bos_sequence(sequence, direction)
 
 
 def _m15_poi_touch(m15_data, continuation):
