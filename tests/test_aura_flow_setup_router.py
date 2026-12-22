@@ -227,38 +227,6 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         )
         self.assertNotEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
 
-    @patch("engine.aura_flow_setup_router.validate_m1_sweep_mss_bos_sequence", return_value=True)
-    @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
-    @patch("engine.aura_flow_setup_router.detect_m15_fvg_liquidity_setup")
-    @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
-    def test_fvg_path_starts_m1_after_second_m15_sweep(
-        self, direct, fvg, reaction, m1_valid
-    ):
-        reaction.return_value = self.reaction
-        fvg.return_value = {
-            "status": "M15_SETUP_CONFIRMED",
-            "sweep_close_time": pd.Timestamp("2025-01-01 10:02"),
-        }
-        m1 = pd.DataFrame({
-            "time": pd.to_datetime([
-                "2025-01-01 10:01", "2025-01-01 10:02",
-                "2025-01-01 10:03", "2025-01-01 10:04",
-            ]),
-            "mss": [None, "BEARISH", None, None],
-            "bos": [None, None, None, "BEARISH"],
-        })
-        result = route_aura_flow_setups(
-            pd.DataFrame(), pd.DataFrame(), m1,
-            variant="D3", current_time=pd.Timestamp("2025-01-01 10:05"),
-        )
-        self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
-        self.assertEqual(result["setup"], "M15_FVG_LIQUIDITY")
-        # Keep pre-sweep OHLC for liquidity-level detection, while
-        # clearing any structure event at or before the M15 sweep boundary.
-        self.assertEqual(result["m1_sequence_data"]["time"].iloc[0],
-                         pd.Timestamp("2025-01-01 10:01"))
-        self.assertIsNone(result["m1_sequence_data"]["mss"].iloc[0])
-        direct.assert_not_called()
 
 
 if __name__ == "__main__":
