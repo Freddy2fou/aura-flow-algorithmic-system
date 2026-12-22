@@ -119,6 +119,21 @@ class TestM15Analyzer(unittest.TestCase):
         self.assertEqual(result["status"], "WAIT_FOR_M15_MSS")
         self.assertEqual(result["last_mss"], "BEARISH")
 
+    @patch("engine.m15_analyzer.detect_market_structure")
+    @patch("engine.m15_analyzer.detect_liquidity_sweeps")
+    def test_bos_first_does_not_require_prior_sweep(self, mock_sweep, mock_structure):
+        mock_sweep.return_value = pd.DataFrame({
+            "liquidity_sweep": [None] * 5
+        })
+        mock_structure.return_value = pd.DataFrame({
+            "mss": [None] * 5,
+            "bos": [None, None, "BEARISH", None, None],
+        })
+        result = analyze_m15(self.data)
+        self.assertEqual(result["status"], "M15_BOS_CONFIRMED")
+        self.assertEqual(result["direction"], "BEARISH")
+        self.assertIsNone(result["sweep"])
+
     def test_empty_data_waits(self):
         result = analyze_m15(self.data.iloc[0:0])
 
