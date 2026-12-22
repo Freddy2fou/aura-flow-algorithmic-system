@@ -396,7 +396,10 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
             # Garder la compatibilité avec les connecteurs de test ou extensions
             # historiques qui n'exposent pas encore le paramètre variant.
             import inspect
-            parameters = inspect.signature(signal_function).parameters
+            inspected_callable = getattr(signal_function, "side_effect", None)
+            if not callable(inspected_callable):
+                inspected_callable = signal_function
+            parameters = inspect.signature(inspected_callable).parameters
             accepts_variant = (
                 "variant" in parameters
                 or any(
