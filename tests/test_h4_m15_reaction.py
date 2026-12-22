@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from engine.h4_m15_reaction import detect_h4_m15_reaction
+from engine.h4_m15_reaction import (\n    detect_h4_m15_reaction, reset_h4_reaction_cache,\n)
 
 
 class TestH4Reaction(unittest.TestCase):
