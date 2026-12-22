@@ -220,7 +220,9 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
             m1_data, sweep["sweep_close_time"], current_time,
             include_boundary=True, preserve_sweep_context=True,
         )
-        if not _m1_confirms(sequence, direction):
+        if not _m1_confirms(
+            sequence, direction, sweep_after_time=sweep["sweep_time"]
+        ):
             return {"status": "WAIT_FOR_M1_SEQUENCE", "variant": variant,
                     "direction": direction, "reaction": reaction,
                     "m15_setup": {**m15_event, **poi, **sweep}}
