@@ -194,6 +194,10 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
         )
         if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
             return None
+        # Les variantes alignées ne peuvent pas utiliser une réaction H4
+        # qui pointe dans le sens opposé au biais H4 calculé.
+        if routed.get("direction") != m15_direction:
+            return None
         result = generate_signal(
             h4_bias=h4_bias,
             m15_direction=m15_direction,
