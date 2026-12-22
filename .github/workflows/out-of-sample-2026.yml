@@ -1,0 +1,175 @@
+name: AURA FLOW — Out-of-sample 2026 comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  out-of-sample-2026:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout frozen research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run automated tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Download untouched 2026 XAUUSD M1 bid data
+        run: |
+          npx --yes dukascopy-node -i xauusd -from 2026-01-01 -to 2026-12-22 -t m1 -f csv --retries 3 --cache
+          test -s download/xauusd-m1-bid-2026-01-01-2026-12-22.csv
+
+      - name: Normalize timestamps and validate 2026 source data
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+          from engine.data_validation import validate_market_data
+
+          source = Path("download/xauusd-m1-bid-2026-01-01-2026-12-22.csv")
+          raw = pd.read_csv(source)
+          required = {"timestamp", "open", "high", "low", "close"}
+          missing = required.difference(raw.columns)
+          if missing:
+              raise SystemExit(f"Missing Dukascopy columns: {sorted(missing)}")
+
+          utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
+          if utc.isna().any():
+              raise SystemExit("Invalid UTC timestamps in source data.")
+          engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
+
+          normalized = pd.DataFrame({
+              "time": engine_time,
+              "open": raw["open"],
+              "high": raw["high"],
+              "low": raw["low"],
+              "close": raw["close"],
+          })
+          if "volume" in raw.columns:
+              normalized["volume"] = raw["volume"]
+
+          out = Path("download/xauusd-m1-2026-engine-clock.csv")
+          normalized.to_csv(out, index=False)
+          report = validate_market_data(normalized)
+          if not report["valid"]:
+              raise SystemExit(str(report))
+          print({
+              "source_timezone": "UTC",
+              "engine_clock": "fixed UTC-5 (Etc/GMT+5)",
+              "rows": len(normalized),
+              "first_utc": str(utc.iloc[0]),
+              "last_utc": str(utc.iloc[-1]),
+              "first_engine_time": str(engine_time.iloc[0]),
+              "last_engine_time": str(engine_time.iloc[-1]),
+              "validation": report,
+          })
+          PY
+
+      - name: Backtest A — official Scenario A rules
+        timeout-minutes: 150
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "0"
+          AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE: "0"
+          AURA_FLOW_LEDGER_PATH: aura_flow_2026_official_scenario_a_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_2026_official_scenario_a_progress.log
+        run: python -u run_backtest.py download/xauusd-m1-2026-engine-clock.csv
+
+      - name: Backtest B — strict H4 aligned and outside-zone variant
+        timeout-minutes: 150
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
+          AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE: "1"
+          AURA_FLOW_LEDGER_PATH: aura_flow_2026_h4_aligned_outside_zone_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_2026_h4_aligned_outside_zone_progress.log
+        run: python -u run_backtest.py download/xauusd-m1-2026-engine-clock.csv
+
+      - name: Calculate cost sensitivity for both frozen variants
+        run: |
+          python engine/cost_sensitivity.py --ledger aura_flow_2026_official_scenario_a_ledger.csv --json aura_flow_2026_official_cost_sensitivity.json --csv aura_flow_2026_official_cost_sensitivity.csv
+          python engine/cost_sensitivity.py --ledger aura_flow_2026_h4_aligned_outside_zone_ledger.csv --json aura_flow_2026_variant_cost_sensitivity.json --csv aura_flow_2026_variant_cost_sensitivity.csv
+
+      - name: Build independent 2026 comparison summary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import pandas as pd
+
+          def summarize(path):
+              df = pd.read_csv(path)
+              if df.empty:
+                  return {"trades": 0, "error": "No trades generated"}
+              r = pd.to_numeric(df["realized_r"], errors="coerce")
+              if r.isna().any():
+                  raise SystemExit(f"Invalid realized_r values in {path}")
+              gains = float(r[r > 0].sum())
+              losses = float(r[r < 0].sum())
+              equity = r.cumsum()
+              dd = equity - equity.cummax()
+              return {
+                  "trades": int(len(df)),
+                  "wins": int((r > 0).sum()),
+                  "losses": int((r < 0).sum()),
+                  "breakeven": int((r == 0).sum()),
+                  "gross_r": round(float(r.sum()), 4),
+                  "profit_factor": round(gains / abs(losses), 4) if losses else None,
+                  "max_drawdown_r": round(float(dd.min()), 4),
+                  "first_entry": str(df["entry_time"].iloc[0]),
+                  "last_entry": str(df["entry_time"].iloc[-1]),
+              }
+
+          result = {
+              "period": "2026-01-01 to 2026-12-21 UTC (latest available Dukascopy data)",
+              "source": "Dukascopy XAUUSD M1 bid",
+              "purpose": "out-of-sample comparison; no parameter optimization in this workflow",
+              "official_scenario_a": summarize("aura_flow_2026_official_scenario_a_ledger.csv"),
+              "h4_aligned_outside_zone": summarize("aura_flow_2026_h4_aligned_outside_zone_ledger.csv"),
+              "cost_assumptions": "Separate illustrative spread scenarios; not historical HFM quotes, no slippage estimate.",
+          }
+          Path("aura_flow_2026_out_of_sample_comparison.json").write_text(
+              json.dumps(result, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(result, indent=2))
+          PY
+
+      - name: Upload 2026 data and comparison artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-out-of-sample-2026
+          path: |
+            download/xauusd-m1-bid-2026-01-01-2026-12-22.csv
+            download/xauusd-m1-2026-engine-clock.csv
+            aura_flow_2026_official_scenario_a_ledger.csv
+            aura_flow_2026_h4_aligned_outside_zone_ledger.csv
+            aura_flow_2026_official_cost_sensitivity.json
+            aura_flow_2026_official_cost_sensitivity.csv
+            aura_flow_2026_variant_cost_sensitivity.json
+            aura_flow_2026_variant_cost_sensitivity.csv
+            aura_flow_2026_out_of_sample_comparison.json
+            aura_flow_2026_official_scenario_a_progress.log
+            aura_flow_2026_h4_aligned_outside_zone_progress.log
+          if-no-files-found: warn
+          retention-days: 30
