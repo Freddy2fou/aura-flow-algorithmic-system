@@ -13,6 +13,7 @@ def detect_m15_direct_sweep(
     h4_reaction_confirmed=False,
     after_time=None,
     swing_lookback=2,
+    current_time=None,
 ):
     if direction not in ("BULLISH", "BEARISH"):
         return {"status": "INVALID_DIRECTION"}
@@ -29,6 +30,10 @@ def detect_m15_direct_sweep(
     data = m15_data.copy().reset_index(drop=True)
     data["time"] = pd.to_datetime(data["time"])
     data["close_time"] = data["time"] + pd.Timedelta(minutes=15)
+    if current_time is not None:
+        data = data[data["close_time"] <= pd.to_datetime(current_time)].reset_index(drop=True)
+    if data.empty:
+        return {"status": "WAIT_FOR_CLOSED_CANDLES"}
     reaction_time = pd.to_datetime(after_time) if after_time is not None else None
 
     sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
