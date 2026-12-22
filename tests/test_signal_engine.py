@@ -10,20 +10,21 @@ from engine.signal_engine import generate_signal
 class TestSignalEngine(unittest.TestCase):
 
     def valid_m1_data(self, direction):
+        # Swing confirmed on candle 4, sweep on 5, MSS on 6, BOS on 8.
         if direction == "BULLISH":
             return pd.DataFrame({
-                "high": [10, 9, 10, 9, 11, 12, 13],
-                "low": [7, 5, 6, 4, 7, 8, 9],
-                "close": [8, 6, 8, 6, 10, 11, 12],
-                "mss": [None, None, None, None, "BULLISH", None, None],
-                "bos": [None, None, None, None, None, None, "BULLISH"],
+                "high": [12, 11, 10, 11, 12, 11, 12, 13, 14],
+                "low": [10, 9, 8, 9, 10, 7, 9, 10, 11],
+                "close": [11, 10, 9, 10, 11, 9, 11, 12, 13],
+                "mss": [None, None, None, None, None, None, "BULLISH", None, None],
+                "bos": [None, None, None, None, None, None, None, None, "BULLISH"],
             })
         return pd.DataFrame({
-            "high": [13, 15, 14, 16, 13, 12, 11],
-            "low": [10, 11, 10, 11, 9, 8, 7],
-            "close": [12, 14, 12, 14, 10, 9, 8],
-            "mss": [None, None, None, None, "BEARISH", None, None],
-            "bos": [None, None, None, None, None, None, "BEARISH"],
+            "high": [10, 11, 12, 11, 10, 13, 11, 10, 9],
+            "low": [8, 9, 10, 9, 8, 9, 8, 7, 6],
+            "close": [9, 10, 11, 10, 9, 11, 9, 8, 7],
+            "mss": [None, None, None, None, None, None, "BEARISH", None, None],
+            "bos": [None, None, None, None, None, None, None, None, "BEARISH"],
         })
 
     def valid_signal(self, **overrides):
