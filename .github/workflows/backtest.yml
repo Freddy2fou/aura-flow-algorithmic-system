@@ -196,7 +196,6 @@ jobs:
 
 
   six-variant-backtests:
-    if: false # Activé uniquement après validation finale du moteur et des six routes.
     strategy:
       fail-fast: false
       max-parallel: 2
