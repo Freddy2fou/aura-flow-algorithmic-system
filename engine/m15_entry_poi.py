@@ -62,7 +62,24 @@ def detect_m15_entry_poi(m15_data, direction, after_time, swing_lookback=2,
     if high <= low:
         return {"status": "INVALID_PD_RANGE"}
     equilibrium = (low + high) / 2.0
-    # Entire POI must sit strictly in the correct half.
+
+    def equilibrium_at(position):
+        # Only use the impulse visible when this POI forms; later extremes
+        # must never move the equilibrium used to classify an earlier POI.
+        impulse = data.iloc[event_pos + 1:position + 1]
+        if impulse.empty:
+            return None
+        if direction == "BULLISH":
+            impulse_low = float(data.iloc[anchor_pos]["low"])
+            impulse_high = float(impulse["high"].max())
+        else:
+            impulse_low = float(impulse["low"].min())
+            impulse_high = float(data.iloc[anchor_pos]["high"])
+        if impulse_high <= impulse_low:
+            return None
+        return (impulse_low + impulse_high) / 2.0
+
+    # Entire POI must sit strictly in the correct half at formation time.
     candidates = []
     for pos in range(max(event_pos + 1, 2), len(data)):
         first, third = data.iloc[pos - 2], data.iloc[pos]
@@ -72,10 +89,13 @@ def detect_m15_entry_poi(m15_data, direction, after_time, swing_lookback=2,
             zone = {"bottom": float(third["high"]), "top": float(first["low"])}
         else:
             continue
-        valid = (zone["top"] < equilibrium if direction == "BULLISH"
-                 else zone["bottom"] > equilibrium)
+        candidate_equilibrium = equilibrium_at(pos)
+        if candidate_equilibrium is None:
+            continue
+        valid = (zone["top"] < candidate_equilibrium if direction == "BULLISH"
+                 else zone["bottom"] > candidate_equilibrium)
         if valid:
-            candidates.append((pos, "FVG", zone))
+            candidates.append((pos, "FVG", zone, candidate_equilibrium))
     sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
     for pos in range(event_pos + 1, len(data)):
         if sweeps.iloc[pos]["liquidity_sweep"] != sweep_side:
@@ -86,15 +106,19 @@ def detect_m15_entry_poi(m15_data, direction, after_time, swing_lookback=2,
         zone = ({"bottom": float(candle["low"]), "top": level}
                 if direction == "BULLISH"
                 else {"bottom": level, "top": float(candle["high"])})
-        valid = (zone["top"] < equilibrium if direction == "BULLISH"
-                 else zone["bottom"] > equilibrium)
+        candidate_equilibrium = equilibrium_at(pos)
+        if candidate_equilibrium is None:
+            continue
+        valid = (zone["top"] < candidate_equilibrium if direction == "BULLISH"
+                 else zone["bottom"] > candidate_equilibrium)
         if valid and zone["top"] > zone["bottom"]:
-            candidates.append((pos, "LIQUIDITY_RAID", zone))
+            candidates.append((pos, "LIQUIDITY_RAID", zone, candidate_equilibrium))
     if not candidates:
         return {"status": "WAIT_FOR_M15_FVG_OR_LIQUIDITY_POI",
                 "equilibrium": equilibrium, "pd_side": side}
-    # Select the latest formed eligible POI, then require a later retest.
-    poi_pos, poi_type, zone = candidates[-1]
+    # Select the latest eligible POI chronologically, then require a later retest.
+    candidates.sort(key=lambda item: item[0])
+    poi_pos, poi_type, zone, equilibrium = candidates[-1]
     retests = []
     for pos in range(poi_pos + 1, len(data)):
         candle = data.iloc[pos]
