@@ -24,7 +24,7 @@ def _closed_m1_sequence(m1_data, after_time, current_time=None,
     if preserve_sweep_context:
         # Keep pre-sweep OHLC so liquidity levels can be detected, but prevent
         # any earlier MSS/BOS from satisfying the post-sweep structure sequence.
-        before = data["close_time"] < boundary
+        before = data["close_time"] <= boundary
         for column in ("mss", "bos"):
             if column in data.columns:
                 data.loc[before, column] = None
