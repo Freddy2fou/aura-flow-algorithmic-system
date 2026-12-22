@@ -10,9 +10,9 @@ class TestM15EntryPoi(unittest.TestCase):
     def setUp(self):
         self.data = pd.DataFrame({
             "time": pd.date_range("2025-01-01 10:00", periods=7, freq="15min"),
-            "high": [96, 98, 100, 110, 108, 103, 104],
-            "low": [94, 90, 97, 105, 102, 101, 102],
-            "close": [95, 95, 99, 108, 106, 102, 103],
+            "high": [96, 98, 95, 110, 108, 103, 104],
+            "low": [94, 90, 93, 105, 97, 96, 98],
+            "close": [95, 95, 94, 108, 106, 100, 101],
         })
 
     @patch("engine.m15_entry_poi.detect_liquidity_sweeps")
