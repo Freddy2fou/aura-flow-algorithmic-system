@@ -195,6 +195,53 @@ jobs:
           if-no-files-found: warn
 
 
+  six-variant-backtests:
+    if: false # Activé uniquement après validation finale du moteur et des six routes.
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        variant: [A, B, C, D1, D2, D3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate complete AURA FLOW test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run XAUUSD 2025 — variant ${{ matrix.variant }}
+        timeout-minutes: 110
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_${{ matrix.variant }}_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2025_${{ matrix.variant }}_progress.log
+        run: |
+          python -u run_backtest.py DAT_MT_XAUUSD_M1_2025.csv --variant "${{ matrix.variant }}"
+
+      - name: Upload variant ledger and progress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-variant-${{ matrix.variant }}
+          path: |
+            aura_flow_xauusd_2025_${{ matrix.variant }}_ledger.csv
+            aura_flow_xauusd_2025_${{ matrix.variant }}_progress.log
+          if-no-files-found: warn
+          retention-days: 14
+
   multiyear-data-audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
