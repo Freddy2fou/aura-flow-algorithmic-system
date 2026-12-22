@@ -4,6 +4,8 @@ import pandas as pd
 from engine.h4_m15_reaction import detect_h4_m15_reaction
 from engine.m15_continuation import detect_m15_mss_retracement_bos
 from engine.m15_direct_sweep import detect_m15_direct_sweep
+from engine.m15_entry_poi import detect_m15_entry_poi
+from engine.market_structure import detect_market_structure
 from engine.m15_fvg_liquidity_setup import detect_m15_fvg_liquidity_setup
 from engine.liquidity_sweep import detect_liquidity_sweeps
 from engine.structure_sequence import validate_m1_sweep_mss_bos_sequence
@@ -87,7 +89,7 @@ def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
 
 
 def route_aura_flow_setups(h4_data, m15_data, m1_data,
-                           current_time=None, swing_lookback=2):
+                           current_time=None, swing_lookback=2, variant="A"):
     """Reconnaît les chemins déjà formés et les confirmations encore attendues."""
     reaction = detect_h4_m15_reaction(
         h4_data, m15_data, current_time=current_time,
@@ -99,6 +101,80 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
 
     direction = reaction["direction"]
     h4_close = reaction["h4_reaction_close_time"]
+
+    # D1 : MSS M15 seul, puis POI distinct (FVG OU raid) et retest.
+    # D2 : MSS -> retracement -> BOS M15, puis nouveau POI et retest.
+    if variant in ("D1", "D2"):
+        m15 = m15_data.copy().reset_index(drop=True)
+        m15["time"] = pd.to_datetime(m15["time"])
+        m15["close_time"] = m15["time"] + pd.Timedelta(minutes=15)
+        closed = m15 if current_time is None else m15[
+            m15["close_time"] <= pd.to_datetime(current_time)
+        ]
+        if variant == "D1":
+            structure = detect_market_structure(
+                closed, left=swing_lookback, right=swing_lookback
+            )
+            mss_positions = [
+                i for i, value in enumerate(structure["mss"])
+                if value == direction
+                and closed.iloc[i]["close_time"] > pd.to_datetime(h4_close)
+            ]
+            if not mss_positions:
+                return {"status": "WAIT_FOR_M15_MSS", "variant": variant,
+                        "direction": direction, "reaction": reaction}
+            mss_pos = mss_positions[-1]
+            event_close = closed.iloc[mss_pos]["close_time"]
+            m15_event = {"mss_position": mss_pos,
+                         "mss_time": closed.iloc[mss_pos]["time"],
+                         "mss_close_time": event_close}
+        else:
+            continuation = detect_m15_mss_retracement_bos(
+                m15_data, direction, h4_reaction_confirmed=True,
+                swing_lookback=swing_lookback, after_time=h4_close,
+                current_time=current_time,
+            )
+            if continuation.get("status") != "M15_MSS_RETRACEMENT_BOS_CONFIRMED":
+                return {"status": continuation.get("status", "WAIT_FOR_M15_BOS"),
+                        "variant": variant, "direction": direction,
+                        "reaction": reaction, "m15_setup": continuation}
+            event_close = continuation["bos_close_time"]
+            m15_event = continuation
+
+        poi = detect_m15_entry_poi(
+            m15_data, direction, after_time=event_close,
+            swing_lookback=swing_lookback, current_time=current_time,
+        )
+        if poi.get("status") != "M15_ENTRY_POI_RETESTED":
+            return {"status": poi.get("status", "WAIT_FOR_M15_ENTRY_POI"),
+                    "variant": variant, "direction": direction,
+                    "reaction": reaction, "m15_setup": {**m15_event, **poi}}
+        sweep = _m1_sweep_in_poi(
+            m1_data, direction, poi["poi_retest_close_time"],
+            poi["poi_zone"], current_time=current_time,
+            swing_lookback=swing_lookback,
+        )
+        if sweep is None:
+            return {"status": "WAIT_FOR_M1_POI_SWEEP", "variant": variant,
+                    "direction": direction, "reaction": reaction,
+                    "m15_setup": {**m15_event, **poi}}
+        sequence = _closed_m1_sequence(
+            m1_data, sweep["sweep_close_time"], current_time,
+            include_boundary=True,
+        )
+        if not _m1_confirms(sequence, direction):
+            return {"status": "WAIT_FOR_M1_SEQUENCE", "variant": variant,
+                    "direction": direction, "reaction": reaction,
+                    "m15_setup": {**m15_event, **poi, **sweep}}
+        return {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": variant + "_M15_POI_M1",
+            "variant": variant,
+            "direction": direction,
+            "reaction": reaction,
+            "m15_setup": {**m15_event, **poi, **sweep},
+            "m1_sequence_data": sequence,
+        }
 
     # Chemin continuation : MSS M15 → retracement → BOS distinct → retour
     # Fibonacci → sweep M1 dans le POI → MSS + BOS distincts sur M1.
