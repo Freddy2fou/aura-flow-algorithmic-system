@@ -10,6 +10,84 @@ from engine.aura_flow_setup_router import (
 
 
 class TestAuraFlowSetupRouter(unittest.TestCase):
+    @patch("engine.aura_flow_setup_router._m1_confirms", return_value=True)
+    @patch("engine.aura_flow_setup_router._closed_m1_sequence")
+    @patch("engine.aura_flow_setup_router._m1_sweep_in_poi")
+    @patch("engine.aura_flow_setup_router.detect_m15_entry_poi")
+    @patch("engine.aura_flow_setup_router.detect_market_structure")
+    @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
+    def test_d1_uses_mss_then_separate_entry_poi_without_m15_bos(
+        self, reaction, structure, poi, sweep, sequence, confirms
+    ):
+        reaction.return_value = self.reaction
+        m15 = pd.DataFrame({
+            "time": pd.to_datetime(["2025-01-01 10:00", "2025-01-01 10:15"]),
+            "high": [10.0, 11.0], "low": [9.0, 10.0], "close": [9.5, 10.5],
+        })
+        structure.return_value = pd.DataFrame({
+            "mss": [None, "BEARISH"], "bos": [None, None],
+        })
+        poi.return_value = {
+            "status": "M15_ENTRY_POI_RETESTED",
+            "poi_zone": {"bottom": 10.0, "top": 10.5},
+            "poi_retest_close_time": pd.Timestamp("2025-01-01 10:45"),
+        }
+        sweep.return_value = {
+            "sweep_close_time": pd.Timestamp("2025-01-01 10:46"),
+            "liquidity_side": "BUY_SIDE",
+        }
+        sequence.return_value = self.m1
+        result = route_aura_flow_setups(
+            pd.DataFrame(), m15, self.m1,
+            current_time=pd.Timestamp("2025-01-01 10:50"), variant="D1",
+        )
+        self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
+        self.assertEqual(result["setup"], "D1_M15_POI_M1")
+        poi.assert_called_once()
+        self.assertEqual(
+            poi.call_args.kwargs["after_time"],
+            pd.Timestamp("2025-01-01 10:30"),
+        )
+
+    @patch("engine.aura_flow_setup_router._m1_confirms", return_value=True)
+    @patch("engine.aura_flow_setup_router._closed_m1_sequence")
+    @patch("engine.aura_flow_setup_router._m1_sweep_in_poi")
+    @patch("engine.aura_flow_setup_router.detect_m15_entry_poi")
+    @patch("engine.aura_flow_setup_router.detect_m15_mss_retracement_bos")
+    @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
+    def test_d2_searches_new_poi_only_after_m15_bos(
+        self, reaction, continuation, poi, sweep, sequence, confirms
+    ):
+        reaction.return_value = self.reaction
+        bos_close = pd.Timestamp("2025-01-01 11:00")
+        continuation.return_value = {
+            "status": "M15_MSS_RETRACEMENT_BOS_CONFIRMED",
+            "bos_close_time": bos_close,
+            "mss_time": pd.Timestamp("2025-01-01 10:15"),
+            "retracement_time": pd.Timestamp("2025-01-01 10:30"),
+        }
+        poi.return_value = {
+            "status": "M15_ENTRY_POI_RETESTED",
+            "poi_zone": {"bottom": 10.0, "top": 10.5},
+            "poi_retest_close_time": pd.Timestamp("2025-01-01 11:45"),
+        }
+        sweep.return_value = {
+            "sweep_close_time": pd.Timestamp("2025-01-01 11:46"),
+            "liquidity_side": "BUY_SIDE",
+        }
+        sequence.return_value = self.m1
+        m15 = pd.DataFrame({
+            "time": pd.to_datetime(["2025-01-01 10:00", "2025-01-01 10:15"]),
+            "high": [10.0, 11.0], "low": [9.0, 10.0], "close": [9.5, 10.5],
+        })
+        result = route_aura_flow_setups(
+            pd.DataFrame(), m15, self.m1,
+            current_time=pd.Timestamp("2025-01-01 12:00"), variant="D2",
+        )
+        self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
+        self.assertEqual(result["setup"], "D2_M15_POI_M1")
+        self.assertEqual(poi.call_args.kwargs["after_time"], bos_close)
+
     def test_m1_sweep_boundary_can_be_included_for_sequence_validation(self):
         data = pd.DataFrame({
             "time": pd.to_datetime([
