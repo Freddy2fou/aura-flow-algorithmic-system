@@ -154,8 +154,15 @@ def detect_m15_mss_retracement_bos(
         "bos_time": data.iloc[bos_position]["time"],
         "bos_close_time": data.iloc[bos_position]["close_time"],
         "fibonacci": fib,
+        # Zone directionnelle Premium/Discount autour de l'équilibre 0.50.
+        # BUY : zone sous l'équilibre (Discount), entre les niveaux 0.50 et 0.618.
+        # SELL : zone au-dessus de l'équilibre (Premium), entre les niveaux 0.50 et 0.618.
+        "equilibrium": fib["0.5"],
         "fibonacci_zone": {
-            "bottom": min(fib["0.5"], fib["0.618"]) if direction == "BEARISH" else min(fib["0.382"], fib["0.5"]),
-            "top": max(fib["0.5"], fib["0.618"]) if direction == "BEARISH" else max(fib["0.382"], fib["0.5"]),
+            "bottom": min(fib["0.5"], fib["0.618"]),
+            "top": max(fib["0.5"], fib["0.618"]),
+            "side": "DISCOUNT" if direction == "BULLISH" else "PREMIUM",
+            "lower_fib": 0.5,
+            "upper_fib": 0.618,
         },
     }
