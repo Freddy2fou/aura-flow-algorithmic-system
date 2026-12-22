@@ -11,19 +11,34 @@ from engine.liquidity_sweep import detect_liquidity_sweeps
 from engine.structure_sequence import validate_m1_sweep_mss_bos_sequence
 
 
-def _closed_m1_sequence(m1_data, after_time, current_time=None, include_boundary=False):
+def _closed_m1_sequence(m1_data, after_time, current_time=None,
+                         include_boundary=False, preserve_sweep_context=False):
     if m1_data is None or m1_data.empty or "time" not in m1_data.columns:
         return m1_data.iloc[0:0].copy() if m1_data is not None else None
     data = m1_data.copy()
     data["time"] = pd.to_datetime(data["time"])
     data["close_time"] = data["time"] + pd.Timedelta(minutes=1)
     boundary = pd.to_datetime(after_time)
+    if current_time is not None:
+        data = data[data["close_time"] <= pd.to_datetime(current_time)].copy()
+    if preserve_sweep_context:
+        # Keep pre-sweep OHLC so liquidity levels can be detected, but prevent
+        # any earlier MSS/BOS from satisfying the post-sweep structure sequence.
+        before = data["close_time"] < boundary
+        for column in ("mss", "bos"):
+            if column in data.columns:
+                data.loc[before, column] = None
+        mask = (
+            data["close_time"] >= boundary
+            if include_boundary else data["close_time"] > boundary
+        )
+        if not mask.any():
+            return data.iloc[0:0].copy()
+        return data.copy()
     mask = (
         data["close_time"] >= boundary
         if include_boundary else data["close_time"] > boundary
     )
-    if current_time is not None:
-        mask &= data["close_time"] <= pd.to_datetime(current_time)
     return data.loc[mask].copy()
 
 
@@ -160,7 +175,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                     "m15_setup": {**m15_event, **poi}}
         sequence = _closed_m1_sequence(
             m1_data, sweep["sweep_close_time"], current_time,
-            include_boundary=True,
+            include_boundary=True, preserve_sweep_context=True,
         )
         if not _m1_confirms(sequence, direction):
             return {"status": "WAIT_FOR_M1_SEQUENCE", "variant": variant,
@@ -237,7 +252,10 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
     if fvg_setup.get("status") == "M15_SETUP_CONFIRMED":
         sweep_close = fvg_setup.get("sweep_close_time")
         if sweep_close is not None:
-            sequence = _closed_m1_sequence(m1_data, sweep_close, current_time)
+            sequence = _closed_m1_sequence(
+                m1_data, sweep_close, current_time,
+                preserve_sweep_context=True,
+            )
             if _m1_confirms(sequence, direction):
                 return {
                     "status": "AURA_FLOW_SETUP_CONFIRMED",
@@ -256,7 +274,8 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
     )
     if direct.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
         sequence = _closed_m1_sequence(
-            m1_data, direct["sweep_close_time"], current_time
+            m1_data, direct["sweep_close_time"], current_time,
+            preserve_sweep_context=True,
         )
         if _m1_confirms(sequence, direction):
             return {
