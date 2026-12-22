@@ -3,11 +3,15 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from engine.h4_m15_reaction import (\n    detect_h4_m15_reaction, reset_h4_reaction_cache,\n)
+from engine.h4_m15_reaction import (
+    detect_h4_m15_reaction,
+    reset_h4_reaction_cache,
+)
 
 
 class TestH4Reaction(unittest.TestCase):
     def setUp(self):
+        reset_h4_reaction_cache()
         self.h4 = pd.DataFrame({
             "time": pd.date_range("2025-01-01 00:00", periods=3, freq="4h"),
             "high": [10, 12, 11], "low": [8, 9, 8], "close": [9, 10, 9],
