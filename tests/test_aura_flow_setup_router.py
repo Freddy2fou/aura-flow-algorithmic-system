@@ -200,7 +200,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         }
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), self.m1,
-            current_time=pd.Timestamp("2025-01-01 10:04"),
+            variant="D3", current_time=pd.Timestamp("2025-01-01 10:04"),
         )
         self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
         self.assertEqual(result["setup"], "DIRECT_M15_SWEEP")
@@ -220,7 +220,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         }
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), self.m1.iloc[:3],
-            current_time=pd.Timestamp("2025-01-01 10:03"),
+            variant="D3", current_time=pd.Timestamp("2025-01-01 10:03"),
         )
         self.assertNotEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
 
@@ -246,7 +246,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         })
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), m1,
-            current_time=pd.Timestamp("2025-01-01 10:05"),
+            variant="D3", current_time=pd.Timestamp("2025-01-01 10:05"),
         )
         self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
         self.assertEqual(result["setup"], "M15_FVG_LIQUIDITY")
