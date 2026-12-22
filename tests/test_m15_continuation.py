@@ -60,6 +60,29 @@ class TestM15Continuation(unittest.TestCase):
 
     @patch("engine.m15_continuation.detect_swings")
     @patch("engine.m15_continuation.detect_market_structure")
+    def test_bullish_zone_is_discount_below_equilibrium(self, structure, swings):
+        bullish = self.structure.copy()
+        bullish.loc[3, "mss"] = "BULLISH"
+        bullish.loc[7, "bos"] = "BULLISH"
+        structure.return_value = bullish
+        bullish_swings = self.swings.copy()
+        bullish_swings["swing_low"] = False
+        bullish_swings.loc[4, "swing_low"] = True
+        swings.return_value = bullish_swings
+        result = detect_m15_mss_retracement_bos(
+            self.data, "BULLISH", h4_reaction_confirmed=True,
+            swing_lookback=1,
+            current_time=self.data.iloc[-1]["time"] + pd.Timedelta(minutes=15),
+        )
+        self.assertEqual(result["status"], "M15_MSS_RETRACEMENT_BOS_CONFIRMED")
+        zone = result["fibonacci_zone"]
+        self.assertEqual(zone["side"], "DISCOUNT")
+        self.assertLess(zone["top"], result["equilibrium"] + 1e-12)
+        self.assertGreaterEqual(zone["bottom"], result["fibonacci"]["0.618"] - 1e-12)
+        self.assertLessEqual(zone["top"], result["fibonacci"]["0.5"] + 1e-12)
+
+    @patch("engine.m15_continuation.detect_swings")
+    @patch("engine.m15_continuation.detect_market_structure")
     def test_requires_distinct_bos_after_mss(self, structure, swings):
         structure.return_value = self.structure.iloc[:, :].copy()
         structure.return_value.loc[7, "bos"] = None
