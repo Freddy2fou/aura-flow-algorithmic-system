@@ -250,8 +250,11 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         )
         self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
         self.assertEqual(result["setup"], "M15_FVG_LIQUIDITY")
+        # Keep pre-sweep OHLC for liquidity-level detection, while
+        # clearing any structure event at or before the M15 sweep boundary.
         self.assertEqual(result["m1_sequence_data"]["time"].iloc[0],
-                         pd.Timestamp("2025-01-01 10:02"))
+                         pd.Timestamp("2025-01-01 10:01"))
+        self.assertIsNone(result["m1_sequence_data"]["mss"].iloc[0])
         direct.assert_not_called()
 
 
