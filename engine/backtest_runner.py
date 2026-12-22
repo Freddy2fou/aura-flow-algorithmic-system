@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from engine.trade_manager import TradeManager
+from engine.daily_loss_guard import ConsecutiveLossGuard
 from engine.hfm_xauusd import calculate_xauusd_position_size, get_xauusd_contract
 from engine.multi_timeframe import (
     prepare_timeframes_at,
@@ -107,6 +108,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
     pending_signal = None
     active_trade = None
     rejected_signals = 0
+    loss_guard = ConsecutiveLossGuard(limit=3, timezone="America/New_York")
 
     # Extraction vectorisée pour les historiques annuels volumineux.
     opens = pd.to_numeric(data["open"], errors="coerce").to_numpy(dtype=float)
@@ -165,6 +167,8 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
             )
         }
 
+        day_blocked = loss_guard.is_blocked(candle["time"])
+
         is_gap = (
             timestamps is not None
             and index > 0
@@ -193,12 +197,17 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                     exit_reason=exit_reason,
                     exit_time=exit_time
                 )
+                loss_guard.record_closed_trade(active_trade, exit_time or candle["time"])
             active_trade = None
             index += 1
             continue
 
+        if day_blocked:
+            pending_signal = None
+
         if (
-            pending_signal is not None
+            not day_blocked
+            and pending_signal is not None
             and (active_trade is None or active_trade.status != "OPEN")
         ):
             # Un signal est consommé une seule fois à l'ouverture suivante.
@@ -259,11 +268,17 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
         pending_signal = None
 
         if active_trade is not None and active_trade.status == "OPEN":
+            closing_trade = active_trade
             manager.update_trade(active_trade, candle)
             if active_trade.status != "OPEN":
+                loss_guard.record_closed_trade(closing_trade, candle["time"])
                 active_trade = None
 
         if active_trade is not None and active_trade.status == "OPEN":
+            index += 1
+            continue
+
+        if day_blocked:
             index += 1
             continue
 
@@ -283,6 +298,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
     if not summary["cash_reconciliation_ok"]:
         raise RuntimeError("Cash ledger does not reconcile with account balance")
     summary["rejected_signals"] = rejected_signals
+    summary.update(loss_guard.summary())
     summary["account_currency"] = (
         hfm_contract.account_currency if hfm_contract is not None else "USD"
     )
