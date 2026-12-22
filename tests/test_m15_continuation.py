@@ -49,15 +49,15 @@ class TestM15Continuation(unittest.TestCase):
         self.assertEqual(result["bos_position"], 7)
         self.assertIn("0.5", result["fibonacci"])
         self.assertEqual(result["fibonacci_zone"]["side"], "PREMIUM")
-        self.assertEqual(result["fibonacci_zone"]["bottom"], min(
-            result["fibonacci"]["0.5"], result["fibonacci"]["0.618"]
-        ))
-        self.assertLess(
-            result["fibonacci_zone"]["top"],
+        self.assertGreater(
+            result["fibonacci_zone"]["bottom"],
             result["equilibrium"],
         )
-        self.assertEqual(result["fibonacci_zone"]["lower_fib"], 0.5)
-        self.assertEqual(result["fibonacci_zone"]["upper_fib"], 0.618)
+        self.assertEqual(
+            result["fibonacci_zone"]["top"],
+            result["fibonacci_anchor"],
+        )
+        self.assertTrue(result["fibonacci_zone"]["equilibrium_excluded"])
 
     @patch("engine.m15_continuation.detect_swings")
     @patch("engine.m15_continuation.detect_market_structure")
@@ -79,8 +79,9 @@ class TestM15Continuation(unittest.TestCase):
         zone = result["fibonacci_zone"]
         self.assertEqual(zone["side"], "DISCOUNT")
         self.assertLess(zone["top"], result["equilibrium"] + 1e-12)
-        self.assertGreaterEqual(zone["bottom"], result["fibonacci"]["0.618"] - 1e-12)
-        self.assertLessEqual(zone["top"], result["fibonacci"]["0.5"] + 1e-12)
+        self.assertEqual(zone["bottom"], result["fibonacci_anchor"])
+        self.assertLess(zone["top"], result["equilibrium"])
+        self.assertTrue(zone["equilibrium_excluded"])
 
     @patch("engine.m15_continuation.detect_swings")
     @patch("engine.m15_continuation.detect_market_structure")
