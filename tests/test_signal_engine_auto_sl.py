@@ -18,7 +18,7 @@ class TestAutomaticM1StopLoss(unittest.TestCase):
             "close": [99, 101, 100, 102, 101]
         })
 
-    @patch("engine.signal_engine.validate_mss_bos_sequence")
+    @patch("engine.signal_engine.validate_m1_sweep_mss_bos_sequence")
     @patch("engine.signal_engine.calculate_m1_stop_loss")
     def test_automatic_buy_stop_loss(self, mock_sl, mock_sequence):
         mock_sequence.return_value = True
@@ -45,7 +45,7 @@ class TestAutomaticM1StopLoss(unittest.TestCase):
         self.assertEqual(result["stop_loss"], 95.0)
         mock_sl.assert_called_once_with(self.data, "BUY")
 
-    @patch("engine.signal_engine.validate_mss_bos_sequence")
+    @patch("engine.signal_engine.validate_m1_sweep_mss_bos_sequence")
     @patch("engine.signal_engine.calculate_m1_stop_loss")
     def test_no_confirmed_swing_blocks_trade(
         self, mock_sl, mock_sequence
