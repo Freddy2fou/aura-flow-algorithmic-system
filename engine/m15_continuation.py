@@ -160,7 +160,8 @@ def detect_m15_mss_retracement_bos(
         "equilibrium": fib["0.5"],
         "fibonacci_zone": {
             "bottom": min(fib["0.5"], fib["0.618"]),
-            "top": max(fib["0.5"], fib["0.618"]),
+            # Equilibrium 0.50 is excluded from the entry zone.
+            "top": max(fib["0.5"], fib["0.618"]) - max(abs(span) * 1e-9, 1e-9),
             "side": "DISCOUNT" if direction == "BULLISH" else "PREMIUM",
             "lower_fib": 0.5,
             "upper_fib": 0.618,
