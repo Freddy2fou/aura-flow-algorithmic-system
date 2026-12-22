@@ -115,6 +115,12 @@ def generate_aura_flow_signal(index, history, timeframes):
     if require_outside_h4_zone and price_in_h4_zone:
         return None
 
+    require_inside_h4_zone = os.getenv(
+        "AURA_FLOW_REQUIRE_INSIDE_H4_ZONE", "0"
+    ).strip().lower() in ("1", "true", "yes")
+    if require_inside_h4_zone and not price_in_h4_zone:
+        return None
+
     # M1 MSS -> BOS remains mandatory. The signal engine validates the sequence
     # from actual M1 data; no synthetic MSS/BOS flags are supplied here.
     result = generate_signal(
