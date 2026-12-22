@@ -246,5 +246,35 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
         self.assertIsNone(result)
         generate.assert_not_called()
 
+
+    @patch("engine.aura_flow_strategy.route_aura_flow_setups")
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.analyze_m15")
+    @patch("engine.aura_flow_strategy.detect_h4_zones")
+    @patch("engine.aura_flow_strategy.detect_h4_bias")
+    def test_aligned_variant_rejects_opposed_h4_reaction_direction(
+        self, bias, zones, m15, generate, route
+    ):
+        bias.return_value = {"bias": "BULLISH"}
+        zones.return_value = []
+        m15.return_value = {
+            "direction": "BULLISH",
+            "sweep": "SELL_SIDE",
+            "status": "M15_CONFIRMED",
+        }
+        route.return_value = {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "direction": "BEARISH",
+            "setup": "D1_M15_POI_M1",
+            "m1_sequence_data": self.m1,
+        }
+
+        result = generate_aura_flow_signal(
+            0, self.history, self.frames, variant="D1"
+        )
+
+        self.assertIsNone(result)
+        generate.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
