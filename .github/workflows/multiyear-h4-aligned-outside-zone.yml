@@ -3,9 +3,6 @@ name: AURA FLOW — H4 aligned outside-zone 2020-2024 research
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/multiyear-backtest.yml"
 
 permissions:
   contents: read
@@ -174,10 +171,10 @@ jobs:
           path: |
             download/xauusd-m1-bid-2020-01-01-2025-01-01.csv
             download/xauusd-m1-2020-2024-engine-clock.csv
-            aura_flow_xauusd_2020_2024_official_ledger.csv
-            aura_flow_xauusd_2020_2024_annual_summary.json
-            aura_flow_xauusd_2020_2024_cost_sensitivity.json
-            aura_flow_xauusd_2020_2024_cost_sensitivity.csv
-            aura_flow_xauusd_2020_2024_progress.log
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_ledger.csv
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_annual_summary.json
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.json
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.csv
+            aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_progress.log
           if-no-files-found: warn
           retention-days: 30
