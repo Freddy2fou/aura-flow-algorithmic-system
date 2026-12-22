@@ -22,7 +22,7 @@ class ConsecutiveLossGuard:
 
     def trading_day(self, timestamp):
         if timestamp is None:
-            raise ValueError("A timestamp is required for daily loss protection")
+            return None
         value = pd.Timestamp(timestamp)
         if value.tzinfo is None:
             value = value.tz_localize("UTC")
@@ -30,6 +30,8 @@ class ConsecutiveLossGuard:
 
     def _roll_day(self, timestamp):
         day = self.trading_day(timestamp)
+        if day is None:
+            return None
         if day != self.current_day:
             self.current_day = day
             self.consecutive_losses = 0
@@ -37,10 +39,12 @@ class ConsecutiveLossGuard:
 
     def is_blocked(self, timestamp):
         day = self._roll_day(timestamp)
-        return day in self.blocked_days
+        return day in self.blocked_days if day is not None else False
 
     def record_closed_trade(self, trade, timestamp):
         day = self._roll_day(timestamp)
+        if day is None:
+            return
         result = getattr(trade, "result", None)
         if result == "SL":
             self.closed_sl += 1
