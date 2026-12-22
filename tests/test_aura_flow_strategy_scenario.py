@@ -60,7 +60,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
     @patch("engine.aura_flow_strategy.detect_h4_zones")
     @patch("engine.aura_flow_strategy.detect_h4_bias")
     def test_opposed_outside_zone_passes_real_m15_direction(
-        self, route, bias, zones, m15, generate
+        self, bias, zones, m15, generate, route
     ):
         bias.return_value = {"bias": "BULLISH"}
         zones.return_value = []
