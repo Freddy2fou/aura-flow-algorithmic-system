@@ -88,6 +88,41 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         self.assertEqual(result["setup"], "D2_M15_POI_M1")
         self.assertEqual(poi.call_args.kwargs["after_time"], bos_close)
 
+    @patch("engine.aura_flow_setup_router._m1_confirms", return_value=True)
+    @patch("engine.aura_flow_setup_router._closed_m1_sequence")
+    @patch("engine.aura_flow_setup_router._m1_sweep_in_poi")
+    @patch("engine.aura_flow_setup_router.detect_m15_entry_poi")
+    @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
+    def test_scenario_a_opposed_outside_does_not_require_h4_reaction(
+        self, reaction, poi, sweep, sequence, confirms
+    ):
+        reaction.return_value = {"status": "WAIT_FOR_H4_ZONE_REACTION"}
+        poi.return_value = {
+            "status": "M15_ENTRY_POI_RETESTED",
+            "poi_zone": {"bottom": 10.0, "top": 10.5},
+            "poi_retest_close_time": pd.Timestamp("2025-01-01 10:45"),
+        }
+        sweep.return_value = {
+            "sweep_close_time": pd.Timestamp("2025-01-01 10:46"),
+            "liquidity_side": "SELL_SIDE",
+        }
+        sequence.return_value = self.m1
+        result = route_aura_flow_setups(
+            pd.DataFrame(), pd.DataFrame(), self.m1,
+            current_time=pd.Timestamp("2025-01-01 10:50"),
+            variant="A", direction_override="BULLISH",
+            m15_event_close_time=pd.Timestamp("2025-01-01 10:30"),
+        )
+        self.assertEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
+        self.assertEqual(
+            result["setup"], "A_SCENARIO_OPPOSED_OUTSIDE_M15_POI_M1"
+        )
+        poi.assert_called_once()
+        self.assertEqual(
+            poi.call_args.kwargs["after_time"],
+            pd.Timestamp("2025-01-01 10:30"),
+        )
+
     def test_sequence_keeps_prior_ohlc_but_clears_prior_structure(self):
         data = pd.DataFrame({
             "time": pd.to_datetime([
