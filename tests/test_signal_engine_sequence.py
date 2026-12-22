@@ -18,7 +18,7 @@ class TestSignalEngineSequence(unittest.TestCase):
 
     @patch("engine.signal_engine.validate_trade")
     @patch("engine.signal_engine.select_scenario")
-    @patch("engine.signal_engine.validate_mss_bos_sequence")
+    @patch("engine.signal_engine.validate_m1_sweep_mss_bos_sequence")
     @patch("engine.signal_engine.detect_market_structure")
     def test_confirmed_sequence_reaches_scenario_selector(
         self, mock_detect, mock_sequence,
@@ -64,7 +64,7 @@ class TestSignalEngineSequence(unittest.TestCase):
         self.assertEqual(args["m1_bos"], "BULLISH")
 
     @patch("engine.signal_engine.select_scenario")
-    @patch("engine.signal_engine.validate_mss_bos_sequence")
+    @patch("engine.signal_engine.validate_m1_sweep_mss_bos_sequence")
     @patch("engine.signal_engine.detect_market_structure")
     def test_unconfirmed_sequence_blocks_scenario(
         self, mock_detect, mock_sequence, mock_scenario
