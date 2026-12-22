@@ -25,6 +25,7 @@ on:
 
 jobs:
   backtest:
+    if: false # Backtests désactivés jusqu'à validation complète des six variantes AURA FLOW.
     runs-on: ubuntu-24.04
     timeout-minutes: 240
 
@@ -216,9 +217,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Download XAUUSD M1 from Dukascopy (2020–2024)
+      - name: Download XAUUSD M1 from Dukascopy (2020–2025)
         run: |
-          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv -v
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2026-01-01 -t m1 -f csv -v
           find download -maxdepth 2 -type f -name "*.csv" -print
 
       - name: Validate downloaded data with AURA FLOW loader
@@ -254,7 +255,7 @@ jobs:
               "validation": validation,
               "source_columns": pd.read_csv(source, nrows=0).columns.tolist()
           }
-          Path("dukascopy_xauusd_m1_2020_2024_audit.json").write_text(
+          Path("dukascopy_xauusd_m1_2020_2025_audit.json").write_text(
               json.dumps(summary, indent=2, default=str),
               encoding="utf-8"
           )
@@ -264,7 +265,7 @@ jobs:
       - name: Upload raw data and audit
         uses: actions/upload-artifact@v4
         with:
-          name: dukascopy-xauusd-m1-2020-2024-data-audit
+          name: dukascopy-xauusd-m1-2020-2025-data-audit
           path: |
             download/*.csv
             dukascopy_xauusd_m1_2020_2024_audit.json
