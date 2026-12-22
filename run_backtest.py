@@ -77,6 +77,11 @@ def main():
         help="Chemin du fichier historique CSV de MT5."
     )
 
+    parser.add_argument(
+        "--variant", choices=("A", "B", "C", "D1", "D2", "D3"),
+        default="A", help="Variante AURA FLOW à tester (défaut : A)."
+    )
+
     args = parser.parse_args()
     file_path = Path(args.file)
 
@@ -145,11 +150,12 @@ def main():
             )
         print("Aucune bougie manquante n'est reconstruite.")
 
-        print("\n5. Lancement du moteur AURA FLOW...")
+        print(f"\n5. Lancement du moteur AURA FLOW — variante {args.variant}...")
         results = run_backtest_with_timeframes(
             data,
             hfm_account_type=hfm_account_type,
-            close_before_gap=close_before_gap
+            close_before_gap=close_before_gap,
+            variant=args.variant
         )
 
         ledger = results.get("trades", [])
