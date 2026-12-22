@@ -2,7 +2,7 @@
 
 from engine.scenario_selector import select_scenario
 from engine.trade_filter import TradeSetup, validate_trade
-from engine.structure_sequence import validate_mss_bos_sequence
+from engine.structure_sequence import validate_m1_sweep_mss_bos_sequence
 from engine.m1_risk_levels import calculate_m1_stop_loss
 from engine.market_structure import detect_market_structure
 from engine.targets import identify_structural_target
@@ -96,7 +96,7 @@ def generate_signal(
                 sequence_data is not None
                 and not sequence_data.empty
                 and has_price_context
-                and validate_mss_bos_sequence(sequence_data, direction)
+                and validate_m1_sweep_mss_bos_sequence(sequence_data, direction)
             )
 
             if sequence_valid:
@@ -110,7 +110,7 @@ def generate_signal(
         return {
             "signal": None,
             "status": "WAIT_FOR_M1_SEQUENCE",
-            "reason": "Séquence MSS puis BOS non confirmée."
+            "reason": "Séquence sweep M1 directionnel puis MSS et BOS non confirmée."
         }
 
     # 2. Sélection du scénario. Le routeur AURA FLOW peut fournir
