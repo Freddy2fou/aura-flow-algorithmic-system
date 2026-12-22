@@ -151,7 +151,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
     @patch("engine.aura_flow_strategy.detect_h4_zones")
     @patch("engine.aura_flow_strategy.detect_h4_bias")
     def test_aligned_outside_zone_filter_allows_price_outside_zone(
-        self, route, bias, zones, m15, generate
+        self, bias, zones, m15, generate, route
     ):
         bias.return_value = {"bias": "BULLISH"}
         zones.return_value = [{"bottom": 1980.0, "top": 1990.0}]
