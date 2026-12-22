@@ -68,6 +68,27 @@ def analyze_m15(data, swing_lookback=2):
         later_mss["mss"].isin(("BULLISH", "BEARISH"))
     ]
 
+    # BOS-first branch: BOS M15 can initiate a scenario without a prior
+    # M15 MSS. Retracement to a valid POI and mandatory M1 sequence follow.
+    bos_events = (
+        structure["bos"].isin(("BULLISH", "BEARISH"))
+        if "bos" in structure.columns
+        else structure["mss"].iloc[0:0].isin(("BULLISH", "BEARISH"))
+    )
+    bos_positions = list(structure.index[bos_events])
+    last_mss_position = int(confirmed_mss.index[-1]) if not confirmed_mss.empty else -1
+    last_bos_position = int(bos_positions[-1]) if bos_positions else -1
+
+    if last_bos_position > last_mss_position:
+        return {
+            "direction": structure.loc[last_bos_position, "bos"],
+            "sweep": sweep_type,
+            "status": "M15_BOS_CONFIRMED",
+            "sweep_index": sweep_index,
+            "bos_index": last_bos_position,
+            "setup_type": "BOS_FIRST",
+        }
+
     if confirmed_mss.empty:
         return {
             "direction": None,
@@ -92,5 +113,6 @@ def analyze_m15(data, swing_lookback=2):
         "sweep": sweep_type,
         "status": "M15_CONFIRMED",
         "sweep_index": sweep_index,
-        "mss_index": last_mss_index
+        "mss_index": last_mss_index,
+        "setup_type": "SWEEP_MSS",
     }
