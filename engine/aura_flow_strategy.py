@@ -136,6 +136,55 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
     if require_inside_h4_zone and not price_in_h4_zone:
         return None
 
+    if variant == "A" and h4_bias != m15_direction and not price_in_h4_zone:
+        event_index = (
+            m15_result.get("mss_index")
+            if m15_result.get("status") == "M15_CONFIRMED"
+            else m15_result.get("bos_index")
+        )
+        if event_index is None or not 0 <= int(event_index) < len(m15_recent):
+            return None
+        event_close = (
+            pd.to_datetime(m15_recent.iloc[int(event_index)]["time"])
+            + pd.Timedelta(minutes=15)
+        )
+        routed = route_aura_flow_setups(
+            h4_recent, m15_recent, m1_recent,
+            current_time=pd.to_datetime(m1_recent.iloc[-1]["time"])
+                + pd.Timedelta(minutes=1),
+            variant="A", direction_override=m15_direction,
+            m15_event_close_time=event_close,
+        )
+        if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
+            return None
+        result = generate_signal(
+            h4_bias=h4_bias, m15_direction=m15_direction,
+            price_in_h4_zone=price_in_h4_zone,
+            m15_sweep=m15_result.get("sweep"),
+            m1_mss=None, m1_bos=None, entry=current_price,
+            m1_data=m1_recent,
+            m1_sequence_data=routed["m1_sequence_data"],
+            h4_data=h4_recent, m15_data=m15_recent,
+            confirmed_direction=routed["direction"],
+            setup_type=routed["setup"],
+        )
+        if result["status"] != "ENTRY_CONFIRMED":
+            return None
+        return {
+            "signal": result["signal"], "direction": result["signal"],
+            "stop_loss": result["stop_loss"],
+            "structural_target": result["structural_target"],
+            "scenario": result["scenario"],
+            "target_timeframe": result["target_timeframe"],
+            "diagnostics": {
+                "h4_bias": h4_bias, "m15_direction": m15_direction,
+                "m15_status": m15_result.get("status"),
+                "variant": variant, "router_status": routed.get("status"),
+                "router_setup": routed.get("setup"),
+                "price_in_h4_zone": price_in_h4_zone,
+            },
+        }
+
     if variant in ("D1", "D2", "D3"):
         routed = route_aura_flow_setups(
             h4_recent, m15_recent, m1_recent,
