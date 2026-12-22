@@ -316,7 +316,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
     return summary
 
 
-def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=None, close_before_gap=False):
+def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=None, close_before_gap=False, variant="A"):
     """
     Backtest multi-timeframe H4/M15/M1.
 
@@ -325,6 +325,8 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
     """
 
     validate_config()
+    from engine.variant_rules import validate_variant
+    variant = validate_variant(variant)
 
     if "time" not in data.columns:
         raise ValueError(
@@ -390,11 +392,9 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
             prepared_timeframes=prepared_timeframes
         )
 
-        return signal_function(
-            index,
-            history,
-            timeframes
-        )
+        if uses_default_strategy:
+            return signal_function(index, history, timeframes, variant=variant)
+        return signal_function(index, history, timeframes)
 
     signal_indices = None
     if uses_default_strategy:
