@@ -48,6 +48,15 @@ class TestM15Continuation(unittest.TestCase):
         self.assertEqual(result["retracement_position"], 4)
         self.assertEqual(result["bos_position"], 7)
         self.assertIn("0.5", result["fibonacci"])
+        self.assertEqual(result["fibonacci_zone"]["side"], "PREMIUM")
+        self.assertEqual(result["fibonacci_zone"]["bottom"], min(
+            result["fibonacci"]["0.5"], result["fibonacci"]["0.618"]
+        ))
+        self.assertEqual(result["fibonacci_zone"]["top"], max(
+            result["fibonacci"]["0.5"], result["fibonacci"]["0.618"]
+        ))
+        self.assertEqual(result["fibonacci_zone"]["lower_fib"], 0.5)
+        self.assertEqual(result["fibonacci_zone"]["upper_fib"], 0.618)
 
     @patch("engine.m15_continuation.detect_swings")
     @patch("engine.m15_continuation.detect_market_structure")
