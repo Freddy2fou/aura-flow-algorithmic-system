@@ -36,6 +36,7 @@ class TestM15EntryPoi(unittest.TestCase):
         self.assertEqual(result["poi_type"], "FVG")
         self.assertEqual(result["pd_side"], "DISCOUNT")
         self.assertLess(result["poi_zone"]["top"], result["equilibrium"])
+        self.assertAlmostEqual(result["equilibrium"], 100.0)
         self.assertGreater(result["poi_retest_position"], result["poi_position"])
 
     def test_rejects_invalid_direction(self):
