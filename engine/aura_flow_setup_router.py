@@ -244,6 +244,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
         direct = detect_m15_direct_sweep(
             m15_data, direction, h4_reaction_confirmed=True,
             after_time=h4_close, swing_lookback=swing_lookback,
+            current_time=current_time,
         )
         if direct.get("status") != "M15_DIRECT_SWEEP_CONFIRMED":
             return {"status": direct.get("status", "WAIT_FOR_M15_LIQUIDITY_SWEEP"),
@@ -350,6 +351,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
     direct = detect_m15_direct_sweep(
         m15_data, direction, h4_reaction_confirmed=True,
         after_time=h4_close, swing_lookback=swing_lookback,
+        current_time=current_time,
     )
     if direct.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
         sequence = _closed_m1_sequence(
