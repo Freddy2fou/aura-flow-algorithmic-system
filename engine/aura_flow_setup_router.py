@@ -104,18 +104,59 @@ def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
 
 
 def route_aura_flow_setups(h4_data, m15_data, m1_data,
-                           current_time=None, swing_lookback=2, variant="A"):
+                           current_time=None, swing_lookback=2, variant="A",
+                           direction_override=None, m15_event_close_time=None):
     """Reconnaît les chemins déjà formés et les confirmations encore attendues."""
     reaction = detect_h4_m15_reaction(
         h4_data, m15_data, current_time=current_time,
         swing_lookback=swing_lookback,
     )
-    if reaction.get("status") != "H4_REACTION_CONFIRMED":
+    has_reaction = reaction.get("status") == "H4_REACTION_CONFIRMED"
+    scenario_a_countertrend = (
+        variant == "A" and direction_override in ("BULLISH", "BEARISH")
+        and m15_event_close_time is not None
+    )
+    if not has_reaction and not scenario_a_countertrend:
         return {"status": reaction.get("status", "WAIT_FOR_H4_REACTION"),
                 "reaction": reaction}
 
-    direction = reaction["direction"]
-    h4_close = reaction["h4_reaction_close_time"]
+    direction = reaction["direction"] if has_reaction else direction_override
+    h4_close = reaction.get("h4_reaction_close_time")
+
+    if scenario_a_countertrend:
+        event_close = pd.to_datetime(m15_event_close_time)
+        poi = detect_m15_entry_poi(
+            m15_data, direction, after_time=event_close,
+            swing_lookback=swing_lookback, current_time=current_time,
+        )
+        if poi.get("status") != "M15_ENTRY_POI_RETESTED":
+            return {"status": poi.get("status", "WAIT_FOR_M15_ENTRY_POI"),
+                    "variant": variant, "direction": direction,
+                    "reaction": reaction, "m15_setup": poi}
+        sweep = _m1_sweep_in_poi(
+            m1_data, direction, poi["poi_retest_close_time"],
+            poi["poi_zone"], current_time=current_time,
+            swing_lookback=swing_lookback,
+        )
+        if sweep is None:
+            return {"status": "WAIT_FOR_M1_POI_SWEEP", "variant": variant,
+                    "direction": direction, "reaction": reaction,
+                    "m15_setup": poi}
+        sequence = _closed_m1_sequence(
+            m1_data, sweep["sweep_close_time"], current_time,
+            include_boundary=True, preserve_sweep_context=True,
+        )
+        if not _m1_confirms(sequence, direction):
+            return {"status": "WAIT_FOR_M1_SEQUENCE", "variant": variant,
+                    "direction": direction, "reaction": reaction,
+                    "m15_setup": {**poi, **sweep}}
+        return {
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": "A_SCENARIO_OPPOSED_OUTSIDE_M15_POI_M1",
+            "variant": variant, "direction": direction,
+            "reaction": reaction, "m15_setup": {**poi, **sweep},
+            "m1_sequence_data": sequence,
+        }
 
     # D1 : MSS M15 seul, puis POI distinct (FVG OU raid) et retest.
     # D2 : MSS -> retracement -> BOS M15, puis nouveau POI et retest.
