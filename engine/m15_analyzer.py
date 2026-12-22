@@ -46,6 +46,22 @@ def analyze_m15(data, swing_lookback=2):
         if row["liquidity_sweep"] in ("BUY_SIDE", "SELL_SIDE")
     ]
 
+    # A directional BOS can initiate the setup without a prior sweep/MSS.
+    # The downstream route must still require POI retracement and M1 confirmation.
+    if "bos" in structure.columns:
+        bos_positions = [i for i, value in enumerate(structure["bos"]) if value in ("BULLISH", "BEARISH")]
+        mss_positions = [i for i, value in enumerate(structure["mss"]) if value in ("BULLISH", "BEARISH")]
+        last_bos = bos_positions[-1] if bos_positions else -1
+        last_mss = mss_positions[-1] if mss_positions else -1
+        if last_bos > last_mss:
+            return {
+                "direction": structure.iloc[last_bos]["bos"],
+                "sweep": None,
+                "status": "M15_BOS_CONFIRMED",
+                "bos_index": last_bos,
+                "setup_type": "BOS_FIRST",
+            }
+
     if not valid_sweeps:
         return {
             "direction": None,
