@@ -17,6 +17,7 @@ from engine.h4_zones import detect_h4_zones
 from engine.m15_analyzer import analyze_m15
 from engine.scenario_selector import select_scenario
 from engine.signal_engine import generate_signal
+from engine.variant_rules import evaluate_variant_context, validate_variant
 
 
 H4_LOOKBACK = 250
@@ -43,8 +44,9 @@ def _frame_key(data):
     )
 
 
-def generate_aura_flow_signal(index, history, timeframes):
-    """Connecte H4/M15/M1 en appliquant directement les règles Scenario A."""
+def generate_aura_flow_signal(index, history, timeframes, variant="A"):
+    """Connecte H4/M15/M1 avec le filtre de contexte de la variante choisie."""
+    variant = validate_variant(variant)
 
     if history.empty:
         return None
@@ -92,7 +94,14 @@ def generate_aura_flow_signal(index, history, timeframes):
     if m15_result.get("status") != "M15_CONFIRMED":
         return None
 
-    # Apply the official no-trade rule before spending effort on M1 confirmation.
+    # Filtre de contexte propre à chacune des six variantes.
+    variant_gate = evaluate_variant_context(
+        variant, h4_bias, m15_direction, price_in_h4_zone
+    )
+    if not variant_gate["allowed"]:
+        return None
+
+    # La règle officielle de non-trade dans une zone H4 opposée reste absolue.
     scenario_gate = select_scenario(
         h4_bias=h4_bias,
         m15_direction=m15_direction,
@@ -151,7 +160,9 @@ def generate_aura_flow_signal(index, history, timeframes):
             "h4_bias": h4_bias,
             "m15_direction": m15_direction,
             "m15_status": m15_result.get("status"),
-            "setup": "SCENARIO_A",
+            "setup": variant,
+            "variant": variant,
+            "variant_context": variant_gate,
             "scenario": result["scenario"],
             "price_in_h4_zone": price_in_h4_zone,
             "m15_sweep": m15_result.get("sweep"),
