@@ -1,7 +1,7 @@
 """AURA FLOW — POI M15 post-événement, indépendant du retracement pré-BOS."""
 import pandas as pd
 
-from engine.liquidity_sweep import detect_liquidity_sweeps
+from engine.liquidity_sweep import detect_liquidity_sweeps\nfrom engine.swings import detect_swings
 
 
 def detect_m15_entry_poi(m15_data, direction, after_time, swing_lookback=2,
