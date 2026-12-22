@@ -70,7 +70,9 @@ def validate_mss_bos_sequence(data, direction):
 
 
 
-def validate_m1_sweep_mss_bos_sequence(data, direction, swing_lookback=2):
+def validate_m1_sweep_mss_bos_sequence(
+    data, direction, swing_lookback=2, sweep_after_time=None
+):
     """Valide un sweep M1 directionnel, puis MSS, puis BOS distinct.
 
     BUY : sweep SELL_SIDE avant MSS/BOS haussiers.
@@ -91,6 +93,14 @@ def validate_m1_sweep_mss_bos_sequence(data, direction, swing_lookback=2):
     sweep_positions = [
         i for i, side in enumerate(sweeps["liquidity_sweep"])
         if side == expected_sweep
+        and (
+            sweep_after_time is None
+            or (
+                "time" in data.columns
+                and pd.to_datetime(data.iloc[i]["time"])
+                    >= pd.to_datetime(sweep_after_time)
+            )
+        )
     ]
     if not sweep_positions:
         return False
