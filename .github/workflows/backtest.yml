@@ -200,7 +200,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        variant: [A, B, C, D1, D2, D3]
+        scenario: [A, B, C, D1, D2, D3]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -220,24 +220,24 @@ jobs:
       - name: Validate complete AURA FLOW test suite
         run: python -m unittest discover -s tests -v
 
-      - name: Run XAUUSD 2025 — variant ${{ matrix.variant }}
+      - name: Run XAUUSD 2025 — isolated scenario ${{ matrix.scenario }}
         timeout-minutes: 330
         env:
           AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
           AURA_FLOW_INITIAL_BALANCE: "100000"
-          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_${{ matrix.variant }}_ledger.csv
-          AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2025_${{ matrix.variant }}_progress.log
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_${{ matrix.scenario }}_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2025_${{ matrix.scenario }}_progress.log
         run: |
-          python -u run_backtest.py DAT_MT_XAUUSD_M1_2025.csv --variant "${{ matrix.variant }}"
+          python -u run_backtest.py DAT_MT_XAUUSD_M1_2025.csv --scenario "${{ matrix.scenario }}"
 
       - name: Upload variant ledger and progress
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2025-variant-${{ matrix.variant }}
+          name: aura-flow-xauusd-2025-scenario-${{ matrix.scenario }}
           path: |
-            aura_flow_xauusd_2025_${{ matrix.variant }}_ledger.csv
-            aura_flow_xauusd_2025_${{ matrix.variant }}_progress.log
+            aura_flow_xauusd_2025_${{ matrix.scenario }}_ledger.csv
+            aura_flow_xauusd_2025_${{ matrix.scenario }}_progress.log
           if-no-files-found: warn
           retention-days: 14
 
