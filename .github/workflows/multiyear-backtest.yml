@@ -1,4 +1,4 @@
-# Isolated research rerun requested after DST test validation.
+# Isolated research rerun with post-router strategy diagnostics and valid JSONL output.
 name: AURA FLOW — H4 aligned outside-zone 2020-2024 research
 
 on:
