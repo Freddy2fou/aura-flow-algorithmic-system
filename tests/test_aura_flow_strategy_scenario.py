@@ -175,7 +175,9 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": m15.return_value.get("direction", "BULLISH"),
             "m1_sequence_data": self.m1,
         }
-        result = generate_aura_flow_signal(0, self.history, self.frames)
+        result = generate_aura_flow_signal(
+            0, self.history, self.frames, variant="B"
+        )
 
         self.assertEqual(result["direction"], "BUY")
         self.assertTrue(result["diagnostics"]["outside_h4_zone_filter"])
@@ -216,7 +218,9 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "direction": m15.return_value.get("direction", "BULLISH"),
             "m1_sequence_data": self.m1,
         }
-        result = generate_aura_flow_signal(0, self.history, self.frames)
+        result = generate_aura_flow_signal(
+            0, self.history, self.frames, variant="B"
+        )
 
         self.assertEqual(result["direction"], "BUY")
         self.assertTrue(result["diagnostics"]["h4_alignment_filter"])
