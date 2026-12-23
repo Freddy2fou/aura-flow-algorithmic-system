@@ -318,3 +318,74 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
             "outside_h4_zone_filter": require_outside_h4_zone
         }
     }
+
+
+def generate_official_aura_flow_signal(index, history, timeframes):
+    """Évalue tous les scénarios éligibles et ne retourne qu'une entrée globale.
+
+    Les scénarios sont évalués dans un ordre stable. Si plusieurs chemins
+    confirment une entrée au même instant, un seul signal est transmis au
+    gestionnaire de trades et les scénarios confirmés sont conservés en
+    attribution dans les diagnostics.
+    """
+    if history.empty:
+        return None
+
+    h4_data = timeframes.get("H4")
+    m15_data = timeframes.get("M15")
+    if h4_data is None or m15_data is None or h4_data.empty or m15_data.empty:
+        return None
+
+    h4_recent = h4_data.tail(H4_LOOKBACK)
+    m15_recent = m15_data.tail(M15_LOOKBACK)
+    h4_key = _frame_key(h4_recent)
+    if _H4_CACHE.get("key") != h4_key:
+        _H4_CACHE["key"] = h4_key
+        _H4_CACHE["bias"] = detect_h4_bias(h4_recent)["bias"]
+        _H4_CACHE["zones"] = detect_h4_zones(h4_recent)
+
+    h4_bias = _H4_CACHE["bias"]
+    if h4_bias not in ("BULLISH", "BEARISH"):
+        return None
+
+    price = float(history.iloc[-1]["close"])
+    inside = any(
+        zone["bottom"] <= price <= zone["top"]
+        for zone in _H4_CACHE["zones"]
+    )
+    m15_result = analyze_m15(m15_recent)
+    direction = m15_result.get("direction")
+    if (
+        m15_result.get("status") not in {"M15_CONFIRMED", "M15_BOS_CONFIRMED"}
+        or direction not in {"BULLISH", "BEARISH"}
+    ):
+        return None
+
+    from engine.variant_rules import eligible_scenarios
+    eligible = eligible_scenarios(h4_bias, direction, inside)
+    confirmed = []
+    for scenario in eligible:
+        candidate = generate_aura_flow_signal(
+            index, history, timeframes, variant=scenario
+        )
+        if candidate is not None:
+            confirmed.append((scenario, candidate))
+
+    if not confirmed:
+        return None
+
+    # Une seule entrée globale, même si B et C (ou plusieurs chemins D)
+    # confirment le même contexte. L'ordre de SCENARIOS est déterministe.
+    chosen_scenario, signal = confirmed[0]
+    diagnostics = dict(signal.get("diagnostics") or {})
+    diagnostics.update({
+        "strategy": "A",
+        "official_strategy": True,
+        "eligible_scenarios": list(eligible),
+        "confirmed_scenarios": [scenario for scenario, _ in confirmed],
+        "selected_scenario": chosen_scenario,
+        "deduplicated_global_entry": len(confirmed) > 1,
+    })
+    signal["diagnostics"] = diagnostics
+    signal["scenario_attribution"] = [scenario for scenario, _ in confirmed]
+    return signal
