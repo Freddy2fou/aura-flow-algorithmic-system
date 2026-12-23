@@ -50,6 +50,12 @@ def evaluate_variant_context(variant, h4_bias, m15_direction, price_in_h4_zone):
     )
     # A is the opposed/outside path only. The complete strategy is the
     # union of all six scenarios and is orchestrated separately.
+    valid = ("BULLISH", "BEARISH")
+    aligned = (
+        h4_bias in valid
+        and m15_direction in valid
+        and h4_bias == m15_direction
+    )
     allowed = variant in scenarios
     return {
         "allowed": allowed,
