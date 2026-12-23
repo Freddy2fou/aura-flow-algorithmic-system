@@ -28,4 +28,4 @@ def record_router_result(variant, result):
         "m15_setup": result.get("setup"),
     }
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row, default=str, sort_keys=True) + "\\n")
+        handle.write(json.dumps(row, default=str, sort_keys=True) + "\n")
