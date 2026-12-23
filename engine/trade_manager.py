@@ -43,6 +43,7 @@ class SimulatedTrade:
     scenario: str = None
     price_in_h4_zone: bool = None
     m15_sweep: str = None
+    scenario_attribution: str = None
 
 
 def _duration_minutes(entry_time, exit_time):
@@ -219,7 +220,10 @@ class TradeManager:
             m15_direction=(diagnostics or {}).get("m15_direction"),
             scenario=(diagnostics or {}).get("scenario"),
             price_in_h4_zone=(diagnostics or {}).get("price_in_h4_zone"),
-            m15_sweep=(diagnostics or {}).get("m15_sweep")
+            m15_sweep=(diagnostics or {}).get("m15_sweep"),
+            scenario_attribution=",".join((diagnostics or {}).get("confirmed_scenarios", []))
+                or (diagnostics or {}).get("scenario_attribution")
+                or (diagnostics or {}).get("scenario")
         )
 
         self.trades.append(trade)
@@ -487,6 +491,7 @@ class TradeManager:
                 "h4_bias": trade.h4_bias,
                 "m15_direction": trade.m15_direction,
                 "scenario": trade.scenario,
+                "scenario_attribution": trade.scenario_attribution,
                 "price_in_h4_zone": trade.price_in_h4_zone,
                 "m15_sweep": trade.m15_sweep,
                 "entry": trade.entry,
