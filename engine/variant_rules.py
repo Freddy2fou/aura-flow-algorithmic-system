@@ -48,18 +48,20 @@ def evaluate_variant_context(variant, h4_bias, m15_direction, price_in_h4_zone):
     scenarios = eligible_scenarios(
         h4_bias, m15_direction, price_in_h4_zone
     )
-    allowed = variant in scenarios
+    # Transitional compatibility: the old A-only runner also accepts aligned context.
+    valid = ("BULLISH", "BEARISH")
+    aligned = h4_bias in valid and m15_direction in valid and h4_bias == m15_direction
+    allowed = (
+        (aligned or not bool(price_in_h4_zone))
+        if variant == "A"
+        else variant in scenarios
+    )
     return {
         "allowed": allowed,
         "variant": variant,
         "scenario": variant,
         "eligible_scenarios": list(scenarios),
-        "aligned": (
-            h4_bias == m15_direction
-            if h4_bias in ("BULLISH", "BEARISH")
-            and m15_direction in ("BULLISH", "BEARISH")
-            else False
-        ),
+        "aligned": aligned,
         "price_in_h4_zone": bool(price_in_h4_zone),
         "direction": (
             m15_direction if allowed else None
