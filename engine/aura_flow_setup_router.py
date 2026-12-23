@@ -123,7 +123,11 @@ def _route_aura_flow_setups_impl(h4_data, m15_data, m1_data,
         variant == "A" and direction_override in ("BULLISH", "BEARISH")
         and m15_event_close_time is not None
     )
-    if not has_reaction and not scenario_a_countertrend:
+    aligned_without_reaction = (
+        variant in ("B", "C")
+        and direction_override in ("BULLISH", "BEARISH")
+    )
+    if not has_reaction and not scenario_a_countertrend and not aligned_without_reaction:
         return {"status": reaction.get("status", "WAIT_FOR_H4_REACTION"),
                 "reaction": reaction}
 
@@ -198,7 +202,8 @@ def _route_aura_flow_setups_impl(h4_data, m15_data, m1_data,
         else:
             continuation = detect_m15_mss_retracement_bos(
                 m15_data, direction, h4_reaction_confirmed=True,
-                swing_lookback=swing_lookback, after_time=h4_close,
+                swing_lookback=swing_lookback,
+                after_time=(None if aligned_without_reaction else h4_close),
                 current_time=current_time,
             )
             if continuation.get("status") != "M15_MSS_RETRACEMENT_BOS_CONFIRMED":
