@@ -1,5 +1,7 @@
 import unittest
 
+# Regression coverage for the integrated six-scenario strategy model.
+
 from engine.variant_rules import (
     SCENARIOS,
     VARIANTS,
