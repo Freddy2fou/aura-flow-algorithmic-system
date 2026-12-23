@@ -1,39 +1,65 @@
 import unittest
 
 from engine.variant_rules import (
+    SCENARIOS,
     VARIANTS,
+    eligible_scenarios,
     evaluate_variant_context,
     validate_variant,
 )
 
 
-class TestVariantContextRules(unittest.TestCase):
-    def test_all_six_variants_are_registered(self):
-        self.assertEqual(VARIANTS, ("A", "B", "C", "D1", "D2", "D3"))
+class TestOfficialStrategyScenarioRules(unittest.TestCase):
+    def test_six_scenarios_belong_to_one_strategy(self):
+        self.assertEqual(SCENARIOS, ("A", "B", "C", "D1", "D2", "D3"))
+        self.assertEqual(VARIANTS, SCENARIOS)
 
-    def test_variant_a_allows_aligned_and_opposed_outside_only(self):
-        self.assertTrue(evaluate_variant_context("A", "BULLISH", "BULLISH", True)["allowed"])
-        self.assertTrue(evaluate_variant_context("A", "BULLISH", "BEARISH", False)["allowed"])
-        self.assertFalse(evaluate_variant_context("A", "BULLISH", "BEARISH", True)["allowed"])
+    def test_aligned_outside_zone_activates_both_b_and_c(self):
+        self.assertEqual(
+            eligible_scenarios("BULLISH", "BULLISH", False),
+            ("B", "C"),
+        )
+        self.assertEqual(
+            eligible_scenarios("BEARISH", "BEARISH", False),
+            ("B", "C"),
+        )
 
-    def test_variant_b_requires_alignment_inside_or_outside(self):
-        self.assertTrue(evaluate_variant_context("B", "BULLISH", "BULLISH", True)["allowed"])
-        self.assertTrue(evaluate_variant_context("B", "BULLISH", "BULLISH", False)["allowed"])
-        self.assertFalse(evaluate_variant_context("B", "BULLISH", "BEARISH", False)["allowed"])
+    def test_aligned_inside_zone_activates_b_and_all_d_paths(self):
+        self.assertEqual(
+            eligible_scenarios("BULLISH", "BULLISH", True),
+            ("B", "D1", "D2", "D3"),
+        )
 
-    def test_variant_c_requires_alignment_outside_zone(self):
-        self.assertTrue(evaluate_variant_context("C", "BEARISH", "BEARISH", False)["allowed"])
-        self.assertFalse(evaluate_variant_context("C", "BEARISH", "BEARISH", True)["allowed"])
-        self.assertFalse(evaluate_variant_context("C", "BEARISH", "BULLISH", False)["allowed"])
+    def test_opposed_outside_zone_activates_only_a(self):
+        self.assertEqual(
+            eligible_scenarios("BULLISH", "BEARISH", False),
+            ("A",),
+        )
 
-    def test_d_variants_require_alignment_inside_zone(self):
-        for variant in ("D1", "D2", "D3"):
-            with self.subTest(variant=variant):
-                self.assertTrue(evaluate_variant_context(variant, "BULLISH", "BULLISH", True)["allowed"])
-                self.assertFalse(evaluate_variant_context(variant, "BULLISH", "BULLISH", False)["allowed"])
-                self.assertFalse(evaluate_variant_context(variant, "BULLISH", "BEARISH", True)["allowed"])
+    def test_opposed_inside_zone_is_blocked(self):
+        self.assertEqual(
+            eligible_scenarios("BULLISH", "BEARISH", True),
+            (),
+        )
 
-    def test_unknown_variant_is_rejected(self):
+    def test_invalid_directions_have_no_eligible_scenario(self):
+        self.assertEqual(eligible_scenarios("UNKNOWN", "BULLISH", False), ())
+        self.assertEqual(eligible_scenarios("BULLISH", None, False), ())
+
+    def test_context_wrapper_reports_b_and_c_together(self):
+        result = evaluate_variant_context("B", "BULLISH", "BULLISH", False)
+        self.assertTrue(result["allowed"])
+        self.assertEqual(result["eligible_scenarios"], ["B", "C"])
+        self.assertTrue(
+            evaluate_variant_context("C", "BULLISH", "BULLISH", False)["allowed"]
+        )
+
+    def test_context_wrapper_blocks_scenario_c_inside_zone(self):
+        self.assertFalse(
+            evaluate_variant_context("C", "BEARISH", "BEARISH", True)["allowed"]
+        )
+
+    def test_unknown_scenario_is_rejected(self):
         with self.assertRaises(ValueError):
             validate_variant("D4")
 
