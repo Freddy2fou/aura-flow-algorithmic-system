@@ -78,8 +78,13 @@ def main():
     )
 
     parser.add_argument(
-        "--variant", choices=("A", "B", "C", "D1", "D2", "D3"),
-        default="A", help="Variante AURA FLOW à tester (défaut : A)."
+        "--variant", choices=("A",), default="A",
+        help="Stratégie officielle AURA FLOW (A = six scénarios réunis)."
+    )
+    parser.add_argument(
+        "--scenario", choices=("A", "B", "C", "D1", "D2", "D3"),
+        default=None,
+        help="Recherche isolée d'un scénario; sans cette option, A évalue les six."
     )
 
     args = parser.parse_args()
@@ -150,12 +155,14 @@ def main():
             )
         print("Aucune bougie manquante n'est reconstruite.")
 
-        print(f"\n5. Lancement du moteur AURA FLOW — variante {args.variant}...")
+        mode_label = (f"scénario isolé {args.scenario}" if args.scenario else "stratégie officielle A (six scénarios)")
+        print(f"\n5. Lancement du moteur AURA FLOW — {mode_label}...")
         results = run_backtest_with_timeframes(
             data,
             hfm_account_type=hfm_account_type,
             close_before_gap=close_before_gap,
-            variant=args.variant
+            variant=args.variant,
+            scenario=args.scenario
         )
 
         ledger = results.get("trades", [])
