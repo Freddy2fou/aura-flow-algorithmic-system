@@ -81,6 +81,18 @@ jobs:
             fi
           done
 
+      - name: Run official Variant A with all six scenarios together
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_LEDGER_PATH: "results/official_variant_A_ledger.csv"
+        run: |
+          set -euo pipefail
+          python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv 2>&1 | tee results/official_variant_A_run.log
+          if [ ! -f "results/official_variant_A_ledger.csv" ]; then
+            echo "entry_time,realized_r,scenario_attribution" > results/official_variant_A_ledger.csv
+          fi
+
       - name: Build scenario and annual comparison report
         run: |
           python - <<'PY'
@@ -90,6 +102,17 @@ jobs:
 
           rows = []
           annual = []
+          official = pd.read_csv("results/official_variant_A_ledger.csv")
+          attribution = {s: {"trades": 0, "total_r": 0.0} for s in ("A", "B", "C", "D1", "D2", "D3")}
+          if not official.empty and "scenario_attribution" in official:
+              for _, trade in official.iterrows():
+                  tags = str(trade.get("scenario_attribution", "")).split(",")
+                  for tag in tags:
+                      if tag in attribution:
+                          attribution[tag]["trades"] += 1
+                          attribution[tag]["total_r"] += float(trade["realized_r"])
+          for item in attribution.values():
+              item["total_r"] = round(item["total_r"], 4)
           for scenario in ("A", "B", "C", "D1", "D2", "D3"):
               path = Path(f"results/scenario_{scenario}_ledger.csv")
               if not path.exists():
@@ -136,7 +159,8 @@ jobs:
           report = {
               "period": "2020-01-01 to 2024-12-31",
               "data": "Dukascopy XAUUSD M1 bid",
-              "method": "Six independent scenario runs; same data and risk settings",
+              "method": "Official Variant A run evaluates all eligible scenarios together; six isolated runs are research comparisons. Global trades counted once; scenario attribution can overlap.",
+            "official_variant_A": {"trades": int(len(official)), "total_r": round(float(pd.to_numeric(official.get("realized_r", pd.Series(dtype=float)), errors="coerce").sum()), 4), "scenario_attribution": attribution},
               "cost_limitations": "Historical spread/slippage unavailable; configured commission only",
               "scenario_results": rows,
               "annual_results": annual
