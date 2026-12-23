@@ -175,6 +175,52 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             boundary - pd.Timedelta(minutes=1),
         )
 
+    def test_b_and_c_run_aligned_continuation_without_h4_reaction(self):
+        m15 = pd.DataFrame({
+            "time": pd.to_datetime(["2025-01-01 10:00", "2025-01-01 10:15"]),
+            "high": [10.0, 11.0], "low": [9.0, 10.0], "close": [9.5, 10.5],
+        })
+        no_reaction = {"status": "WAIT_FOR_H4_ZONE_REACTION"}
+        for scenario in ("B", "C"):
+            with self.subTest(scenario=scenario):
+                with patch(
+                    "engine.aura_flow_setup_router.detect_h4_m15_reaction",
+                    return_value=no_reaction,
+                ), patch(
+                    "engine.aura_flow_setup_router.detect_m15_mss_retracement_bos",
+                    return_value={"status": "WAIT_FOR_M15_BOS"},
+                ) as continuation:
+                    result = route_aura_flow_setups(
+                        pd.DataFrame(), m15, self.m1,
+                        current_time=pd.Timestamp("2025-01-01 10:50"),
+                        variant=scenario, direction_override="BULLISH",
+                    )
+                self.assertEqual(result["status"], "WAIT_FOR_M15_BOS")
+                self.assertIsNone(continuation.call_args.kwargs["after_time"])
+                self.assertTrue(
+                    continuation.call_args.kwargs["h4_reaction_confirmed"]
+                )
+
+    def test_d2_and_d3_still_wait_for_h4_reaction(self):
+        no_reaction = {"status": "WAIT_FOR_H4_ZONE_REACTION"}
+        for scenario in ("D2", "D3"):
+            with self.subTest(scenario=scenario):
+                with patch(
+                    "engine.aura_flow_setup_router.detect_h4_m15_reaction",
+                    return_value=no_reaction,
+                ), patch(
+                    "engine.aura_flow_setup_router.detect_m15_mss_retracement_bos"
+                ) as continuation, patch(
+                    "engine.aura_flow_setup_router.detect_m15_direct_sweep"
+                ) as direct:
+                    result = route_aura_flow_setups(
+                        pd.DataFrame(), pd.DataFrame(), self.m1,
+                        variant=scenario,
+                    )
+                self.assertEqual(result["status"], "WAIT_FOR_H4_ZONE_REACTION")
+                continuation.assert_not_called()
+                direct.assert_not_called()
+
     def setUp(self):
         self.reaction = {
             "status": "H4_REACTION_CONFIRMED",
