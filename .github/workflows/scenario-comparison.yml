@@ -74,7 +74,7 @@ jobs:
           for scenario in A B C D1 D2 D3; do
             echo "===== SCENARIO $scenario ====="
             AURA_FLOW_LEDGER_PATH="results/scenario_${scenario}_ledger.csv" \
-              python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv --variant "$scenario" \
+              python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv --scenario "$scenario" \
               2>&1 | tee "results/scenario_${scenario}_run.log"
             if [ ! -f "results/scenario_${scenario}_ledger.csv" ]; then
               echo "entry_time,realized_r" > "results/scenario_${scenario}_ledger.csv"
