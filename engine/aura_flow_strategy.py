@@ -1,9 +1,9 @@
 # AURA FLOW — Strategy Connector V3
 #
-# Scenario A rules:
-# - H4/M15 aligned: follow their common direction.
-# - Opposed outside an H4 zone: follow M15.
-# - Opposed inside an H4 zone: no trade.
+# Isolated scenario runner:
+# - A: H4/M15 opposed, price outside H4 zone; follow M15.
+# - B/C/D1/D2/D3: only when independently detected M15 direction aligns with H4.
+# The full strategy orchestrator will evaluate all eligible paths together.
 #
 # M15 direction is provisionally detected by sweep + subsequent MSS.
 # All timeframe inputs must contain closed candles only.
@@ -60,7 +60,7 @@ def _frame_key(data):
 
 
 def generate_aura_flow_signal(index, history, timeframes, variant="A"):
-    """Connecte H4/M15/M1 avec le filtre de contexte de la variante choisie."""
+    """Exécute un scénario isolé pour mesurer sa contribution propre."""
     variant = validate_variant(variant)
 
     if history.empty:
@@ -107,11 +107,10 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
     m15_result = analyze_m15(m15_recent)
     m15_direction = m15_result.get("direction")
     accepted_m15_statuses = {"M15_CONFIRMED", "M15_BOS_CONFIRMED"}
-    if variant in ("B", "C", "D1", "D2", "D3"):
-        # Ces variantes sont alignées par définition. Le routeur confirme
-        # ensuite le setup M15 précis; aucun sweep/MSS synthétique n'est ajouté.
-        m15_direction = h4_bias
-    elif m15_result.get("status") not in accepted_m15_statuses:
+    if (
+        m15_result.get("status") not in accepted_m15_statuses
+        or m15_direction not in ("BULLISH", "BEARISH")
+    ):
         return None
 
     # Filtre de contexte propre à chacune des six variantes.
