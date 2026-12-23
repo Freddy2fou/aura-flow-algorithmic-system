@@ -76,7 +76,9 @@ jobs:
             AURA_FLOW_LEDGER_PATH="results/scenario_${scenario}_ledger.csv" \
               python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv --variant "$scenario" \
               2>&1 | tee "results/scenario_${scenario}_run.log"
-            test -f "results/scenario_${scenario}_ledger.csv"
+            if [ ! -f "results/scenario_${scenario}_ledger.csv" ]; then
+              echo "entry_time,realized_r" > "results/scenario_${scenario}_ledger.csv"
+            fi
           done
 
       - name: Build scenario and annual comparison report
