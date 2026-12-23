@@ -316,7 +316,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
     return summary
 
 
-def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=None, close_before_gap=False, variant="A"):
+def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=None, close_before_gap=False, variant="A", scenario=None):
     """
     Backtest multi-timeframe H4/M15/M1.
 
@@ -327,6 +327,8 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
     validate_config()
     from engine.variant_rules import validate_variant
     variant = validate_variant(variant)
+    if scenario is not None:
+        scenario = validate_variant(scenario)
 
     if "time" not in data.columns:
         raise ValueError(
@@ -342,12 +344,16 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
     if signal_function is None:
         from engine.aura_flow_strategy import (
             generate_aura_flow_signal,
+            generate_official_aura_flow_signal,
             reset_strategy_cache
         )
 
         reset_strategy_cache()
         cache_reset = reset_strategy_cache
-        signal_function = generate_aura_flow_signal
+        if variant == "A" and scenario is None:
+            signal_function = generate_official_aura_flow_signal
+        else:
+            signal_function = generate_aura_flow_signal
 
     preparation_started = time.monotonic()
     print(
@@ -407,9 +413,12 @@ def run_backtest_with_timeframes(data, signal_function=None, hfm_account_type=No
                     for parameter in parameters.values()
                 )
             )
+            if signal_function is generate_official_aura_flow_signal:
+                return signal_function(index, history, timeframes)
             if accepts_variant:
                 return signal_function(
-                    index, history, timeframes, variant=variant
+                    index, history, timeframes,
+                    variant=(scenario or variant)
                 )
         return signal_function(index, history, timeframes)
 
