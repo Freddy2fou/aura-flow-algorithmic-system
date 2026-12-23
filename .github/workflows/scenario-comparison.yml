@@ -2,6 +2,11 @@ name: AURA FLOW — Comparaison des six scénarios 2020-2024
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - experiment/h4-aligned-outside-zone-2020-2024
+    paths:
+      - .github/workflows/scenario-comparison.yml
 
 permissions:
   contents: read
