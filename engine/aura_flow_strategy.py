@@ -29,6 +29,20 @@ _H4_CACHE = {}
 _M15_CACHE = {}
 
 
+
+def _record_strategy_diagnostic(stage, **fields):
+    """Journalise les rejets après routeur sans influencer les décisions."""
+    path = os.getenv("AURA_FLOW_STRATEGY_DIAGNOSTICS_PATH")
+    if not path:
+        return
+    try:
+        import json
+        with open(path, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"stage": stage, **fields}, default=str) + "\\n")
+    except Exception as error:
+        print(f"AVERTISSEMENT diagnostic stratégie: {error}", flush=True)
+
+
 def reset_strategy_cache():
     _H4_CACHE.clear()
     _M15_CACHE.clear()
@@ -157,6 +171,11 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
         )
         if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
             return None
+        _record_strategy_diagnostic(
+            "ROUTER_CONFIRMED", variant=variant, h4_bias=h4_bias,
+            m15_direction=m15_direction, routed_direction=routed.get("direction"),
+            price_in_h4_zone=price_in_h4_zone, setup=routed.get("setup"),
+        )
         result = generate_signal(
             h4_bias=h4_bias, m15_direction=m15_direction,
             price_in_h4_zone=price_in_h4_zone,
@@ -167,6 +186,11 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
             h4_data=h4_recent, m15_data=m15_recent,
             confirmed_direction=routed["direction"],
             setup_type=routed["setup"],
+        )
+        _record_strategy_diagnostic(
+            "SIGNAL_RESULT", variant=variant, h4_bias=h4_bias,
+            m15_direction=m15_direction, routed_direction=routed.get("direction"),
+            signal_status=result.get("status"), setup=routed.get("setup"),
         )
         if result["status"] != "ENTRY_CONFIRMED":
             return None
@@ -194,9 +218,19 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
         )
         if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
             return None
+        _record_strategy_diagnostic(
+            "ROUTER_CONFIRMED", variant=variant, h4_bias=h4_bias,
+            m15_direction=m15_direction, routed_direction=routed.get("direction"),
+            price_in_h4_zone=price_in_h4_zone, setup=routed.get("setup"),
+        )
         # Les variantes alignées ne peuvent pas utiliser une réaction H4
         # qui pointe dans le sens opposé au biais H4 calculé.
         if routed.get("direction") != m15_direction:
+            _record_strategy_diagnostic(
+                "REJECT_DIRECTION_MISMATCH", variant=variant,
+                h4_bias=h4_bias, m15_direction=m15_direction,
+                routed_direction=routed.get("direction"), setup=routed.get("setup"),
+            )
             return None
         result = generate_signal(
             h4_bias=h4_bias,
@@ -212,6 +246,11 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
             m15_data=m15_recent,
             confirmed_direction=routed["direction"],
             setup_type=routed["setup"],
+        )
+        _record_strategy_diagnostic(
+            "SIGNAL_RESULT", variant=variant, h4_bias=h4_bias,
+            m15_direction=m15_direction, routed_direction=routed.get("direction"),
+            signal_status=result.get("status"), setup=routed.get("setup"),
         )
         if result["status"] != "ENTRY_CONFIRMED":
             return None
