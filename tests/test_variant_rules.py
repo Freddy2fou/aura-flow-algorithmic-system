@@ -61,6 +61,17 @@ class TestOfficialStrategyScenarioRules(unittest.TestCase):
             evaluate_variant_context("C", "BEARISH", "BEARISH", True)["allowed"]
         )
 
+    def test_scenario_a_is_only_opposed_outside_zone(self):
+        self.assertTrue(
+            evaluate_variant_context("A", "BULLISH", "BEARISH", False)["allowed"]
+        )
+        self.assertFalse(
+            evaluate_variant_context("A", "BULLISH", "BULLISH", False)["allowed"]
+        )
+        self.assertFalse(
+            evaluate_variant_context("A", "BULLISH", "BEARISH", True)["allowed"]
+        )
+
     def test_unknown_scenario_is_rejected(self):
         with self.assertRaises(ValueError):
             validate_variant("D4")
