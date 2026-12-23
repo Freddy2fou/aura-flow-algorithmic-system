@@ -39,6 +39,35 @@ class TestM15EntryPoi(unittest.TestCase):
         self.assertAlmostEqual(result["equilibrium"], 100.0)
         self.assertGreater(result["poi_retest_position"], result["poi_position"])
 
+    @patch("engine.m15_entry_poi.detect_liquidity_sweeps")
+    @patch("engine.m15_entry_poi.detect_swings")
+    def test_new_unretested_poi_does_not_hide_older_retested_poi(self, swings, sweeps):
+        data = pd.DataFrame({
+            "time": pd.date_range("2025-01-01 10:00", periods=9, freq="15min"),
+            "high": [96, 98, 95, 110, 108, 98, 98, 105, 110],
+            "low": [94, 90, 93, 105, 97, 96, 96, 99, 100],
+            "close": [95, 95, 94, 108, 106, 97, 97, 103, 105],
+        })
+        swings.return_value = pd.DataFrame({
+            "swing_high": [False] * 9,
+            "swing_low": [False, True] + [False] * 7,
+        })
+        sweeps.return_value = pd.DataFrame({
+            "liquidity_sweep": [None] * 9,
+            "swept_level": [None] * 9,
+        })
+
+        result = detect_m15_entry_poi(
+            data, "BULLISH",
+            after_time=pd.Timestamp("2025-01-01 10:45"),
+            swing_lookback=1,
+            current_time=pd.Timestamp("2025-01-01 12:15"),
+        )
+
+        self.assertEqual(result["status"], "M15_ENTRY_POI_RETESTED")
+        self.assertEqual(result["poi_position"], 4)
+        self.assertEqual(result["poi_retest_position"], 5)
+
     def test_rejects_invalid_direction(self):
         result = detect_m15_entry_poi(self.data, "SIDEWAYS",
                                       after_time=self.data.iloc[2]["time"])
