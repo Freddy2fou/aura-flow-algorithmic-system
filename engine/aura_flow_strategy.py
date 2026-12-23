@@ -38,7 +38,7 @@ def _record_strategy_diagnostic(stage, **fields):
     try:
         import json
         with open(path, "a", encoding="utf-8") as stream:
-            stream.write(json.dumps({"stage": stage, **fields}, default=str) + "\\n")
+            stream.write(json.dumps({"stage": stage, **fields}, default=str) + "\n")
     except Exception as error:
         print(f"AVERTISSEMENT diagnostic stratégie: {error}", flush=True)
 
