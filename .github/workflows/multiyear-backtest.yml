@@ -100,6 +100,7 @@ jobs:
           AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_ledger.csv
           AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_progress.log
           AURA_FLOW_ROUTER_DIAGNOSTICS_PATH: aura_flow_xauusd_2020_2024_router_diagnostics.jsonl
+          AURA_FLOW_STRATEGY_DIAGNOSTICS_PATH: aura_flow_xauusd_2020_2024_strategy_diagnostics.jsonl
         run: python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv
 
       - name: Generate annual performance summary
@@ -181,5 +182,6 @@ jobs:
             aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_cost_sensitivity.csv
             aura_flow_xauusd_2020_2024_h4_aligned_outside_zone_progress.log
             aura_flow_xauusd_2020_2024_router_diagnostics.jsonl
+            aura_flow_xauusd_2020_2024_strategy_diagnostics.jsonl
           if-no-files-found: warn
           retention-days: 30
