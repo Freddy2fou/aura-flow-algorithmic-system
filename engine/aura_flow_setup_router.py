@@ -110,7 +110,7 @@ def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
     }
 
 
-def route_aura_flow_setups(h4_data, m15_data, m1_data,
+def _route_aura_flow_setups_impl(h4_data, m15_data, m1_data,
                            current_time=None, swing_lookback=2, variant="A",
                            direction_override=None, m15_event_close_time=None):
     """Reconnaît les chemins déjà formés et les confirmations encore attendues."""
@@ -402,3 +402,24 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
         "fvg_setup": fvg_setup,
         "direct_setup": direct,
     }
+
+
+def route_aura_flow_setups(h4_data, m15_data, m1_data,
+                           current_time=None, swing_lookback=2, variant="A",
+                           direction_override=None, m15_event_close_time=None):
+    """Instrumente les statuts du routeur sans modifier ses décisions."""
+    result = _route_aura_flow_setups_impl(
+        h4_data, m15_data, m1_data,
+        current_time=current_time,
+        swing_lookback=swing_lookback,
+        variant=variant,
+        direction_override=direction_override,
+        m15_event_close_time=m15_event_close_time,
+    )
+    try:
+        from engine.route_diagnostics import record_router_result
+        record_router_result(variant, result)
+    except Exception as error:
+        # Les diagnostics ne doivent jamais interrompre un backtest.
+        print(f"AVERTISSEMENT diagnostic routeur: {error}", flush=True)
+    return result
