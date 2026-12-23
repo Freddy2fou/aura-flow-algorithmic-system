@@ -1,55 +1,71 @@
-"""Règles de sélection des six variantes AURA FLOW.
+"""Règles de contexte de la stratégie officielle AURA FLOW.
 
-Ce module ne confirme pas une entrée : il filtre uniquement le contexte H4/M15.
-La confirmation M15/POI/M1 reste obligatoire dans le routeur de setups.
+A est l'identifiant de la stratégie complète. A, B, C, D1, D2 et D3
+sont des chemins/scénarios internes, pas six stratégies concurrentes.
 """
+SCENARIOS = ("A", "B", "C", "D1", "D2", "D3")
 
-VARIANTS = ("A", "B", "C", "D1", "D2", "D3")
+# Compatibilité transitoire avec le CLI et les anciens tests/connecteurs.
+VARIANTS = SCENARIOS
 
 
 def validate_variant(variant):
+    """Valide un ancien identifiant de scénario; A désigne désormais la stratégie."""
     value = str(variant).upper()
-    if value not in VARIANTS:
+    if value not in SCENARIOS:
         raise ValueError(
-            "Variante AURA FLOW invalide. Valeurs acceptées : "
-            + ", ".join(VARIANTS)
+            "Scénario AURA FLOW invalide. Valeurs acceptées : "
+            + ", ".join(SCENARIOS)
         )
     return value
 
 
-def evaluate_variant_context(variant, h4_bias, m15_direction, price_in_h4_zone):
-    """Applique les contraintes de contexte propres à chaque variante."""
-    variant = validate_variant(variant)
+def eligible_scenarios(h4_bias, m15_direction, price_in_h4_zone):
+    """Retourne tous les scénarios contextuellement éligibles, sans les exécuter.
+
+    B et C sont volontairement tous deux éligibles hors zone lorsque H4/M15
+    sont alignés. Le moteur devra ensuite dédupliquer toute entrée commune.
+    """
     valid = ("BULLISH", "BEARISH")
     if h4_bias not in valid or m15_direction not in valid:
-        return {"allowed": False, "reason": "INVALID_DIRECTION"}
+        return ()
 
     aligned = h4_bias == m15_direction
+    inside = bool(price_in_h4_zone)
 
-    if variant == "A":
-        allowed = aligned or not price_in_h4_zone
-        reason = "SCENARIO_A_ALLOWED" if allowed else "OPPOSED_INSIDE_H4_ZONE"
-    elif variant == "B":
-        allowed = aligned
-        reason = "ALIGNED_REQUIRED" if not allowed else "ALIGNED_CONTEXT"
-    elif variant == "C":
-        allowed = aligned and not price_in_h4_zone
-        reason = (
-            "ALIGNED_OUTSIDE_CONTEXT" if allowed
-            else "REQUIRES_ALIGNED_OUTSIDE_H4_ZONE"
-        )
-    else:
-        allowed = aligned and price_in_h4_zone
-        reason = (
-            "ALIGNED_INSIDE_CONTEXT" if allowed
-            else "REQUIRES_ALIGNED_INSIDE_H4_ZONE"
-        )
+    if aligned and not inside:
+        return ("B", "C")
+    if aligned and inside:
+        return ("B", "D1", "D2", "D3")
+    if not aligned and not inside:
+        return ("A",)
+    return ()
 
+
+def evaluate_variant_context(variant, h4_bias, m15_direction, price_in_h4_zone):
+    """Compatibilité: indique si un scénario donné est éligible au contexte."""
+    variant = validate_variant(variant)
+    scenarios = eligible_scenarios(
+        h4_bias, m15_direction, price_in_h4_zone
+    )
+    allowed = variant in scenarios
     return {
         "allowed": allowed,
         "variant": variant,
-        "aligned": aligned,
+        "scenario": variant,
+        "eligible_scenarios": list(scenarios),
+        "aligned": (
+            h4_bias == m15_direction
+            if h4_bias in ("BULLISH", "BEARISH")
+            and m15_direction in ("BULLISH", "BEARISH")
+            else False
+        ),
         "price_in_h4_zone": bool(price_in_h4_zone),
-        "direction": m15_direction if (aligned or variant == "A") else None,
-        "reason": reason,
+        "direction": (
+            m15_direction if allowed else None
+        ),
+        "reason": (
+            "SCENARIO_ELIGIBLE" if allowed
+            else "SCENARIO_NOT_ELIGIBLE_IN_CONTEXT"
+        ),
     }
