@@ -116,21 +116,38 @@ def detect_m15_entry_poi(m15_data, direction, after_time, swing_lookback=2,
     if not candidates:
         return {"status": "WAIT_FOR_M15_FVG_OR_LIQUIDITY_POI",
                 "equilibrium": equilibrium, "pd_side": side}
-    # Select the latest eligible POI chronologically, then require a later retest.
+    # Prefer the latest POI that has already been revisited. A newer,
+    # still-unretested FVG/raid must not hide an older valid POI whose retest
+    # has occurred; otherwise every new POI can indefinitely reset the wait.
     candidates.sort(key=lambda item: item[0])
-    poi_pos, poi_type, zone, equilibrium = candidates[-1]
-    retests = []
-    for pos in range(poi_pos + 1, len(data)):
-        candle = data.iloc[pos]
-        if float(candle["low"]) <= zone["top"] and float(candle["high"]) >= zone["bottom"]:
-            retests.append(pos)
+    selected = None
+    for candidate in reversed(candidates):
+        candidate_pos, candidate_type, candidate_zone, candidate_equilibrium = candidate
+        for retest_pos in range(candidate_pos + 1, len(data)):
+            candle = data.iloc[retest_pos]
+            if (
+                float(candle["low"]) <= candidate_zone["top"]
+                and float(candle["high"]) >= candidate_zone["bottom"]
+            ):
+                selected = (
+                    candidate_pos, candidate_type, candidate_zone,
+                    candidate_equilibrium, retest_pos
+                )
+                break
+        if selected is not None:
             break
+
+    if selected is None:
+        poi_pos, poi_type, zone, equilibrium = candidates[-1]
+        base = {"direction": direction, "pd_side": side, "equilibrium": equilibrium,
+                "poi_type": poi_type, "poi_zone": zone, "poi_position": poi_pos,
+                "poi_time": data.iloc[poi_pos]["time"]}
+        return {"status": "WAIT_FOR_M15_POI_RETEST", **base}
+
+    poi_pos, poi_type, zone, equilibrium, pos = selected
     base = {"direction": direction, "pd_side": side, "equilibrium": equilibrium,
             "poi_type": poi_type, "poi_zone": zone, "poi_position": poi_pos,
             "poi_time": data.iloc[poi_pos]["time"]}
-    if not retests:
-        return {"status": "WAIT_FOR_M15_POI_RETEST", **base}
-    pos = retests[0]
     return {"status": "M15_ENTRY_POI_RETESTED", **base,
             "poi_retest_position": pos,
             "poi_retest_time": data.iloc[pos]["time"],
