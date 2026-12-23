@@ -70,6 +70,7 @@ jobs:
           AURA_FLOW_INITIAL_BALANCE: "100000"
         run: |
           set -euo pipefail
+          mkdir -p results
           for scenario in A B C D1 D2 D3; do
             echo "===== SCENARIO $scenario ====="
             AURA_FLOW_LEDGER_PATH="results/scenario_${scenario}_ledger.csv" \
