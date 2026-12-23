@@ -214,6 +214,9 @@ def generate_aura_flow_signal(index, history, timeframes, variant="A"):
             current_time=pd.to_datetime(m1_recent.iloc[-1]["time"])
                 + pd.Timedelta(minutes=1),
             variant=variant,
+            direction_override=(
+                m15_direction if variant in ("B", "C") else None
+            ),
         )
         if routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED":
             return None
