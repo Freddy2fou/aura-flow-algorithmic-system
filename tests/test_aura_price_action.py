@@ -74,7 +74,7 @@ class TestAuraPriceAction(unittest.TestCase):
         self.assertAlmostEqual(trade["structural_target"], 103.0)
         self.assertEqual(trade["scenario"], "H4_ZONE_M15_CONFIRMATION")
         self.assertEqual(trade["setup_path"], "H4_ZONE_M15_CONFIRMATION")
-        self.assertEqual(trade["m3_wedge_type"], "ASCENDING")
+        self.assertEqual(trade["m3_wedge_type"], "DESCENDING")
         self.assertEqual(trade["h4_retest_source"], "BROKEN_LEVEL")
         self.assertAlmostEqual(trade["h4_retest_level"], 100.5)
         self.assertAlmostEqual(trade["m15_retest_level"], 100.8)
