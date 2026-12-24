@@ -9,6 +9,20 @@ SCENARIOS = ("A", "B", "C", "D1", "D2", "D3")
 VARIANTS = SCENARIOS
 
 
+def filter_eligible_scenarios(eligible, scenario_set=None):
+    """Filtre de recherche optionnel; sans filtre, conserve la stratégie complète."""
+    if scenario_set is None or not str(scenario_set).strip():
+        return tuple(eligible)
+    requested = tuple(part.strip().upper() for part in str(scenario_set).split(",") if part.strip())
+    unknown = sorted(set(requested).difference(SCENARIOS))
+    if unknown:
+        raise ValueError("Scénario(s) inconnu(s) dans AURA_FLOW_SCENARIO_SET : " + ", ".join(unknown))
+    if not requested:
+        raise ValueError("AURA_FLOW_SCENARIO_SET ne peut pas être vide.")
+    selected = set(requested)
+    return tuple(s for s in eligible if s in selected)
+
+
 def validate_variant(variant):
     """Valide un ancien identifiant de scénario; A désigne désormais la stratégie."""
     value = str(variant).upper()
