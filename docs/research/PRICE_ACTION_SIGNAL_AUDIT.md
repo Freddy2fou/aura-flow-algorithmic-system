@@ -62,3 +62,36 @@ Le détecteur renvoie désormais, à titre purement descriptif, les pentes haute
 Aucun de ces champs n'est utilisé dans une condition d'entrée ou de sortie. Les critères d'éligibilité, l'entrée M3 suivante, le stop, le BE, le partiel et la cible 3R restent inchangés.
 
 La suite complète de tests automatisés a réussi sur ce commit : 421 tests, résultat `OK`. Un test synthétique confirme aussi les métriques de géométrie d'un biseau convergent. Le backtest complet 2020–2024 est encore en cours; le rapport de baseline ne doit être remplacé qu'après vérification que les 1 974 trades et leur résultat R restent identiques, avec les nouvelles colonnes présentes.
+
+
+## Vérification du backtest instrumenté — 24 décembre 2026
+
+Trois exécutions indépendantes du workflow ont terminé avec succès. L'artefact le plus récent est issu du run `51601354773` (artifact `17776699392`).
+
+Comparaison des trois ledgers :
+- 1 974 trades dans chacun;
+- les 41 colonnes historiques sont identiques, ligne par ligne;
+- les résultats R et les décisions d'exécution historiques sont donc inchangés;
+- les 12 champs géométriques supplémentaires sont présents; les valeurs non applicables restent nulles selon la métrique.
+
+Résultat reconfirmé :
+- 450 gagnants, 1 000 perdants, 524 break-even;
+- résultat cumulé : -85,9723R;
+- expectancy : -0,04355R/trade;
+- profit factor : 0,9160;
+- drawdown maximal de référence : -128,0842R.
+
+Les coûts réels de spread et de slippage ne sont pas intégrés. Le rapport est donc déjà négatif avant ces coûts.
+
+### Lecture descriptive des nouvelles mesures
+
+Les trades ont été répartis en quartiles de taille comparable, séparément pour chaque mesure :
+- Ratio largeur actuelle / largeur initiale : les deux quartiles les plus faibles affichent respectivement -0,1346R et -0,0901R par trade; les deux quartiles supérieurs affichent +0,0073R et +0,0432R.
+- Distance temporelle à l'apex : les trois premiers quartiles affichent -0,1160R, -0,0480R et -0,0700R; le quartile le plus éloigné affiche +0,0597R.
+- Âge du biseau, fraction de breakout et distance du stop : aucun gradient suffisamment convaincant pour justifier un filtre.
+
+Ces résultats sont exploratoires, non corrigés pour les comparaisons multiples et calculés sur le même échantillon qui a servi à les observer. Ils ne démontrent aucun avantage prédictif. Aucun filtre n'est adopté et aucune règle de trading n'est modifiée.
+
+### Décision
+
+La non-régression est confirmée : l'instrumentation est descriptive et n'a pas changé la stratégie. La baseline AURA PRICE ACTION reste négative sur 2020–2024. La prochaine étape de recherche, si une hypothèse géométrique est retenue, devra être une validation chronologique hors échantillon sur des données non utilisées pour formuler cette hypothèse, avec coûts d'exécution réalistes. Il est interdit de choisir les seuils sur tout l'échantillon puis de présenter le même échantillon comme une validation.
