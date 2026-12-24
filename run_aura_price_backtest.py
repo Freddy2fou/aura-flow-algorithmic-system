@@ -115,6 +115,7 @@ def main():
         hfm_account_type=os.getenv("AURA_FLOW_HFM_ACCOUNT_TYPE", "").strip().upper() or None,
         close_before_gap=os.getenv("AURA_PRICE_CLOSE_BEFORE_GAP", "0").lower()
             in ("1", "true", "yes"),
+        process_gap_orders=True,
     )
     if results.get("trades"):
         pd.DataFrame(results["trades"]).to_csv(ledger, index=False)
