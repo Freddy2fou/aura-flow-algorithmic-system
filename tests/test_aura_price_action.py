@@ -39,6 +39,38 @@ class TestAuraPriceAction(unittest.TestCase):
         self.assertFalse(_wedge_matches_direction("BULLISH", "ASCENDING"))
         self.assertFalse(_wedge_matches_direction("BEARISH", "DESCENDING"))
 
+    def test_wedge_returns_geometry_without_changing_eligibility(self):
+        count = 60
+        upper = [113.0 - 0.3 * i for i in range(count)]
+        lower = [100.0 - 0.1 * i for i in range(count)]
+        middle = [(upper[i] + lower[i]) / 2 for i in range(count)]
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=count, freq="3min"),
+            "open": [x - 0.05 for x in middle],
+            "high": [x - 0.2 for x in upper],
+            "low": [x + 0.2 for x in lower],
+            "close": middle,
+        })
+        for pos in (5, 15, 25, 35):
+            frame.loc[pos, "high"] = upper[pos] + 0.5
+        for pos in (8, 18, 28, 38):
+            frame.loc[pos, "low"] = lower[pos] - 0.5
+        frame.loc[58, "close"] = 94.8
+        frame.loc[59, "open"] = 95.0
+        frame.loc[59, "close"] = 96.0
+        frame.loc[59, "high"] = 96.2
+        frame.loc[59, "low"] = lower[59] + 0.2
+
+        wedge = detect_m3_wedge_breakout(frame, "BULLISH")
+
+        self.assertIsNotNone(wedge)
+        self.assertAlmostEqual(wedge["upper_slope"], -0.3, places=6)
+        self.assertAlmostEqual(wedge["lower_slope"], -0.1, places=6)
+        self.assertGreater(wedge["apex_distance_bars"], 0)
+        self.assertEqual(wedge["pivot_high_count"], 4)
+        self.assertEqual(wedge["pivot_low_count"], 4)
+        self.assertGreater(wedge["breakout_width_fraction"], 0)
+
     def test_runner_uses_exact_fixed_three_r_target_from_next_open(self):
         data = pd.DataFrame([
             {"open": 100.0, "high": 100.2, "low": 99.8, "close": 100.0},
