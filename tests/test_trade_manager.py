@@ -778,6 +778,30 @@ class TestTradeManager(unittest.TestCase):
         self.assertAlmostEqual(trade.realized_cash, 12.5)
 
 
+    def test_buy_gap_through_both_targets_fills_both_at_open(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("BUY", 100, 99, 103)
+        manager.update_trade(trade, {
+            "open": 104, "high": 105, "low": 103.5,
+            "time": "2025-01-01T10:00:00"
+        })
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.partial_exit_price, 104)
+        self.assertEqual(trade.exit_price, 104)
+        self.assertAlmostEqual(trade.realized_r, 4.0)
+
+    def test_sell_gap_through_both_targets_fills_both_at_open(self):
+        manager = TradeManager(initial_balance=1000, risk_percent=1)
+        trade = manager.open_trade("SELL", 100, 101, 97)
+        manager.update_trade(trade, {
+            "open": 96, "high": 96.5, "low": 95,
+            "time": "2025-01-01T10:00:00"
+        })
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.partial_exit_price, 96)
+        self.assertEqual(trade.exit_price, 96)
+        self.assertAlmostEqual(trade.realized_r, 4.0)
+
     def test_explicit_broker_risk_amount_controls_cash_accounting(self):
         manager = TradeManager(initial_balance=1000, risk_percent=1)
         trade = manager.open_trade(
