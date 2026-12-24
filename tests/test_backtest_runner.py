@@ -17,6 +17,34 @@ from engine.backtest_runner import (
 
 class TestBacktestRunner(unittest.TestCase):
 
+    def test_runner_honors_explicit_confirmed_candle_close_entry(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100.0, "high": 100.2, "low": 99.8, "close": 100.0},
+            {"time": "2025-01-06 10:03", "open": 101.0, "high": 101.2, "low": 100.8, "close": 101.1},
+            {"time": "2025-01-06 10:04", "open": 101.1, "high": 101.4, "low": 100.9, "close": 101.2},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "entry_price": 100.5,
+                    "entry_time": "2025-01-06T10:03:00",
+                    "entry_timing": "NEXT_M3_CLOSE",
+                    "stop_loss": 99.0,
+                    "structural_target": 104.0,
+                    "target_r": 3.0
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+        trade = results["trades"][0]
+
+        self.assertEqual(trade["entry"], 100.5)
+        self.assertEqual(trade["entry_time"], "2025-01-06T10:03:00")
+        self.assertEqual(trade["entry_timing"], "NEXT_M3_CLOSE")
+        self.assertEqual(trade["structural_target"], 105.0)
+
     def test_runner_enters_at_next_candle_open(self):
         data = pd.DataFrame([
             {"open": 99.5, "high": 100, "low": 99.2, "close": 99.8},
