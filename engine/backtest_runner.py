@@ -231,7 +231,10 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                     rejected_signals += 1
                 else:
                     try:
-                        entry_price = float(candle["open"])
+                        entry_price = float(
+                            pending_signal.get("entry_price", candle["open"])
+                        )
+                        entry_time = pending_signal.get("entry_time") or candle["time"]
                         stop_price = float(pending_signal["stop_loss"])
                         sizing = None
                         if hfm_contract is not None:
@@ -260,7 +263,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                             entry=entry_price,
                             stop_loss=stop_price,
                             structural_target=target_price,
-                            entry_time=candle["time"],
+                            entry_time=entry_time,
                             diagnostics=diagnostics,
                             risk_amount_override=(
                                 sizing["estimated_stop_loss"]
