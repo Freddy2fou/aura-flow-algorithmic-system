@@ -131,3 +131,15 @@ Comparaison à la spécification confirmée `docs/AURA_FLOW_ENTRY_SPEC.md` :
 3. La spécification marque explicitement comme non résolus les ancres Fibonacci, le choix unique entre plusieurs zones, les définitions algorithmiques de zone tapée/sweep/réintégration, le stop et la cible spécifiques. Il serait incorrect d'inventer ces paramètres.
 
 **Décision technique :** ne pas câbler ni lancer un backtest présenté comme la Variante A complète. Il manque la table officielle reliant les scénarios de contexte A/B/C/D1/D2/D3 aux familles d'entrée A/B, ainsi que les règles d'exécution/risque manquantes de l'entrée B. La matrice d'éligibilité ajoutée précédemment reste uniquement un filtre de contexte et n'est pas un moteur d'exécution des six scénarios.
+
+
+## Correction de classification confirmée par le trader — 24 décembre 2026
+
+La précédente présentation de deux « entrées techniques A/B » était erronée. Le trader a précisé que les deux configurations suivantes sont des **scénarios**, et non des entrées techniques génériques :
+
+1. **M15 Sweep + confirmation M1** : uniquement lorsque H4 et M15 sont alignés et que le prix se trouve dans la zone H4. Sweep M15, réintégration/rejet, puis MSS M1 et BOS M1 distincts.
+2. **M15 MSS + Liquidité** : également uniquement lorsque H4 et M15 sont alignés et que le prix se trouve dans la zone H4. MSS et configuration de liquidité sur M15, puis MSS M1 et BOS M1 distincts.
+
+Les deux scénarios exigent donc une confirmation M1 complète (MSS puis BOS). La formulation antérieure affirmant que le scénario M15 MSS + Liquidité ne nécessite pas de confirmation M1 est explicitement annulée.
+
+Ne pas leur attribuer les identifiants officiels A/B/C/D1/D2/D3 avant confirmation du mapping par le trader. La matrice de contexte A/B/C/D1/D2/D3 reste distincte de cette classification descriptive des scénarios. Aucun moteur ni backtest ne doit être modifié sur la base d'une correspondance supposée.
