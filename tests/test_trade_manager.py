@@ -196,6 +196,44 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(summary["losses"], 0)
         self.assertEqual(summary["final_balance"], 1005.0)
 
+    def test_favorable_gap_then_retrace_hits_new_break_even_stop(self):
+        manager = TradeManager()
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {
+            "open": 102.5,
+            "high": 103.0,
+            "low": 99.5,
+            "close": 100.5,
+            "time": "2025-01-02T10:05:00"
+        })
+
+        self.assertTrue(trade.partial_closed)
+        self.assertEqual(trade.partial_exit_price, 102.5)
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 100.0)
+        self.assertEqual(trade.exit_reason, "BE")
+        self.assertEqual(trade.realized_r, 1.25)
+
+    def test_favorable_gap_above_1r_then_retrace_closes_at_break_even(self):
+        manager = TradeManager()
+        trade = manager.open_trade("BUY", 100, 99, 104)
+
+        manager.update_trade(trade, {
+            "open": 101.5,
+            "high": 102.0,
+            "low": 99.5,
+            "close": 100.0,
+            "time": "2025-01-02T10:05:00"
+        })
+
+        self.assertTrue(trade.break_even_activated)
+        self.assertFalse(trade.partial_closed)
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 100.0)
+        self.assertEqual(trade.exit_reason, "BE")
+        self.assertEqual(trade.realized_r, 0.0)
+
     def test_swing_at_2r_remaining_half_closes_at_3r(self):
         manager = TradeManager()
         trade = manager.open_trade("BUY", 100, 99, 102)
