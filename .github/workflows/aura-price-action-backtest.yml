@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - research/aura-price-action-m3-wedge
+      - research/aura-price-action-ledger-path-diagnostics
     paths:
       - engine/aura_price_action.py
       - engine/backtest_runner.py
