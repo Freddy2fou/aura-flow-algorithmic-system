@@ -361,8 +361,11 @@ def generate_official_aura_flow_signal(index, history, timeframes):
     ):
         return None
 
-    from engine.variant_rules import eligible_scenarios
+    from engine.variant_rules import eligible_scenarios, filter_eligible_scenarios
     eligible = eligible_scenarios(h4_bias, direction, inside)
+    eligible = filter_eligible_scenarios(eligible, os.getenv("AURA_FLOW_SCENARIO_SET"))
+    if not eligible:
+        return None
     confirmed = []
     for scenario in eligible:
         candidate = generate_aura_flow_signal(
