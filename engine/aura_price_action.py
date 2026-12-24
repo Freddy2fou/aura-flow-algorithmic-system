@@ -228,6 +228,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
         "direction": side,
         "stop_loss": stop,
         "structural_target": structural_target,
+        # The shared runner recalculates this from the actual next-M1-open fill.
+        "target_r": 3.0,
         "scenario": path,
         "target_timeframe": "H4",
         "diagnostics": {
