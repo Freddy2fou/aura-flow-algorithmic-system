@@ -114,3 +114,20 @@ Le test de sensibilité HFM utilise des spreads hypothétiques, pas des cotation
 Empreinte SHA-256 du ledger : `63be182caa7b44e44d02a904485f6c0af142d81e1f627d6ad11168eaab8b3441`.
 
 Verdict : le chemin standard actuel est négatif avant coûts. Ces chiffres ne valident ni n'invalident l'ensemble de la Variante A à six chemins, car le routeur multi-setup n'est pas appelé par le lanceur standard et les familles d'entrée ne sont pas encore réconciliées.
+
+
+## Vérification approfondie des scénarios et familles d'entrée — 24 décembre 2026
+
+La lecture des sources confirme une distinction importante :
+
+- `engine/scenario.py` et `engine/scenario_selector.py` ne représentent que deux états de contexte, `M15_ALIGNED` et `M15_INDEPENDENT`, plus le blocage opposé-dans-zone. Ils ne représentent pas les six chemins A/B/C/D1/D2/D3 comme six exécutions distinctes.
+- `engine/aura_flow_strategy.py` reste un connecteur qui appelle `analyze_m15` puis `generate_signal`; le lanceur standard l'utilise par défaut.
+- `engine/aura_flow_setup_router.py` expose trois branches techniques, mais aucune ne doit être assimilée automatiquement aux six scénarios contextuels.
+
+Comparaison à la spécification confirmée `docs/AURA_FLOW_ENTRY_SPEC.md` :
+
+1. **Entrée A / `M15_SWEEP_M1_CONFIRMATION`** : le chemin `DIRECT_M15_SWEEP` est le candidat le plus proche (sweep/réintégration M15 puis confirmation M1). Il reste à auditer les conditions exactes de balayage, de réintégration, le prix d'exécution, le stop et la cible.
+2. **Entrée B / `M15_MSS_FIB_LIQUIDITY_SWEEP`** : la spécification exige un MSS M15, une impulsion Fibonacci, un FVG ou une liquidité dans la zone premium/discount, un retracement puis un sweep de liquidité M15 dans cette zone; l'entrée suit le sweep sans MSS+BOS M1 additionnel. Le chemin actuel `M15_FVG_LIQUIDITY` attend au contraire une séquence M1 après le setup. Le chemin `M15_MSS_BOS_FIB_M1` attend une continuation/BOS M15, puis un sweep M1 dans le POI et une séquence M1. Ces implémentations ne sont donc pas équivalentes à l'entrée B confirmée.
+3. La spécification marque explicitement comme non résolus les ancres Fibonacci, le choix unique entre plusieurs zones, les définitions algorithmiques de zone tapée/sweep/réintégration, le stop et la cible spécifiques. Il serait incorrect d'inventer ces paramètres.
+
+**Décision technique :** ne pas câbler ni lancer un backtest présenté comme la Variante A complète. Il manque la table officielle reliant les scénarios de contexte A/B/C/D1/D2/D3 aux familles d'entrée A/B, ainsi que les règles d'exécution/risque manquantes de l'entrée B. La matrice d'éligibilité ajoutée précédemment reste uniquement un filtre de contexte et n'est pas un moteur d'exécution des six scénarios.
