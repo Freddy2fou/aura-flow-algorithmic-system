@@ -145,12 +145,18 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
         wedge_type = "DESCENDING"
     else:
         return None
-    stop = lower_now if direction == "BULLISH" else upper_now
+    # Stop on the most recent confirmed internal pivot of the wedge:
+    # BUY below the latest swing low; SELL above the latest swing high.
+    last_swing_low = float(frame.iloc[int(lo_idx[-1])]["low"])
+    last_swing_high = float(frame.iloc[int(hi_idx[-1])]["high"])
+    stop = last_swing_low if direction == "BULLISH" else last_swing_high
     return {
         "direction": direction,
         "wedge_type": wedge_type,
         "upper_line": upper_now,
         "lower_line": lower_now,
+        "last_swing_low": last_swing_low,
+        "last_swing_high": last_swing_high,
         "stop_loss": float(stop),
         "breakout_time": candle["time"],
     }
@@ -202,25 +208,16 @@ def generate_aura_price_action_signal(timeframes, current_time):
     if direction == "BULLISH":
         if not stop < entry:
             return None
-        h4_swings = detect_swings(h4.reset_index(drop=True), left=2, right=2)
-        candidate_positions = np.flatnonzero(h4_swings["swing_high"].to_numpy())
-        candidates = [float(h4.iloc[p]["high"]) for p in candidate_positions
-                      if float(h4.iloc[p]["high"]) > entry]
-        structural_target = min(candidates) if candidates else float(h4["high"].max())
         side = "BUY"
     else:
         if not stop > entry:
             return None
-        h4_swings = detect_swings(h4.reset_index(drop=True), left=2, right=2)
-        candidate_positions = np.flatnonzero(h4_swings["swing_low"].to_numpy())
-        candidates = [float(h4.iloc[p]["low"]) for p in candidate_positions
-                      if float(h4.iloc[p]["low"]) < entry]
-        structural_target = max(candidates) if candidates else float(h4["low"].min())
         side = "SELL"
     risk = abs(entry - stop)
-    reward = abs(structural_target - entry)
-    if risk <= 0 or reward < 2.0 * risk:
+    if risk <= 0:
         return None
+    # Fixed final objective: exactly 3R from the next-M1-open entry.
+    structural_target = entry + 3.0 * risk if side == "BUY" else entry - 3.0 * risk
     return {
         "signal": side,
         "direction": side,
@@ -238,6 +235,12 @@ def generate_aura_price_action_signal(timeframes, current_time):
             "h4_retest_source": h4_setup["retest_source"],
             "m15_retest_level": m15_setup["retest_level"],
             "m3_wedge_type": wedge["wedge_type"],
+            "m3_last_swing_low": wedge["last_swing_low"],
+            "m3_last_swing_high": wedge["last_swing_high"],
+            "m3_stop_reference": (
+                "LAST_SWING_LOW" if side == "BUY" else "LAST_SWING_HIGH"
+            ),
+            "final_target_r": 3.0,
             "m3_breakout_time": wedge["breakout_time"],
         },
     }
