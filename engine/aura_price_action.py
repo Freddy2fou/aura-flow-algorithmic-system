@@ -163,6 +163,19 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     # BUY below the latest swing low; SELL above the latest swing high.
     last_swing_low = float(frame.iloc[int(lo_idx[-1])]["low"])
     last_swing_high = float(frame.iloc[int(hi_idx[-1])]["high"])
+    # Diagnostic geometry only: these values never alter setup eligibility.
+    formation_start = int(min(hi_idx[0], lo_idx[0]))
+    upper_start, _ = _line_value(xh, yh, formation_start)
+    lower_start, _ = _line_value(xl, yl, formation_start)
+    width_start = float(upper_start - lower_start)
+    breakout_distance = (
+        float(candle["close"]) - upper_now
+        if direction == "BULLISH"
+        else lower_now - float(candle["close"])
+    )
+    width_ratio = (
+        float(width_now / width_start) if width_start > 0 else None
+    )
     # Place the stop one HFM XAUUSD tick (0.01) beyond the pivot.
     stop = (
         last_swing_low - 0.01
@@ -174,6 +187,17 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
         "wedge_type": wedge_type,
         "upper_line": upper_now,
         "lower_line": lower_now,
+        "upper_slope": float(upper_slope),
+        "lower_slope": float(lower_slope),
+        "width_now": float(width_now),
+        "width_start": width_start,
+        "width_ratio": width_ratio,
+        "formation_age_bars": int(len(frame) - 1 - formation_start),
+        "apex_distance_bars": float(apex - (len(frame) - 1)),
+        "breakout_distance": float(breakout_distance),
+        "breakout_width_fraction": float(breakout_distance / width_now),
+        "pivot_high_count": int(len(hi_idx)),
+        "pivot_low_count": int(len(lo_idx)),
         "last_swing_low": last_swing_low,
         "last_swing_high": last_swing_high,
         "stop_loss": float(stop),
@@ -258,6 +282,18 @@ def generate_aura_price_action_signal(timeframes, current_time):
             "m3_wedge_type": wedge["wedge_type"],
             "m3_last_swing_low": wedge["last_swing_low"],
             "m3_last_swing_high": wedge["last_swing_high"],
+            "m3_upper_slope": wedge["upper_slope"],
+            "m3_lower_slope": wedge["lower_slope"],
+            "m3_wedge_width_now": wedge["width_now"],
+            "m3_wedge_width_start": wedge["width_start"],
+            "m3_wedge_width_ratio": wedge["width_ratio"],
+            "m3_wedge_age_bars": wedge["formation_age_bars"],
+            "m3_apex_distance_bars": wedge["apex_distance_bars"],
+            "m3_breakout_distance": wedge["breakout_distance"],
+            "m3_breakout_width_fraction": wedge["breakout_width_fraction"],
+            "m3_pivot_high_count": wedge["pivot_high_count"],
+            "m3_pivot_low_count": wedge["pivot_low_count"],
+            "m3_stop_distance_price": risk,
             "m3_stop_reference": (
                 "LAST_SWING_LOW" if side == "BUY" else "LAST_SWING_HIGH"
             ),
