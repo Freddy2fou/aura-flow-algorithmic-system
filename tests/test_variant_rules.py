@@ -6,6 +6,7 @@ from engine.variant_rules import (
     SCENARIOS,
     VARIANTS,
     eligible_scenarios,
+    filter_eligible_scenarios,
     evaluate_variant_context,
     validate_variant,
 )
@@ -43,6 +44,20 @@ class TestOfficialStrategyScenarioRules(unittest.TestCase):
             eligible_scenarios("BULLISH", "BEARISH", True),
             (),
         )
+
+    def test_scenario_filter_defaults_to_all_eligible(self):
+        eligible = ("B", "D1", "D2", "D3")
+        self.assertEqual(filter_eligible_scenarios(eligible), eligible)
+        self.assertEqual(filter_eligible_scenarios(eligible, ""), eligible)
+
+    def test_scenario_filter_selects_intersection_in_stable_order(self):
+        self.assertEqual(filter_eligible_scenarios(("B", "D1", "D2", "D3"), "D3,B"), ("B", "D3"))
+
+    def test_scenario_filter_rejects_unknown_or_empty_values(self):
+        with self.assertRaises(ValueError):
+            filter_eligible_scenarios(("B", "D3"), "D3,D4")
+        with self.assertRaises(ValueError):
+            filter_eligible_scenarios(("B", "D3"), " , ")
 
     def test_invalid_directions_have_no_eligible_scenario(self):
         self.assertEqual(eligible_scenarios("UNKNOWN", "BULLISH", False), ())
