@@ -149,7 +149,12 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     # BUY below the latest swing low; SELL above the latest swing high.
     last_swing_low = float(frame.iloc[int(lo_idx[-1])]["low"])
     last_swing_high = float(frame.iloc[int(hi_idx[-1])]["high"])
-    stop = last_swing_low if direction == "BULLISH" else last_swing_high
+    # Place the stop one HFM XAUUSD tick (0.01) beyond the pivot.
+    stop = (
+        last_swing_low - 0.01
+        if direction == "BULLISH"
+        else last_swing_high + 0.01
+    )
     return {
         "direction": direction,
         "wedge_type": wedge_type,
