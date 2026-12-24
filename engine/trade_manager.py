@@ -384,6 +384,45 @@ class TradeManager:
             if buy else -self.final_target_r * trade.initial_risk
         )
 
+        # Les ordres déjà franchis par le prix d'ouverture doivent être
+        # exécutés avant d'analyser un éventuel retour intrabougie.
+        opening_crossed_two = (
+            opening_price is not None
+            and (opening_price >= two_r if buy else opening_price <= two_r)
+        )
+        opening_crossed_three_and_structural = (
+            opening_price is not None
+            and (
+                opening_price >= max(three_r, trade.structural_target)
+                if buy
+                else opening_price <= min(three_r, trade.structural_target)
+            )
+        )
+        if opening_crossed_two and not trade.partial_closed:
+            partial_fraction = self.partial_close_percent / 100.0
+            partial_r = (
+                (opening_price - trade.entry) / trade.initial_risk
+                if buy else (trade.entry - opening_price) / trade.initial_risk
+            ) * partial_fraction
+            trade.realized_r += partial_r
+            partial_cash = partial_r * trade.risk_amount
+            trade.realized_cash += partial_cash
+            self.balance += partial_cash
+            self._charge_commission(trade, partial_fraction)
+            trade.partial_exit_price = opening_price
+            trade.partial_exit_time = candle.get("time")
+            trade.balance_after = self.balance
+            trade.remaining_volume = 1.0 - partial_fraction
+            trade.partial_closed = True
+            trade.break_even_activated = True
+            trade.stop_loss = trade.entry
+        if opening_crossed_three_and_structural:
+            trade.reached_3r = True
+            trade.reached_structural_target = True
+            return self.close_trade(
+                trade, opening_price, "TP", exit_time=candle.get("time")
+            )
+
         reached_one = high >= one_r if buy else low <= one_r
 
         # 3. Nouveau break-even et retour à l'entrée
