@@ -19,7 +19,7 @@ class TestBacktestRunner(unittest.TestCase):
 
     def test_runner_honors_explicit_confirmed_candle_close_entry(self):
         data = pd.DataFrame([
-            {"time": "2025-01-06 10:00", "open": 100.0, "high": 100.2, "low": 99.8, "close": 100.0},
+            {"time": "2025-01-06 10:02", "open": 100.0, "high": 100.2, "low": 99.8, "close": 100.0},
             {"time": "2025-01-06 10:03", "open": 101.0, "high": 101.2, "low": 100.8, "close": 101.1},
             {"time": "2025-01-06 10:04", "open": 101.1, "high": 101.4, "low": 100.9, "close": 101.2},
         ])
