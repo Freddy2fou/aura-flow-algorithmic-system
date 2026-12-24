@@ -242,13 +242,24 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                                 entry_price,
                                 stop_price
                             )
+                        target_r = pending_signal.get("target_r")
+                        if target_r is not None:
+                            target_r = float(target_r)
+                            if target_r <= 0:
+                                raise ValueError("target_r must be positive")
+                            risk_distance = abs(entry_price - stop_price)
+                            target_price = (
+                                entry_price + target_r * risk_distance
+                                if direction == "BUY"
+                                else entry_price - target_r * risk_distance
+                            )
+                        else:
+                            target_price = float(pending_signal["structural_target"])
                         active_trade = manager.open_trade(
                             direction=direction,
                             entry=entry_price,
                             stop_loss=stop_price,
-                            structural_target=float(
-                                pending_signal["structural_target"]
-                            ),
+                            structural_target=target_price,
                             entry_time=candle["time"],
                             diagnostics=diagnostics,
                             risk_amount_override=(
