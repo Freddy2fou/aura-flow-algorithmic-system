@@ -88,7 +88,8 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     """Find converging swing boundaries and a closed-candle breakout in direction."""
     if direction not in ("BULLISH", "BEARISH") or len(data) < 30:
         return None
-    frame = data.reset_index(drop=True)
+    # Restrict regression to a recent formation; never fit a wedge across years.
+    frame = data.tail(60).reset_index(drop=True)
     swings = detect_swings(frame, left=2, right=2)
     highs = np.flatnonzero(swings["swing_high"].to_numpy())
     lows = np.flatnonzero(swings["swing_low"].to_numpy())
@@ -160,7 +161,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
             (later_h4["low"] <= h4_setup["retest_level"])
             & (later_h4["high"] >= h4_setup["retest_level"])
         ]
-        h4_retest_time = h4_touch.iloc[0]["time"]
+        # The H4 candle's touch is only knowable at its close.
+        h4_retest_time = pd.to_datetime(h4_touch.iloc[0]["time"]) + pd.Timedelta(hours=4)
         m15_after_h4 = m15[m15["time"] >= h4_retest_time]
         m15_setup = _latest_aligned_bos(m15_after_h4, direction)
     else:
