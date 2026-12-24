@@ -526,7 +526,7 @@ class TestBacktestRunner(unittest.TestCase):
                 }
             return None
 
-        results = run_backtest(data, signal_function)
+        results = run_backtest(data, signal_function, process_gap_orders=True)
         trade = results["trades"][0]
 
         self.assertEqual(results["total_trades"], 1)
