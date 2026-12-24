@@ -44,6 +44,12 @@ class SimulatedTrade:
     price_in_h4_zone: bool = None
     m15_sweep: str = None
     scenario_attribution: str = None
+    setup_path: str = None
+    m3_wedge_type: str = None
+    h4_retest_source: str = None
+    h4_retest_level: float = None
+    m15_retest_level: float = None
+    final_target_r: float = None
 
 
 def _duration_minutes(entry_time, exit_time):
@@ -218,12 +224,19 @@ class TradeManager:
             lots=lots,
             h4_bias=(diagnostics or {}).get("h4_bias"),
             m15_direction=(diagnostics or {}).get("m15_direction"),
-            scenario=(diagnostics or {}).get("scenario"),
+            scenario=(diagnostics or {}).get("scenario") or (diagnostics or {}).get("path"),
             price_in_h4_zone=(diagnostics or {}).get("price_in_h4_zone"),
             m15_sweep=(diagnostics or {}).get("m15_sweep"),
             scenario_attribution=",".join((diagnostics or {}).get("confirmed_scenarios", []))
                 or (diagnostics or {}).get("scenario_attribution")
                 or (diagnostics or {}).get("scenario")
+                or (diagnostics or {}).get("path"),
+            setup_path=(diagnostics or {}).get("path"),
+            m3_wedge_type=(diagnostics or {}).get("m3_wedge_type"),
+            h4_retest_source=(diagnostics or {}).get("h4_retest_source"),
+            h4_retest_level=(diagnostics or {}).get("h4_retest_level"),
+            m15_retest_level=(diagnostics or {}).get("m15_retest_level"),
+            final_target_r=(diagnostics or {}).get("final_target_r"),
         )
 
         self.trades.append(trade)
@@ -492,6 +505,12 @@ class TradeManager:
                 "m15_direction": trade.m15_direction,
                 "scenario": trade.scenario,
                 "scenario_attribution": trade.scenario_attribution,
+                "setup_path": trade.setup_path,
+                "m3_wedge_type": trade.m3_wedge_type,
+                "h4_retest_source": trade.h4_retest_source,
+                "h4_retest_level": trade.h4_retest_level,
+                "m15_retest_level": trade.m15_retest_level,
+                "final_target_r": trade.final_target_r,
                 "price_in_h4_zone": trade.price_in_h4_zone,
                 "m15_sweep": trade.m15_sweep,
                 "entry": trade.entry,
