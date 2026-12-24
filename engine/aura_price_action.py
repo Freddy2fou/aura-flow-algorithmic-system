@@ -101,6 +101,13 @@ def _line_value(x, y, at_x):
     return float(slope * at_x + intercept), float(slope)
 
 
+def _wedge_matches_direction(direction, wedge_type):
+    return (
+        (direction == "BULLISH" and wedge_type == "DESCENDING")
+        or (direction == "BEARISH" and wedge_type == "ASCENDING")
+    )
+
+
 def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     """Find converging swing boundaries and a closed-candle breakout in direction."""
     if direction not in ("BULLISH", "BEARISH") or len(data) < 30:
@@ -117,6 +124,8 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     xl, yl = lo_idx, frame.iloc[lo_idx]["low"].to_numpy(dtype=float)
     upper_now, upper_slope = _line_value(xh, yh, len(frame) - 1)
     lower_now, lower_slope = _line_value(xl, yl, len(frame) - 1)
+    upper_previous, _ = _line_value(xh, yh, len(frame) - 2)
+    lower_previous, _ = _line_value(xl, yl, len(frame) - 2)
     if upper_now <= lower_now:
         return None
     # Both boundaries must converge toward a common apex.
@@ -132,10 +141,13 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     if apex - (len(frame) - 1) > 60:
         return None
     candle = frame.iloc[-1]
+    previous_close = float(frame.iloc[-2]["close"])
     breakout = (
         float(candle["close"]) > upper_now
+        and previous_close <= upper_previous
         if direction == "BULLISH"
         else float(candle["close"]) < lower_now
+        and previous_close >= lower_previous
     )
     if not breakout:
         return None
@@ -144,6 +156,8 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     elif upper_slope < 0 and lower_slope < 0:
         wedge_type = "DESCENDING"
     else:
+        return None
+    if not _wedge_matches_direction(direction, wedge_type):
         return None
     # Stop on the most recent confirmed internal pivot of the wedge:
     # BUY below the latest swing low; SELL above the latest swing high.
