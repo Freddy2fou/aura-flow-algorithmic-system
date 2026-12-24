@@ -183,8 +183,10 @@ def generate_aura_price_action_signal(timeframes, current_time):
         m15_after_h4 = m15[m15["time"] >= h4_retest_time]
         m15_setup = _latest_aligned_bos(m15_after_h4, direction)
     else:
-        # Outside the H4 retest area, the full structure is built on M15.
-        m15_setup = _latest_aligned_bos(m15, direction)
+        # Outside the H4 retest area, M15 must build its setup after the H4 BOS.
+        h4_bos_close = pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
+        m15_after_h4_bos = m15[m15["time"] >= h4_bos_close]
+        m15_setup = _latest_aligned_bos(m15_after_h4_bos, direction)
     if m15_setup is None:
         return None
     path = (
