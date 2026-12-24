@@ -185,19 +185,33 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                         pd.Timestamp(timestamps[index - 1]).isoformat()
                         if timestamps is not None else None
                     )
-                    exit_reason = "PRE_GAP_EXIT"
+                    manager.close_trade(
+                        active_trade,
+                        exit_price,
+                        "PRE_GAP_EXIT",
+                        exit_reason="PRE_GAP_EXIT",
+                        exit_time=exit_time
+                    )
                 else:
-                    exit_price = float(candle["open"])
-                    exit_time = candle["time"]
-                    exit_reason = "GAP_EXIT"
-                manager.close_trade(
-                    active_trade,
-                    exit_price,
-                    exit_reason,
-                    exit_reason=exit_reason,
-                    exit_time=exit_time
-                )
-                loss_guard.record_closed_trade(active_trade, exit_time or candle["time"])
+                    # Traiter d'abord l'ouverture post-interruption avec le
+                    # gestionnaire normal : stop traversé, partiel à 2R et
+                    # objectif à 3R peuvent tous être exécutés à l'ouverture.
+                    manager.update_trade(active_trade, candle)
+                    if active_trade.status == "OPEN":
+                        # Politique conservée : si aucun niveau n'a été touché,
+                        # fermer au premier prix disponible après l'interruption.
+                        manager.close_trade(
+                            active_trade,
+                            float(candle["open"]),
+                            "GAP_EXIT",
+                            exit_reason="GAP_EXIT",
+                            exit_time=candle["time"]
+                        )
+                if active_trade.status == "CLOSED":
+                    loss_guard.record_closed_trade(
+                        active_trade,
+                        active_trade.exit_time or candle["time"]
+                    )
             active_trade = None
             index += 1
             continue
