@@ -82,5 +82,30 @@ class TestAuraPriceAction(unittest.TestCase):
         self.assertTrue(results["cash_reconciliation_ok"])
 
 
+    def test_runner_uses_confirmed_m3_close_as_entry(self):
+        data = pd.DataFrame([
+            {"open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
+            {"open": 101.0, "high": 101.2, "low": 100.8, "close": 101.0},
+            {"open": 101.0, "high": 104.2, "low": 100.9, "close": 104.0},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "entry_price": 100.5,
+                    "entry_time": "2025-01-01T00:06:00",
+                    "stop_loss": 99.5,
+                    "target_r": 3.0,
+                    "structural_target": 103.5,
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+        trade = results["trades"][0]
+        self.assertAlmostEqual(trade["entry"], 100.5)
+        self.assertEqual(trade["entry_time"], "2025-01-01T00:06:00")
+        self.assertAlmostEqual(trade["structural_target"], 103.5)
+
 if __name__ == "__main__":
     unittest.main()
