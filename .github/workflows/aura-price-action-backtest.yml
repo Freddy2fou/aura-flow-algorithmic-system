@@ -9,6 +9,7 @@ on:
       - research/aura-price-action-entry-timing-fix
       - research/aura-price-action-gap-execution-audit
       - research/aura-price-action-gap-fill-order-audit
+      - research/aura-price-action-edge-lab
     paths:
       - engine/aura_price_action.py
       - engine/backtest_runner.py
