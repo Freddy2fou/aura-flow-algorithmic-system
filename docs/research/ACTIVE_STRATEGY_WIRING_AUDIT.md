@@ -44,7 +44,19 @@ Avant de modifier des filtres ou de comparer des résultats, il faut établir un
 | FVG/liquidité M15 puis M1 | `route_aura_flow_setups` | Non, pas depuis `generate_aura_flow_signal` | Non câblé au chemin par défaut |
 | Sweep direct M15 puis MSS/BOS M1 | `route_aura_flow_setups` | Non, pas depuis `generate_aura_flow_signal` | Non câblé au chemin par défaut |
 
-La matrice A/B/C/D1/D2/D3 ne sera complétée qu'après lecture des définitions et des workflows exacts. Aucun mapping ne doit être inventé.
+La matrice d'éligibilité déjà confirmée pour la Variante A est :
+
+| Contexte H4/M15 | Chemins éligibles |
+|---|---|
+| Alignés, hors zone H4 | B et C |
+| Alignés, dans zone H4 | B, D1, D2 et D3 |
+| Opposés, hors zone H4 | A |
+| Opposés, dans zone H4 | Aucun trade |
+
+Variante A est la stratégie complète qui réunit ces six chemins, et non six stratégies concurrentes. Si B et C détectent simultanément le même signal, il n'y a qu'une seule exécution et un seul trade dans le ledger global; les deux chemins peuvent recevoir une attribution de détection.
+
+Les conditions d'entrée détaillées propres à chaque chemin ne doivent pas être reconstituées à partir des seuls noms ou de la matrice. Elles doivent être reliées aux règles déjà confirmées et aux détecteurs réels avant de câbler le routeur.
+
 
 ## Prochaine étape sûre
 
