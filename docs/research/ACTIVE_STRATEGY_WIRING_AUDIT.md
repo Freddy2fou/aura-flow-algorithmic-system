@@ -74,3 +74,43 @@ Le module `engine/variant_rules.py` a été ajouté à cette branche de recherch
 Ce module n'est pas encore appelé par `generate_aura_flow_signal`. Le routeur multi-setup reste donc à relier après traçabilité des règles détaillées. Le backtest en cours doit être interprété comme le résultat du chemin standard actuel, pas comme une preuve que les six chemins sont déjà exécutés ensemble.
 
 Aucune règle de trading n'a été changée par cet audit.
+
+
+## Réconciliation avec la spécification confirmée des entrées
+
+Le fichier `docs/AURA_FLOW_ENTRY_SPEC.md` décrit deux familles d'entrée confirmées par le trader :
+
+- **Entrée A — `M15_SWEEP_M1_CONFIRMATION`** : sweep et réintégration M15, puis MSS et BOS distincts M1. Aucun MSS M15 préalable n'est exigé.
+- **Entrée B — `M15_MSS_FIB_LIQUIDITY_SWEEP`** : MSS M15, impulsion/Fibonacci, FVG ou liquidité dans la zone requise, retracement, puis sweep M15. La spécification dit explicitement qu'aucune confirmation MSS+BOS M1 supplémentaire n'est exigée pour cette voie.
+
+Le routeur actuel ne correspond pas encore exactement à cette spécification :
+
+1. `DIRECT_M15_SWEEP` ressemble à l'entrée A, mais il faut vérifier ses règles de détection, stop et exécution contre la spécification complète.
+2. `M15_FVG_LIQUIDITY` exige actuellement une séquence MSS+BOS M1 après le sweep M15, contrairement à l'entrée B confirmée.
+3. `M15_MSS_BOS_FIB_M1` ajoute une séquence de continuation/retracement/BOS et un sweep M1 dans le POI; ce chemin n'est pas décrit comme l'entrée B dans la spécification confirmée.
+4. Le connecteur standard n'appelle toujours pas le routeur.
+
+Il faut donc distinguer les **scénarios de contexte** A/B/C/D1/D2/D3 (matrice d'éligibilité) des **familles techniques d'entrée** A/B de la spécification. Les lettres ne sont pas interchangeables. Aucun câblage automatique ne doit être fait tant que la correspondance officielle entre ces deux nomenclatures n'est pas établie.
+
+## Résultat du backtest standard 2025 — exécution du 24 décembre 2026
+
+Workflow : `51592396536` — succès. Le ledger officiel contient 50 trades uniques, tous clôturés.
+
+| Mesure | Résultat |
+|---|---:|
+| R cumulé | -7.5045 R |
+| Espérance | -0.1501 R/trade |
+| Profit Factor | 0.7149 |
+| Drawdown maximal séquentiel | -10.8654 R |
+| Gagnants / perdants / zéro R | 11 / 27 / 12 |
+| Coûts intégrés au ledger | 0 |
+
+Ventilation descriptive :
+- `M15_ALIGNED` : 21 trades, +2.4648 R, PF 1.2739.
+- `M15_INDEPENDENT` : 29 trades, -9.9693 R, PF 0.4244.
+
+Le test de sensibilité HFM utilise des spreads hypothétiques, pas des cotations bid/ask historiques vérifiées. À 0.32 unité de prix par trade, le résultat estimé est -17.5136 R; à 0.50, -23.1437 R. Ce sont des scénarios de coûts, pas une performance nette broker.
+
+Empreinte SHA-256 du ledger : `63be182caa7b44e44d02a904485f6c0af142d81e1f627d6ad11168eaab8b3441`.
+
+Verdict : le chemin standard actuel est négatif avant coûts. Ces chiffres ne valident ni n'invalident l'ensemble de la Variante A à six chemins, car le routeur multi-setup n'est pas appelé par le lanceur standard et les familles d'entrée ne sont pas encore réconciliées.
