@@ -340,29 +340,12 @@ class TradeManager:
                 if buy else opening_price >= trade.stop_loss
             )
         )
-        stop_hit = (
-            low <= trade.stop_loss
-            if buy else high >= trade.stop_loss
-        )
-
-        if stop_crossed_at_open or stop_hit:
-            fill_price = (
-                opening_price if stop_crossed_at_open else trade.stop_loss
-            )
-            if fill_price == trade.entry:
-                stop_event = "BE"
-            elif buy:
-                stop_event = "TP" if fill_price > trade.entry else "SL"
-            else:
-                stop_event = "TP" if fill_price < trade.entry else "SL"
-
+        if stop_crossed_at_open:
             return self.close_trade(
                 trade,
-                fill_price,
-                stop_event,
-                exit_reason=(
-                    "GAP_STOP" if stop_crossed_at_open else stop_event
-                ),
+                opening_price,
+                "SL",
+                exit_reason="GAP_STOP",
                 exit_time=candle.get("time")
             )
 
@@ -421,6 +404,37 @@ class TradeManager:
             trade.reached_structural_target = True
             return self.close_trade(
                 trade, opening_price, "TP", exit_time=candle.get("time")
+            )
+
+        # L'ouverture est le premier prix connu de la bougie. Si elle a
+        # déjà atteint 1R, le stop est déplacé à BE avant d'examiner le
+        # chemin intrabougie (high/low) de cette même bougie.
+        opening_crossed_one = (
+            opening_price is not None
+            and (opening_price >= one_r if buy else opening_price <= one_r)
+        )
+        if opening_crossed_one and not trade.break_even_activated:
+            trade.break_even_activated = True
+            trade.stop_loss = trade.entry
+
+        # Après traitement des ordres déclenchés à l'ouverture, vérifier
+        # le stop avec le niveau désormais actif. Cela évite qu'un gap
+        # favorable suivi d'un retracement soit compté comme une position
+        # encore ouverte ou comme un stop initial.
+        stop_hit = (
+            low <= trade.stop_loss
+            if buy else high >= trade.stop_loss
+        )
+        if stop_hit:
+            fill_price = trade.stop_loss
+            stop_event = (
+                "BE" if fill_price == trade.entry
+                else "TP" if ((fill_price > trade.entry) if buy else (fill_price < trade.entry))
+                else "SL"
+            )
+            return self.close_trade(
+                trade, fill_price, stop_event,
+                exit_time=candle.get("time")
             )
 
         reached_one = high >= one_r if buy else low <= one_r
