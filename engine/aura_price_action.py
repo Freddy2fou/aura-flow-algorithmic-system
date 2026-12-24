@@ -11,6 +11,22 @@ from engine.market_structure import detect_market_structure
 from engine.swings import detect_swings
 
 
+_SETUP_CACHE = {}
+
+
+def _cached_last_bos_setup(data, direction):
+    if data is None or data.empty:
+        return None
+    key = (
+        len(data), str(data.iloc[0]["time"]), str(data.iloc[-1]["time"]),
+        float(data.iloc[-1]["close"]), direction
+    )
+    if key not in _SETUP_CACHE:
+        _SETUP_CACHE.clear()
+        _SETUP_CACHE[key] = _last_bos_setup(data, direction)
+    return _SETUP_CACHE[key]
+
+
 def _last_bos_setup(data, direction, left=2, right=2):
     """Return latest confirmed directional BOS, broken level and origin pivot."""
     if data is None or len(data) < left + right + 8:
@@ -73,7 +89,7 @@ def _has_retest(data, setup):
 
 
 def _latest_aligned_bos(data, direction):
-    setup = _last_bos_setup(data, direction)
+    setup = _cached_last_bos_setup(data, direction)
     if setup is None or not _has_retest(data, setup):
         return None
     return setup
@@ -146,8 +162,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
     m3 = timeframes.get("M3")
     if any(frame is None or frame.empty for frame in (h4, m15, m3)):
         return None
-    h4_setup = _last_bos_setup(h4, "BULLISH")
-    h4_bear = _last_bos_setup(h4, "BEARISH")
+    h4_setup = _cached_last_bos_setup(h4, "BULLISH")
+    h4_bear = _cached_last_bos_setup(h4, "BEARISH")
     # Latest BOS in either direction defines the active H4 direction.
     candidates = [x for x in (h4_setup, h4_bear) if x is not None]
     if not candidates:
