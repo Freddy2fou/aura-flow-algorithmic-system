@@ -51,3 +51,14 @@ Ajouter uniquement des champs de diagnostic au résultat du détecteur et au led
 - le BE à 1R, le partiel de 50 % à 2R et la cible finale 3R.
 
 Relancer le même backtest et vérifier que les colonnes historiques existantes et les résultats R restent strictement identiques. Si le résultat change, interrompre l'analyse et rechercher une régression avant toute expérience de filtre.
+
+
+## Instrumentation ajoutée — 24 décembre 2026
+
+Commit code : `a9ea4f6a11197b40c41b3b320a50aa06a8b75346`.
+
+Le détecteur renvoie désormais, à titre purement descriptif, les pentes haute/basse, largeur actuelle et initiale, ratio de largeur, âge de formation, distance à l'apex, distance du breakout à la borne, fraction de largeur dépassée, nombre de pivots utilisés et distance du stop en prix. Ces valeurs sont transmises au `TradeManager` et écrites dans le ledger.
+
+Aucun de ces champs n'est utilisé dans une condition d'entrée ou de sortie. Les critères d'éligibilité, l'entrée M3 suivante, le stop, le BE, le partiel et la cible 3R restent inchangés.
+
+La suite complète de tests automatisés a réussi sur ce commit : 421 tests, résultat `OK`. Un test synthétique confirme aussi les métriques de géométrie d'un biseau convergent. Le backtest complet 2020–2024 est encore en cours; le rapport de baseline ne doit être remplacé qu'après vérification que les 1 974 trades et leur résultat R restent identiques, avec les nouvelles colonnes présentes.
