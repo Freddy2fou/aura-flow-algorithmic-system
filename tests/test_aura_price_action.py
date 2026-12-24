@@ -1,3 +1,4 @@
+# Regression coverage for setup-path diagnostics in the PA ledger.
 import unittest
 import pandas as pd
 
