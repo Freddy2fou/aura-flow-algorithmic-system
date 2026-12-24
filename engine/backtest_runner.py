@@ -86,7 +86,7 @@ def validate_market_data(data):
     return True
 
 
-def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=None, close_before_gap=False):
+def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=None, close_before_gap=False, process_gap_orders=False):
     validate_config()
     validate_market_data(data)
 
@@ -193,13 +193,20 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                         exit_time=exit_time
                     )
                 else:
-                    # Traiter d'abord l'ouverture post-interruption avec le
-                    # gestionnaire normal : stop traversé, partiel à 2R et
-                    # objectif à 3R peuvent tous être exécutés à l'ouverture.
-                    manager.update_trade(active_trade, candle)
-                    if active_trade.status == "OPEN":
-                        # Politique conservée : si aucun niveau n'a été touché,
-                        # fermer au premier prix disponible après l'interruption.
+                    if process_gap_orders:
+                        # Politique expérimentale réservée à AURA PRICE ACTION :
+                        # exécuter les niveaux traversés au prix d'ouverture.
+                        manager.update_trade(active_trade, candle)
+                        if active_trade.status == "OPEN":
+                            manager.close_trade(
+                                active_trade,
+                                float(candle["open"]),
+                                "GAP_EXIT",
+                                exit_reason="GAP_EXIT",
+                                exit_time=candle["time"]
+                            )
+                    else:
+                        # Comportement historique inchangé pour AURA FLOW.
                         manager.close_trade(
                             active_trade,
                             float(candle["open"]),
