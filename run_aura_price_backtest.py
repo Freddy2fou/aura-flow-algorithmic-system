@@ -58,6 +58,8 @@ def main():
         ((times + pd.Timedelta(minutes=1)).dt.minute % 3 == 0).to_numpy()
     ).tolist()
 
+    pending_breakout = {"signal": None, "reference_entry": None}
+
     def signal_at(index, history):
         decision_close = pd.to_datetime(history.iloc[-1]["time"]) + pd.Timedelta(minutes=1)
         available = {
@@ -68,7 +70,42 @@ def main():
             "M3": prepared["M3"].iloc[:prepared["M3"]["time"].searchsorted(
                 decision_close - pd.Timedelta(minutes=3), side="right")],
         }
-        return generate_aura_price_action_signal(available, decision_close)
+        m3 = available["M3"]
+        if pending_breakout["signal"] is not None:
+            signal = pending_breakout["signal"]
+            reference_entry = float(pending_breakout["reference_entry"])
+            pending_breakout["signal"] = None
+            pending_breakout["reference_entry"] = None
+            if m3.empty:
+                return None
+            confirmation = m3.iloc[-1]
+            direction = signal["signal"]
+            stop = float(signal["stop_loss"])
+            if direction == "BUY":
+                invalidated = float(confirmation["low"]) <= stop
+                original_target = float(signal["structural_target"])
+                target_already_reached = float(confirmation["high"]) >= original_target
+                entry_price = float(history.iloc[-1]["close"])
+                valid_side = entry_price > stop
+            else:
+                invalidated = float(confirmation["high"]) >= stop
+                original_target = float(signal["structural_target"])
+                target_already_reached = float(confirmation["low"]) <= original_target
+                entry_price = float(history.iloc[-1]["close"])
+                valid_side = entry_price < stop
+            if invalidated or target_already_reached or not valid_side:
+                return None
+            confirmed_signal = dict(signal)
+            confirmed_signal["entry_price"] = entry_price
+            confirmed_signal["entry_time"] = decision_close.isoformat()
+            confirmed_signal["entry_timing"] = "NEXT_M3_CLOSE"
+            return confirmed_signal
+
+        signal = generate_aura_price_action_signal(available, decision_close)
+        if signal is not None and not m3.empty:
+            pending_breakout["signal"] = signal
+            pending_breakout["reference_entry"] = float(m3.iloc[-1]["close"])
+        return None
 
     ledger = os.getenv("AURA_PRICE_LEDGER_PATH", "aura_price_action_ledger.csv")
     results = run_backtest(
