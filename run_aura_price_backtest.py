@@ -10,7 +10,7 @@ from engine.aura_price_action import generate_aura_price_action_signal
 from engine.backtest_runner import run_backtest, print_backtest_report
 from engine.data_loader import load_market_data
 from engine.data_validation import validate_market_data
-from engine.multi_timeframe import prepare_timeframe, prepare_all_timeframes
+from engine.multi_timeframe import prepare_timeframe
 
 
 def prepare_m3(data):
@@ -46,8 +46,11 @@ def main():
     if not validation["valid"]:
         raise SystemExit(f"Données invalides : {validation}")
     data = data.sort_values("time").reset_index(drop=True)
-    prepared = prepare_all_timeframes(data)
-    prepared["M3"] = prepare_m3(data)
+    prepared = {
+        "H4": prepare_timeframe(data, "H4"),
+        "M15": prepare_timeframe(data, "M15"),
+        "M3": prepare_m3(data),
+    }
 
     times = pd.to_datetime(data["time"])
     # Evaluate only when a complete M3 candle has just closed.
