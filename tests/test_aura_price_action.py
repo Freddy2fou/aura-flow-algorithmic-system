@@ -45,6 +45,16 @@ class TestAuraPriceAction(unittest.TestCase):
                     # Deliberately conflicting value: target_r must take priority.
                     "structural_target": 150.0,
                     "target_r": 3.0,
+                    "diagnostics": {
+                        "h4_bias": "BULLISH",
+                        "m15_direction": "BULLISH",
+                        "path": "H4_ZONE_M15_CONFIRMATION",
+                        "m3_wedge_type": "ASCENDING",
+                        "h4_retest_source": "BROKEN_LEVEL",
+                        "h4_retest_level": 100.5,
+                        "m15_retest_level": 100.8,
+                        "final_target_r": 3.0,
+                    },
                 }
             return None
 
@@ -54,6 +64,13 @@ class TestAuraPriceAction(unittest.TestCase):
         self.assertAlmostEqual(trade["entry"], 100.0)
         self.assertAlmostEqual(trade["stop_loss_initial"], 99.0)
         self.assertAlmostEqual(trade["structural_target"], 103.0)
+        self.assertEqual(trade["scenario"], "H4_ZONE_M15_CONFIRMATION")
+        self.assertEqual(trade["setup_path"], "H4_ZONE_M15_CONFIRMATION")
+        self.assertEqual(trade["m3_wedge_type"], "ASCENDING")
+        self.assertEqual(trade["h4_retest_source"], "BROKEN_LEVEL")
+        self.assertAlmostEqual(trade["h4_retest_level"], 100.5)
+        self.assertAlmostEqual(trade["m15_retest_level"], 100.8)
+        self.assertAlmostEqual(trade["final_target_r"], 3.0)
         self.assertTrue(results["cash_reconciliation_ok"])
 
 
