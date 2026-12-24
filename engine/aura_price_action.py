@@ -121,11 +121,12 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     )
     if not breakout:
         return None
-    wedge_type = (
-        "ASCENDING" if upper_slope > 0 and lower_slope > 0
-        else "DESCENDING" if upper_slope < 0 and lower_slope < 0
-        else "SYMMETRICAL"
-    )
+    if upper_slope > 0 and lower_slope > 0:
+        wedge_type = "ASCENDING"
+    elif upper_slope < 0 and lower_slope < 0:
+        wedge_type = "DESCENDING"
+    else:
+        return None
     stop = lower_now if direction == "BULLISH" else upper_now
     return {
         "direction": direction,
@@ -152,21 +153,26 @@ def generate_aura_price_action_signal(timeframes, current_time):
         return None
     h4_setup = max(candidates, key=lambda item: pd.to_datetime(item["bos_time"]))
     direction = h4_setup["direction"]
-    if not _has_retest(h4, h4_setup):
-        return None
-    price = float(m3.iloc[-1]["close"])
-    in_h4_retest_zone = (
-        float(m3.iloc[-1]["low"]) <= h4_setup["retest_level"]
-        <= float(m3.iloc[-1]["high"])
-    )
-    m15_setup = _latest_aligned_bos(m15, direction)
+    h4_retested = _has_retest(h4, h4_setup)
+    if h4_retested:
+        later_h4 = h4.iloc[int(h4_setup["bos_position"]) + 1:]
+        h4_touch = later_h4[
+            (later_h4["low"] <= h4_setup["retest_level"])
+            & (later_h4["high"] >= h4_setup["retest_level"])
+        ]
+        h4_retest_time = h4_touch.iloc[0]["time"]
+        m15_after_h4 = m15[m15["time"] >= h4_retest_time]
+        m15_setup = _latest_aligned_bos(m15_after_h4, direction)
+    else:
+        # Outside the H4 retest area, the full structure is built on M15.
+        m15_setup = _latest_aligned_bos(m15, direction)
     if m15_setup is None:
         return None
-    if in_h4_retest_zone:
-        path = "H4_ZONE_M15_CONFIRMATION"
-    else:
-        # Outside the H4 retest level: M15 structure is the complete setup.
-        path = "M15_SETUP_OUTSIDE_H4_ZONE"
+    path = (
+        "H4_ZONE_M15_CONFIRMATION" if h4_retested
+        else "M15_SETUP_OUTSIDE_H4_ZONE"
+    )
+    price = float(m3.iloc[-1]["close"])
     wedge = detect_m3_wedge_breakout(m3, direction)
     if wedge is None:
         return None
@@ -175,14 +181,20 @@ def generate_aura_price_action_signal(timeframes, current_time):
     if direction == "BULLISH":
         if not stop < entry:
             return None
-        targets = h4[h4["time"] > h4_setup["bos_time"]]["high"]
-        structural_target = float(targets.max()) if not targets.empty else float(h4["high"].max())
+        h4_swings = detect_swings(h4.reset_index(drop=True), left=2, right=2)
+        candidate_positions = np.flatnonzero(h4_swings["swing_high"].to_numpy())
+        candidates = [float(h4.iloc[p]["high"]) for p in candidate_positions
+                      if float(h4.iloc[p]["high"]) > entry]
+        structural_target = min(candidates) if candidates else float(h4["high"].max())
         side = "BUY"
     else:
         if not stop > entry:
             return None
-        targets = h4[h4["time"] > h4_setup["bos_time"]]["low"]
-        structural_target = float(targets.min()) if not targets.empty else float(h4["low"].min())
+        h4_swings = detect_swings(h4.reset_index(drop=True), left=2, right=2)
+        candidate_positions = np.flatnonzero(h4_swings["swing_low"].to_numpy())
+        candidates = [float(h4.iloc[p]["low"]) for p in candidate_positions
+                      if float(h4.iloc[p]["low"]) < entry]
+        structural_target = max(candidates) if candidates else float(h4["low"].min())
         side = "SELL"
     risk = abs(entry - stop)
     reward = abs(structural_target - entry)
