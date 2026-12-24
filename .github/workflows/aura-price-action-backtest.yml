@@ -12,6 +12,8 @@ on:
     paths:
       - engine/aura_price_action.py
       - engine/backtest_runner.py
+      - engine/trade_manager.py
+      - tests/test_backtest_runner.py
       - run_aura_price_backtest.py
       - tests/test_aura_price_action.py
       - .github/workflows/aura-price-action-backtest.yml
