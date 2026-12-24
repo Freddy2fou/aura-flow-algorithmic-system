@@ -22,8 +22,15 @@ def prepare_m3(data):
         "open": "first", "high": "max", "low": "min", "close": "last"
     })
     counts = candles["close"].resample(rule, label="left", closed="left").count()
-    result = agg[counts == 3].dropna().reset_index()
-    # A bar is only exposed after all three source minutes are present.
+    first = candles["close"].resample(rule, label="left", closed="left").apply(
+        lambda values: values.index.min() if len(values) else pd.NaT
+    )
+    last = candles["close"].resample(rule, label="left", closed="left").apply(
+        lambda values: values.index.max() if len(values) else pd.NaT
+    )
+    valid = (counts == 3) & ((last - first) == pd.Timedelta(minutes=2))
+    result = agg[valid].dropna().reset_index()
+    # A bar is only exposed after three consecutive source minutes are present.
     return result
 
 
@@ -65,6 +72,7 @@ def main():
         data,
         signal_at,
         signal_indices=set(signal_indices),
+        hfm_account_type=os.getenv("AURA_FLOW_HFM_ACCOUNT_TYPE", "").strip().upper() or None,
         close_before_gap=os.getenv("AURA_PRICE_CLOSE_BEFORE_GAP", "0").lower()
             in ("1", "true", "yes"),
     )
