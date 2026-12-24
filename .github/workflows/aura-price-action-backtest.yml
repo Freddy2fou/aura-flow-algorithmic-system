@@ -1,0 +1,78 @@
+name: AURA PRICE ACTION — XAUUSD M1/M3 backtest 2020-2024
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/aura-price-action-m3-wedge
+    paths:
+      - engine/aura_price_action.py
+      - run_aura_price_backtest.py
+      - tests/test_aura_price_action.py
+      - .github/workflows/aura-price-action-backtest.yml
+
+permissions:
+  contents: read
+
+jobs:
+  aura-price-action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+      AURA_FLOW_INITIAL_BALANCE: "100000"
+      AURA_PRICE_LEDGER_PATH: results/aura_price_action_2020_2024_ledger.csv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run complete automated tests
+        run: python -m unittest discover -s tests -v
+      - name: Download XAUUSD M1 bid history 2020-2024 UTC
+        run: |
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv --retries 3 --cache
+          test -f download/xauusd-m1-bid-2020-01-01-2025-01-01.csv
+      - name: Normalize and validate common XAUUSD dataset
+        run: |
+          mkdir -p download results
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+          from engine.data_validation import validate_market_data
+          source = Path("download/xauusd-m1-bid-2020-01-01-2025-01-01.csv")
+          raw = pd.read_csv(source)
+          utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
+          if utc.isna().any():
+              raise SystemExit("Invalid UTC timestamps")
+          engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
+          data = pd.DataFrame({
+              "time": engine_time, "open": raw["open"], "high": raw["high"],
+              "low": raw["low"], "close": raw["close"]
+          })
+          result = validate_market_data(data)
+          if not result["valid"]:
+              raise SystemExit(str(result))
+          target = Path("download/xauusd-m1-2020-2024-engine-clock.csv")
+          data.to_csv(target, index=False)
+          print({"rows": len(data), "first": str(engine_time.iloc[0]),
+                 "last": str(engine_time.iloc[-1]), "validation": result})
+          PY
+      - name: Run AURA PRICE ACTION backtest
+        run: |
+          python -u run_aura_price_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv 2>&1 | tee results/aura_price_action_run.log
+      - name: Upload AURA PRICE ACTION ledger and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-price-action-xauusd-2020-2024
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
