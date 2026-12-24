@@ -18,6 +18,7 @@ class SimulatedTrade:
     result: str = "PENDING"
     exit_reason: str = ""
     entry_time: str = None
+    entry_timing: str = None
     exit_time: str = None
 
     initial_risk: float = 0.0
@@ -146,7 +147,7 @@ class TradeManager:
     def open_trade(
         self, direction, entry, stop_loss, structural_target,
         entry_time=None, diagnostics=None, risk_amount_override=None,
-        lots=None
+        lots=None, entry_timing=None
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
@@ -218,6 +219,7 @@ class TradeManager:
             stop_loss=stop_loss,
             structural_target=structural_target,
             entry_time=entry_time,
+            entry_timing=entry_timing,
             initial_risk=risk,
             balance_before=self.balance,
             risk_amount=risk_amount,
@@ -451,12 +453,24 @@ class TradeManager:
             elif had_structural_target and not had_3r:
                 final_price = three_r
             else:
-                # Les deux niveaux touchés dans la même bougie :
-                # OHLC ne révèle pas l'ordre, choisir le prix le moins favorable.
-                final_price = (
-                    min(three_r, trade.structural_target)
-                    if buy else max(three_r, trade.structural_target)
+                # Si l'ouverture traverse les deux objectifs, les deux ordres
+                # limites bénéficient du même prix disponible à l'ouverture.
+                # Sinon, l'ordre intrabougie reste inconnu : choix conservateur.
+                opening_crossed_both = (
+                    opening_price is not None
+                    and (
+                        opening_price >= max(three_r, trade.structural_target)
+                        if buy
+                        else opening_price <= min(three_r, trade.structural_target)
+                    )
                 )
+                if opening_crossed_both:
+                    final_price = opening_price
+                else:
+                    final_price = (
+                        min(three_r, trade.structural_target)
+                        if buy else max(three_r, trade.structural_target)
+                    )
 
             return self.close_trade(
                 trade, final_price, "TP",
@@ -496,6 +510,7 @@ class TradeManager:
             {
                 "trade_number": number,
                 "entry_time": trade.entry_time,
+                "entry_timing": trade.entry_timing,
                 "exit_time": trade.exit_time,
                 "duration_minutes": _duration_minutes(
                     trade.entry_time, trade.exit_time
