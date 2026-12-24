@@ -264,6 +264,7 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                             stop_loss=stop_price,
                             structural_target=target_price,
                             entry_time=entry_time,
+                            entry_timing=pending_signal.get("entry_timing"),
                             diagnostics=diagnostics,
                             risk_amount_override=(
                                 sizing["estimated_stop_loss"]
