@@ -67,4 +67,10 @@ Les conditions d'entrée détaillées propres à chaque chemin ne doivent pas ê
 5. Comparer chaque chemin sur les mêmes données, coûts, règles de gestion et périodes.
 6. Garder un ledger global de trades uniques pour éviter de compter plusieurs fois un même trade détecté par plusieurs chemins.
 
+## État de l'implémentation de la matrice
+
+Le module `engine/variant_rules.py` a été ajouté à cette branche de recherche avec la matrice d'éligibilité A/B/C/D1/D2/D3 et ses tests unitaires. Il s'agit uniquement d'un filtre de contexte pur : il ne détecte pas les setups et ne passe aucun ordre.
+
+Ce module n'est pas encore appelé par `generate_aura_flow_signal`. Le routeur multi-setup reste donc à relier après traçabilité des règles détaillées. Le backtest en cours doit être interprété comme le résultat du chemin standard actuel, pas comme une preuve que les six chemins sont déjà exécutés ensemble.
+
 Aucune règle de trading n'a été changée par cet audit.
