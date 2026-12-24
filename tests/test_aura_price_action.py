@@ -62,6 +62,18 @@ class TestAuraPriceAction(unittest.TestCase):
                         "h4_retest_level": 100.5,
                         "m15_retest_level": 100.8,
                         "final_target_r": 3.0,
+                        "m3_upper_slope": -0.12,
+                        "m3_lower_slope": -0.04,
+                        "m3_wedge_width_now": 1.25,
+                        "m3_wedge_width_start": 3.0,
+                        "m3_wedge_width_ratio": 0.4167,
+                        "m3_wedge_age_bars": 42,
+                        "m3_apex_distance_bars": 18.5,
+                        "m3_breakout_distance": 0.08,
+                        "m3_breakout_width_fraction": 0.064,
+                        "m3_pivot_high_count": 4,
+                        "m3_pivot_low_count": 4,
+                        "m3_stop_distance_price": 1.0,
                     },
                 }
             return None
@@ -79,6 +91,12 @@ class TestAuraPriceAction(unittest.TestCase):
         self.assertAlmostEqual(trade["h4_retest_level"], 100.5)
         self.assertAlmostEqual(trade["m15_retest_level"], 100.8)
         self.assertAlmostEqual(trade["final_target_r"], 3.0)
+        self.assertAlmostEqual(trade["m3_upper_slope"], -0.12)
+        self.assertAlmostEqual(trade["m3_lower_slope"], -0.04)
+        self.assertAlmostEqual(trade["m3_wedge_width_ratio"], 0.4167)
+        self.assertEqual(trade["m3_wedge_age_bars"], 42)
+        self.assertEqual(trade["m3_pivot_high_count"], 4)
+        self.assertAlmostEqual(trade["m3_stop_distance_price"], 1.0)
         self.assertTrue(results["cash_reconciliation_ok"])
 
 
