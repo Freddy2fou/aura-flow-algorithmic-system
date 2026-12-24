@@ -507,6 +507,30 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertNotIn("final_balance_usd", result)
 
 
+    def test_gap_open_targets_execute_before_later_intrabar_retrace(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 100.2, "low": 99.8, "close": 100},
+            {"time": "2025-01-06 10:01", "open": 100, "high": 100.5, "low": 99.8, "close": 100.2},
+            {"time": "2025-01-06 10:05", "open": 104, "high": 104.5, "low": 99.5, "close": 100},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 103,
+                    "target_r": 3.0
+                }
+            return None
+
+        results = run_backtest(data, signal_function, process_gap_orders=True)
+        trade = results["trades"][0]
+        self.assertEqual(trade["partial_exit_price"], 104)
+        self.assertEqual(trade["exit_price"], 104)
+        self.assertEqual(trade["exit_reason"], "TP")
+        self.assertEqual(trade["realized_r"], 4.0)
+
     def test_gap_open_processes_partial_and_target_orders_before_forced_exit(self):
         data = pd.DataFrame([
             {"time": "2025-01-06 10:00", "open": 100, "high": 100.2, "low": 99.8, "close": 100},
