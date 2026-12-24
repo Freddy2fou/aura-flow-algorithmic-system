@@ -1,32 +1,21 @@
 # AURA FLOW — Multi-Timeframe Scenario
-# Version 0.1.0
+# Compatibility helpers aligned with the official Scenario A rules.
 
 
-def determine_scenario(
-    h4_bias,
-    m15_direction,
-    price_in_h4_zone
-):
-    """
-    Détermine le scénario H4 / M15.
-    """
+def determine_scenario(h4_bias, m15_direction, price_in_h4_zone):
+    """Return the Scenario A label, or NO_TRADE_H4_ZONE when blocked."""
 
-    if h4_bias not in ["BULLISH", "BEARISH"]:
+    valid = ("BULLISH", "BEARISH")
+    if h4_bias not in valid or m15_direction not in valid:
         return "NO_SCENARIO"
 
-    if m15_direction not in ["BULLISH", "BEARISH"]:
-        return "NO_SCENARIO"
-
-    # H4 et M15 dans la même direction
     if h4_bias == m15_direction:
         return "M15_ALIGNED"
 
-    # M15 opposé au H4, hors zone H4 pertinente
-    if not price_in_h4_zone:
-        return "M15_INDEPENDENT"
+    if price_in_h4_zone:
+        return "NO_TRADE_H4_ZONE"
 
-    # M15 opposé au H4, dans une zone H4 pertinente
-    return "H4_REVERSAL"
+    return "M15_INDEPENDENT"
 
 
 def validate_scenario(
@@ -37,42 +26,31 @@ def validate_scenario(
     m1_mss,
     m1_bos,
     m1_mss_closed,
-    m1_bos_closed
+    m1_bos_closed,
+    price_in_h4_zone=False
 ):
-    """
-    Valide les conditions d'un scénario AURA FLOW.
-    """
+    """Validate M1 confirmation and the H4-zone no-trade condition."""
 
-    if scenario in ["M15_ALIGNED", "M15_INDEPENDENT"]:
+    expected_scenario = determine_scenario(
+        h4_bias,
+        m15_direction,
+        price_in_h4_zone=price_in_h4_zone
+    )
 
-        direction = m15_direction
-
-    elif scenario == "H4_REVERSAL":
-
-        # H4 haussier : sweep d'un Low M15
-        # H4 baissier : sweep d'un High M15
-
-        if h4_bias == "BULLISH":
-            if m15_sweep != "BULLISH_SWEEP":
-                return False
-
-        elif h4_bias == "BEARISH":
-            if m15_sweep != "BEARISH_SWEEP":
-                return False
-
-        direction = h4_bias
-
-    else:
+    if expected_scenario == "NO_TRADE_H4_ZONE":
         return False
 
-    # Confirmation M1 obligatoire
-    if not m1_mss_closed or not m1_bos_closed:
+    if scenario not in ("M15_ALIGNED", "M15_INDEPENDENT"):
         return False
 
-    if m1_mss != direction:
+    if scenario != expected_scenario:
         return False
 
-    if m1_bos != direction:
-        return False
+    direction = m15_direction
 
-    return True
+    return bool(
+        m1_mss_closed
+        and m1_bos_closed
+        and m1_mss == direction
+        and m1_bos == direction
+    )

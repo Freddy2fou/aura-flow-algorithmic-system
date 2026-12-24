@@ -5,10 +5,13 @@ import unittest
 import pandas as pd
 from io import StringIO
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 from engine.backtest_runner import (
     run_backtest,
-    print_backtest_report
+    run_backtest_with_timeframes,
+    print_backtest_report,
+    add_usd_equivalents
 )
 
 
@@ -35,7 +38,7 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["total_trades"], 1)
         self.assertEqual(results["wins"], 1)
         self.assertEqual(results["losses"], 0)
-        self.assertEqual(results["total_r"], 3.0)
+        self.assertEqual(results["total_r"], 2.5)
 
     def test_open_trade_is_closed_at_first_open_after_data_gap(self):
         data = pd.DataFrame([
@@ -61,6 +64,35 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertEqual(results["gap_exits"], 1)
         self.assertEqual(results["open_trades"], 0)
         self.assertEqual(results["total_r"], 1.0)
+
+    def test_pre_gap_mode_closes_at_last_observed_close(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"time": "2025-01-06 10:01", "open": 100, "high": 100.8, "low": 99.8, "close": 100.5},
+            {"time": "2025-01-06 10:05", "open": 101, "high": 102, "low": 100.5, "close": 101.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104
+                }
+            return None
+
+        results = run_backtest(
+            data, signal_function, close_before_gap=True
+        )
+
+        trade = results["trades"][0]
+        self.assertEqual(results["closed_trades"], 1)
+        self.assertEqual(results["pre_gap_exits"], 1)
+        self.assertEqual(results["gap_exits"], 0)
+        self.assertEqual(trade["exit_reason"], "PRE_GAP_EXIT")
+        self.assertEqual(trade["exit_price"], 100.5)
+        self.assertEqual(trade["exit_time"], "2025-01-06T10:01:00")
+        self.assertEqual(results["total_r"], 0.5)
 
     def test_pending_signal_is_cancelled_across_data_gap(self):
         data = pd.DataFrame([
@@ -139,6 +171,43 @@ class TestBacktestRunner(unittest.TestCase):
 
         self.assertEqual(results["total_trades"], 0)
         self.assertEqual(results["wins"], 0)
+
+    def test_malformed_signal_is_rejected_without_crashing(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"open": 100, "high": 101, "low": 99.5, "close": 100.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return "BUY"
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["rejected_signals"], 1)
+
+    def test_signal_with_malformed_diagnostics_is_rejected(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 100.5, "low": 99.5, "close": 100},
+            {"open": 100, "high": 101, "low": 99.5, "close": 100.5}
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 99,
+                    "structural_target": 104,
+                    "diagnostics": "not-a-dictionary"
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+
+        self.assertEqual(results["total_trades"], 0)
+        self.assertEqual(results["rejected_signals"], 1)
 
     def test_signal_on_last_candle_is_not_executed(self):
         data = pd.DataFrame([
@@ -301,8 +370,141 @@ class TestBacktestRunner(unittest.TestCase):
         self.assertIn("Solde final", report)
         self.assertIn("Résultat brut théorique", report)
         self.assertIn("Rendement brut théorique", report)
-        self.assertIn("frais de trading non intégrés", report)
-        self.assertIn("pas un résultat net broker", report)
+        self.assertIn("Spread et slippage : non intégrés", report)
+        self.assertIn("Ce n'est pas un relevé ni une performance broker garantie.", report)
+
+
+    def test_runner_rejects_duplicate_timestamps(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 99, "close": 100},
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 99, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "Horodatage en double"):
+            run_backtest(data, lambda index, history: None)
+
+    def test_runner_rejects_non_chronological_timestamps(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:01", "open": 100, "high": 101, "low": 99, "close": 100},
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 99, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "strictement chronologiques"):
+            run_backtest(data, lambda index, history: None)
+
+    def test_runner_rejects_invalid_timestamp(self):
+        data = pd.DataFrame([
+            {"time": "not-a-date", "open": 100, "high": 101, "low": 99, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "Horodatage invalide"):
+            run_backtest(data, lambda index, history: None)
+
+    def test_runner_rejects_nonpositive_prices(self):
+        data = pd.DataFrame([
+            {"open": 100, "high": 101, "low": 0, "close": 100}
+        ])
+        with self.assertRaisesRegex(ValueError, "nul ou négatif"):
+            run_backtest(data, lambda index, history: None)
+
+    def test_multi_timeframe_runner_validates_data_before_preparation(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-06 10:00", "open": 100, "high": 101, "low": 0, "close": 100}
+        ])
+        with patch("engine.backtest_runner.prepare_all_timeframes") as prepare:
+            with self.assertRaisesRegex(ValueError, "nul ou négatif"):
+                run_backtest_with_timeframes(data, signal_function=lambda *args: None)
+            prepare.assert_not_called()
+
+
+    def test_runner_integrates_hfm_premium_sizing_and_ledger(self):
+        data = pd.DataFrame([
+            {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
+            {"open": 3000.1, "high": 3009.0, "low": 3000.1, "close": 3008.0},
+            {"open": 3010.0, "high": 3035.0, "low": 3010.0, "close": 3031.1},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 2990.1,
+                    "structural_target": 3030.1
+                }
+            return None
+
+        with patch("engine.backtest_runner.INITIAL_BALANCE", 1000.0):
+            results = run_backtest(
+                data, signal_function, hfm_account_type="PREMIUM"
+            )
+
+        trade = results["trades"][0]
+        self.assertEqual(results["account_currency"], "USD")
+        self.assertEqual(trade["account_currency"], "USD")
+        self.assertEqual(trade["lots"], 0.01)
+        self.assertEqual(trade["risk_amount"], 10.0)
+        self.assertEqual(trade["realized_r"], 2.5)
+        self.assertEqual(trade["realized_cash"], 25.0)
+        self.assertEqual(results["net_profit"], 25.0)
+        self.assertTrue(results["cash_reconciliation_ok"])
+
+    def test_runner_integrates_hfm_cent_currency_without_usd_conversion(self):
+        data = pd.DataFrame([
+            {"open": 3000, "high": 3001, "low": 2999, "close": 3000},
+            {"open": 3000.1, "high": 3009.0, "low": 3000.1, "close": 3008.0},
+            {"open": 3010.0, "high": 3035.0, "low": 3010.0, "close": 3031.1},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "stop_loss": 2990.1,
+                    "structural_target": 3030.1
+                }
+            return None
+
+        with patch("engine.backtest_runner.INITIAL_BALANCE", 10000.0):
+            results = run_backtest(
+                data, signal_function, hfm_account_type="CENT"
+            )
+
+        trade = results["trades"][0]
+        self.assertEqual(results["account_currency"], "USC")
+        self.assertEqual(trade["account_currency"], "USC")
+        self.assertEqual(trade["lots"], 0.1)
+        self.assertEqual(trade["risk_amount"], 100.0)
+        self.assertEqual(trade["realized_r"], 2.5)
+        self.assertEqual(trade["realized_cash"], 250.0)
+        self.assertEqual(results["net_profit"], 250.0)
+        self.assertTrue(results["cash_reconciliation_ok"])
+
+
+    def test_cent_summary_adds_usd_equivalents_without_changing_usc(self):
+        summary = {
+            "account_currency": "USC",
+            "initial_balance": 100000.0,
+            "final_balance": 92428.70,
+            "net_profit": -7571.30
+        }
+        result = add_usd_equivalents(summary)
+        self.assertEqual(result["initial_balance"], 100000.0)
+        self.assertEqual(result["final_balance"], 92428.70)
+        self.assertEqual(result["initial_balance_usd"], 1000.0)
+        self.assertEqual(result["final_balance_usd"], 924.29)
+        self.assertEqual(result["net_profit_usd"], -75.71)
+
+    def test_usd_summary_is_not_scaled(self):
+        summary = {
+            "account_currency": "USD",
+            "initial_balance": 1000.0,
+            "final_balance": 924.29,
+            "net_profit": -75.71
+        }
+        result = add_usd_equivalents(summary)
+        self.assertEqual(result["final_balance_usd"], 924.29)
+
+    def test_unknown_currency_is_not_converted(self):
+        summary = {"account_currency": "XOF", "final_balance": 600000.0}
+        result = add_usd_equivalents(summary)
+        self.assertNotIn("final_balance_usd", result)
 
 
 if __name__ == "__main__":

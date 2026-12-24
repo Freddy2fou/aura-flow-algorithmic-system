@@ -105,7 +105,7 @@ class TestBacktestTimeframes(unittest.TestCase):
             return_value=prepared
         ):
             with patch(
-                "engine.aura_flow_strategy.generate_aura_flow_signal",
+                "engine.aura_flow_strategy.generate_official_aura_flow_signal",
                 side_effect=connector_spy
             ) as connector:
 

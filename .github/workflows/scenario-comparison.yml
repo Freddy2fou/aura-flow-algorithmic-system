@@ -1,0 +1,226 @@
+name: AURA FLOW — Comparaison parallèle des six scénarios 2020-2024
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/h4-aligned-outside-zone-2020-2024
+    paths:
+      - .github/workflows/scenario-comparison.yml
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-data:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run complete automated test suite
+        run: python -m unittest discover -s tests -v
+      - name: Download XAUUSD M1 bid data from Dukascopy (2020-2024 UTC)
+        run: |
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv --retries 3 --cache
+          test -f download/xauusd-m1-bid-2020-01-01-2025-01-01.csv
+      - name: Normalize timestamps and validate common dataset
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+          from engine.data_validation import validate_market_data
+          source = Path("download/xauusd-m1-bid-2020-01-01-2025-01-01.csv")
+          raw = pd.read_csv(source)
+          required = {"timestamp", "open", "high", "low", "close"}
+          missing = required.difference(raw.columns)
+          if missing:
+              raise SystemExit(f"Colonnes Dukascopy manquantes: {sorted(missing)}")
+          utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
+          if utc.isna().any():
+              raise SystemExit("Horodatages UTC invalides.")
+          engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
+          normalized = pd.DataFrame({"time": engine_time, "open": raw["open"], "high": raw["high"], "low": raw["low"], "close": raw["close"]})
+          if "volume" in raw.columns:
+              normalized["volume"] = raw["volume"]
+          target = Path("download/xauusd-m1-2020-2024-engine-clock.csv")
+          normalized.to_csv(target, index=False)
+          validation = validate_market_data(normalized)
+          if not validation["valid"]:
+              raise SystemExit(str(validation))
+          print({"rows": len(normalized), "first": str(engine_time.iloc[0]), "last": str(engine_time.iloc[-1]), "validation": validation})
+          PY
+      - name: Upload validated dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-m1-dataset
+          path: download/xauusd-m1-2020-2024-engine-clock.csv
+          retention-days: 3
+
+  isolated-scenarios:
+    needs: prepare-data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        scenario: [A, B, C, D1, D2, D3]
+    env:
+      AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+      AURA_FLOW_INITIAL_BALANCE: "100000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Download shared dataset
+        uses: actions/download-artifact@v4
+        with:
+          name: aura-flow-xauusd-m1-dataset
+          path: download
+      - name: Run isolated scenario ${{ matrix.scenario }}
+        run: |
+          mkdir -p results
+          AURA_FLOW_LEDGER_PATH="results/scenario_${{ matrix.scenario }}_ledger.csv" \
+            python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv --scenario "${{ matrix.scenario }}" \
+            2>&1 | tee "results/scenario_${{ matrix.scenario }}_run.log"
+          if [ ! -f "results/scenario_${{ matrix.scenario }}_ledger.csv" ]; then
+            echo "entry_time,realized_r" > "results/scenario_${{ matrix.scenario }}_ledger.csv"
+          fi
+      - name: Upload isolated scenario result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-scenario-${{ matrix.scenario }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
+
+  official-variant-a:
+    needs: prepare-data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+      AURA_FLOW_INITIAL_BALANCE: "100000"
+      AURA_FLOW_LEDGER_PATH: "results/official_variant_A_ledger.csv"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Download shared dataset
+        uses: actions/download-artifact@v4
+        with:
+          name: aura-flow-xauusd-m1-dataset
+          path: download
+      - name: Run official Variant A with all six scenarios together
+        run: |
+          mkdir -p results
+          python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv 2>&1 | tee results/official_variant_A_run.log
+          if [ ! -f results/official_variant_A_ledger.csv ]; then
+            echo "entry_time,realized_r,scenario_attribution,direction" > results/official_variant_A_ledger.csv
+          fi
+      - name: Upload official result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-official-variant-A
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
+
+  comparison-report:
+    needs: [isolated-scenarios, official-variant-a]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download isolated scenario results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: aura-flow-scenario-*
+          path: results
+          merge-multiple: true
+      - name: Download official result
+        uses: actions/download-artifact@v4
+        with:
+          name: aura-flow-official-variant-A
+          path: results
+      - name: Build comparison and annual report
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import pandas as pd
+          scenarios = ("A", "B", "C", "D1", "D2", "D3")
+          rows, annual = [], []
+          attribution = {s: {"trades": 0, "total_r": 0.0} for s in scenarios}
+          op = Path("results/official_variant_A_ledger.csv")
+          official = pd.read_csv(op) if op.exists() else pd.DataFrame()
+          if not official.empty and "scenario_attribution" in official.columns:
+              for _, trade in official.iterrows():
+                  for tag in str(trade.get("scenario_attribution", "")).split(","):
+                      if tag in attribution:
+                          attribution[tag]["trades"] += 1
+                          attribution[tag]["total_r"] += float(trade["realized_r"])
+          for item in attribution.values():
+              item["total_r"] = round(item["total_r"], 4)
+          def metrics(values):
+              v = pd.to_numeric(values, errors="coerce").dropna()
+              gp, gl = float(v[v > 0].sum()), float(v[v < 0].sum())
+              eq = v.cumsum()
+              dd = eq - eq.cummax()
+              return {"trades": int(len(v)), "wins": int((v > 0).sum()), "losses": int((v < 0).sum()),
+                      "breakeven": int((v == 0).sum()), "win_rate_pct": round(float((v > 0).mean()*100), 2) if len(v) else 0.0,
+                      "total_r": round(float(v.sum()), 4), "average_r": round(float(v.mean()), 4) if len(v) else None,
+                      "profit_factor": round(gp/abs(gl), 4) if gl else (None if gp == 0 else "infinite"),
+                      "max_drawdown_r": round(float(dd.min()), 4) if len(v) else 0.0}
+          for s in scenarios:
+              p = Path(f"results/scenario_{s}_ledger.csv")
+              if not p.exists():
+                  rows.append({"scenario": s, "status": "missing"})
+                  continue
+              t = pd.read_csv(p)
+              if t.empty:
+                  rows.append({"scenario": s, "status": "completed_no_trades", **metrics(pd.Series(dtype=float))})
+                  continue
+              if not {"realized_r", "entry_time"}.issubset(t.columns):
+                  rows.append({"scenario": s, "status": "invalid_ledger"})
+                  continue
+              vals = pd.to_numeric(t["realized_r"], errors="coerce")
+              dates = pd.to_datetime(t["entry_time"], errors="coerce")
+              result = {"scenario": s, "status": "completed", **metrics(vals)}
+              if "direction" in t.columns:
+                  result["by_direction"] = {d: metrics(g["realized_r"]) for d, g in t.groupby("direction")}
+              rows.append(result)
+              for year in range(2020, 2025):
+                  annual.append({"scenario": s, "year": year, **metrics(vals[dates.dt.year == year])})
+          om = metrics(official["realized_r"]) if not official.empty and "realized_r" in official else metrics(pd.Series(dtype=float))
+          if not official.empty and "direction" in official.columns:
+              om["by_direction"] = {d: metrics(g["realized_r"]) for d, g in official.groupby("direction")}
+          report = {"period": "2020-01-01 to 2024-12-31", "data": "Dukascopy XAUUSD M1 bid",
+                    "method": "Six isolated research backtests; official Variant A evaluates all eligible scenarios together. Global trades counted once; scenario attribution can overlap.",
+                    "official_variant_A": {**om, "scenario_attribution": attribution},
+                    "cost_limitations": "Historical spread/slippage unavailable; configured commission only.",
+                    "scenario_results": rows, "annual_results": annual}
+          Path("results/scenario_comparison_2020_2024.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+      - name: Upload final comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-final-comparison-2020-2024
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30

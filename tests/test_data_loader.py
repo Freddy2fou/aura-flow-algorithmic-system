@@ -1,4 +1,3 @@
-
 # AURA FLOW — Data Loader Tests V2
 
 import unittest
@@ -128,6 +127,69 @@ class TestDataLoader(unittest.TestCase):
             self.assertTrue(
                 pd.api.types.is_datetime64_any_dtype(result["time"])
             )
+        finally:
+            folder.cleanup()
+
+    def test_load_mt5_export_preserves_historical_spread_column(self):
+        content = (
+            "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t"
+            "<CLOSE>\t<TICKVOL>\t<SPREAD>\n"
+            "2026.01.01\t10:00:00\t100.0\t102.0\t"
+            "99.0\t101.0\t250\t18\n"
+            "2026.01.01\t10:01:00\t101.0\t103.0\t"
+            "100.0\t102.0\t300\t22\n"
+        )
+
+        folder = tempfile.TemporaryDirectory()
+        path = os.path.join(folder.name, "mt5_spread_export.csv")
+
+        try:
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(content)
+
+            result = load_market_data(path)
+
+            self.assertIn("spread", result.columns)
+            self.assertEqual(result["spread"].tolist(), [18, 22])
+        finally:
+            folder.cleanup()
+
+    def test_optional_cleaning_report_counts_removed_rows(self):
+        data = pd.DataFrame({
+            "time": [
+                "2026-01-01 10:00", "2026-01-01 10:00",
+                "2026-01-01 10:02", "2026-01-01 10:03",
+                "2026-01-01 10:04"
+            ],
+            "open": [100, 101, float("inf"), 0, 100],
+            "high": [102, 103, 105, 2, 98],
+            "low": [99, 100, 99, 0, 99],
+            "close": [101, 102, 101, 1, 101]
+        })
+
+        folder, path = self.create_csv(data)
+        try:
+            result, report = load_market_data(path, return_report=True)
+            self.assertEqual(len(result), 1)
+            self.assertEqual(report["rows_read"], 5)
+            self.assertEqual(report["rows_non_finite_ohlc"], 1)
+            self.assertEqual(report["rows_non_positive_ohlc"], 1)
+            self.assertEqual(report["rows_incoherent_ohlc"], 1)
+            self.assertEqual(report["duplicate_timestamp_rows"], 1)
+            self.assertEqual(report["rows_loaded"], 1)
+            self.assertEqual(report["rows_removed_total"], 4)
+        finally:
+            folder.cleanup()
+
+    def test_default_loader_return_type_is_unchanged(self):
+        data = pd.DataFrame({
+            "time": ["2026-01-01 10:00"],
+            "open": [100], "high": [102], "low": [99], "close": [101]
+        })
+        folder, path = self.create_csv(data)
+        try:
+            result = load_market_data(path)
+            self.assertIsInstance(result, pd.DataFrame)
         finally:
             folder.cleanup()
 

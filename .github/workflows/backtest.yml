@@ -1,4 +1,5 @@
 name: AURA FLOW Backtest
+run-name: AURA FLOW — H4 aligned outside-zone experiment
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,12 +17,17 @@ on:
       - 'DAT_MT_XAUUSD_M1_2025.csv'
       - 'run_backtest.py'
       - 'analyze_historical_gaps.py'
+      - 'analyze_cost_sensitivity.py'
+      - 'analyze_strategy_performance.py'
       - 'engine/**'
+      - 'tests/**'
       - '.github/workflows/backtest.yml'
 
 jobs:
   backtest:
-    runs-on: ubuntu-latest
+    if: false # Backtests désactivés jusqu'à validation complète des six variantes AURA FLOW.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
 
     steps:
       - name: Get repository
@@ -37,6 +43,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Run automated tests
+        run: python -m unittest discover -s tests -v
+
       - name: Generate historical gap audit
         if: always()
         run: python analyze_historical_gaps.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
@@ -51,13 +60,260 @@ jobs:
             DAT_MT_XAUUSD_M1_2025_gap_context.csv
           if-no-files-found: warn
 
-      - name: Run AURA FLOW Backtest
-        run: python run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
+      - name: Run official AURA FLOW — standard gap handling
+        timeout-minutes: 90
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_official_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_official_progress.log
+        run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
 
-      - name: Upload detailed trade ledger
+      - name: Upload official strategy ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-flow-xauusd-2025-trade-ledger
-          path: aura_flow_xauusd_2025_trade_ledger.csv
+          name: aura-flow-xauusd-2025-official-ledger
+          path: aura_flow_xauusd_2025_official_ledger.csv
           if-no-files-found: warn
+
+      - name: Upload official strategy progress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-official-progress
+          path: aura_flow_official_progress.log
+          if-no-files-found: warn
+
+      - name: Run official AURA FLOW — pre-gap liquidation sensitivity
+        timeout-minutes: 90
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_CLOSE_BEFORE_GAP: "1"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_pre_gap_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_pre_gap_progress.log
+        run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
+
+      - name: Upload pre-gap ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-pre-gap-ledger
+          path: aura_flow_xauusd_2025_pre_gap_ledger.csv
+          if-no-files-found: warn
+
+      - name: Upload pre-gap progress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-pre-gap-progress
+          path: aura_flow_pre_gap_progress.log
+          if-no-files-found: warn
+
+      - name: Run H4-aligned-only research experiment
+        timeout-minutes: 90
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4_aligned_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_h4_aligned_progress.log
+        run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
+
+      - name: Upload H4-aligned-only ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-h4-aligned-ledger
+          path: aura_flow_xauusd_2025_h4_aligned_ledger.csv
+          if-no-files-found: warn
+
+      - name: Upload H4-aligned-only progress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-h4-aligned-progress
+          path: aura_flow_h4_aligned_progress.log
+          if-no-files-found: warn
+
+      - name: Run H4-aligned and outside-zone research experiment
+        timeout-minutes: 90
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
+          AURA_FLOW_REQUIRE_OUTSIDE_H4_ZONE: "1"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_h4_aligned_outside_zone_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_h4_aligned_outside_zone_progress.log
+        run: python -u run_backtest.py "${{ inputs.data_file || 'DAT_MT_XAUUSD_M1_2025.csv' }}"
+
+      - name: Upload H4-aligned outside-zone ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-h4-aligned-outside-zone-ledger
+          path: aura_flow_xauusd_2025_h4_aligned_outside_zone_ledger.csv
+          if-no-files-found: warn
+
+      - name: Upload H4-aligned outside-zone progress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-h4-aligned-outside-zone-progress
+          path: aura_flow_h4_aligned_outside_zone_progress.log
+          if-no-files-found: warn
+
+      - name: Generate strategy context diagnostics
+        if: success()
+        run: python analyze_strategy_performance.py --input OFFICIAL_STANDARD_GAP aura_flow_xauusd_2025_official_ledger.csv --input OFFICIAL_PRE_GAP aura_flow_xauusd_2025_pre_gap_ledger.csv --input H4_ALIGNED_ONLY aura_flow_xauusd_2025_h4_aligned_ledger.csv --input H4_ALIGNED_OUTSIDE_ZONE aura_flow_xauusd_2025_h4_aligned_outside_zone_ledger.csv
+
+      - name: Upload strategy context diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-strategy-diagnostics
+          path: aura_flow_strategy_diagnostics.csv
+          if-no-files-found: warn
+
+      - name: Generate indicative HFM spread sensitivity
+        if: success()
+        run: |
+          python analyze_cost_sensitivity.py \
+            aura_flow_xauusd_2025_official_ledger.csv \
+            aura_flow_xauusd_2025_pre_gap_ledger.csv \
+            aura_flow_xauusd_2025_h4_aligned_ledger.csv \
+            aura_flow_xauusd_2025_h4_aligned_outside_zone_ledger.csv \
+            --spread-prices 0.32 0.50 0.75 1.00
+
+      - name: Upload indicative spread sensitivity
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-hfm-spread-sensitivity
+          path: aura_flow_hfm_spread_sensitivity.csv
+          if-no-files-found: warn
+
+
+  six-variant-backtests:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        scenario: [A, B, C, D1, D2, D3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate complete AURA FLOW test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run XAUUSD 2025 — isolated scenario ${{ matrix.scenario }}
+        timeout-minutes: 330
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2025_${{ matrix.scenario }}_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2025_${{ matrix.scenario }}_progress.log
+        run: |
+          python -u run_backtest.py DAT_MT_XAUUSD_M1_2025.csv --scenario "${{ matrix.scenario }}"
+
+      - name: Upload variant ledger and progress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2025-scenario-${{ matrix.scenario }}
+          path: |
+            aura_flow_xauusd_2025_${{ matrix.scenario }}_ledger.csv
+            aura_flow_xauusd_2025_${{ matrix.scenario }}_progress.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  multiyear-data-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download XAUUSD M1 from Dukascopy (2020–2025)
+        run: |
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2026-01-01 -t m1 -f csv -v
+          find download -maxdepth 2 -type f -name "*.csv" -print
+
+      - name: Validate downloaded data with AURA FLOW loader
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import pandas as pd
+          from engine.data_loader import load_market_data
+          from engine.data_validation import validate_market_data
+
+          files = sorted(Path("download").glob("*.csv"))
+          if len(files) != 1:
+              raise SystemExit(
+                  f"Expected exactly one Dukascopy CSV, found {len(files)}: "
+                  f"{[str(p) for p in files]}"
+              )
+
+          source = files[0]
+          data, report = load_market_data(str(source), return_report=True)
+          validation = validate_market_data(data)
+          if not validation["valid"]:
+              raise SystemExit(json.dumps(validation, indent=2, default=str))
+
+          timestamps = pd.to_datetime(data["time"])
+          summary = {
+              "source": str(source),
+              "rows": len(data),
+              "first_timestamp": str(timestamps.min()),
+              "last_timestamp": str(timestamps.max()),
+              "calendar_years": sorted(timestamps.dt.year.unique().tolist()),
+              "loader_report": report,
+              "validation": validation,
+              "source_columns": pd.read_csv(source, nrows=0).columns.tolist()
+          }
+          Path("dukascopy_xauusd_m1_2020_2025_audit.json").write_text(
+              json.dumps(summary, indent=2, default=str),
+              encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2, default=str))
+          PY
+
+      - name: Upload raw data and audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dukascopy-xauusd-m1-2020-2025-data-audit
+          path: |
+            download/*.csv
+            dukascopy_xauusd_m1_2020_2024_audit.json
+          if-no-files-found: error
+          retention-days: 14

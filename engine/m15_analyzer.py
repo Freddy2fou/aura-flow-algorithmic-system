@@ -46,6 +46,22 @@ def analyze_m15(data, swing_lookback=2):
         if row["liquidity_sweep"] in ("BUY_SIDE", "SELL_SIDE")
     ]
 
+    # A directional BOS can initiate the setup without a prior sweep/MSS.
+    # The downstream route must still require POI retracement and M1 confirmation.
+    if "bos" in structure.columns:
+        bos_positions = [i for i, value in enumerate(structure["bos"]) if value in ("BULLISH", "BEARISH")]
+        mss_positions = [i for i, value in enumerate(structure["mss"]) if value in ("BULLISH", "BEARISH")]
+        last_bos = bos_positions[-1] if bos_positions else -1
+        last_mss = mss_positions[-1] if mss_positions else -1
+        if last_bos > last_mss:
+            return {
+                "direction": structure.iloc[last_bos]["bos"],
+                "sweep": None,
+                "status": "M15_BOS_CONFIRMED",
+                "bos_index": last_bos,
+                "setup_type": "BOS_FIRST",
+            }
+
     if not valid_sweeps:
         return {
             "direction": None,
@@ -67,6 +83,27 @@ def analyze_m15(data, swing_lookback=2):
     confirmed_mss = later_mss[
         later_mss["mss"].isin(("BULLISH", "BEARISH"))
     ]
+
+    # BOS-first branch: BOS M15 can initiate a scenario without a prior
+    # M15 MSS. Retracement to a valid POI and mandatory M1 sequence follow.
+    bos_events = (
+        structure["bos"].isin(("BULLISH", "BEARISH"))
+        if "bos" in structure.columns
+        else structure["mss"].iloc[0:0].isin(("BULLISH", "BEARISH"))
+    )
+    bos_positions = list(structure.index[bos_events])
+    last_mss_position = int(confirmed_mss.index[-1]) if not confirmed_mss.empty else -1
+    last_bos_position = int(bos_positions[-1]) if bos_positions else -1
+
+    if last_bos_position > last_mss_position:
+        return {
+            "direction": structure.loc[last_bos_position, "bos"],
+            "sweep": sweep_type,
+            "status": "M15_BOS_CONFIRMED",
+            "sweep_index": sweep_index,
+            "bos_index": last_bos_position,
+            "setup_type": "BOS_FIRST",
+        }
 
     if confirmed_mss.empty:
         return {
@@ -92,5 +129,6 @@ def analyze_m15(data, swing_lookback=2):
         "sweep": sweep_type,
         "status": "M15_CONFIRMED",
         "sweep_index": sweep_index,
-        "mss_index": last_mss_index
+        "mss_index": last_mss_index,
+        "setup_type": "SWEEP_MSS",
     }

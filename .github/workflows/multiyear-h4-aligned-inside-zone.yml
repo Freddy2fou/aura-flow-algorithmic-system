@@ -1,0 +1,180 @@
+name: AURA FLOW — H4 aligned inside-zone 2020-2024 research
+# Isolated research run: strict H4 alignment and inside-zone filters; official rules untouched.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  h4-aligned-inside-zone-2020-2024:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run complete automated test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Download XAUUSD M1 bid data from Dukascopy (2020-2024 UTC)
+        run: |
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv --retries 3 --cache
+          test -f download/xauusd-m1-bid-2020-01-01-2025-01-01.csv
+
+      - name: Normalize UTC timestamps to the engine source clock (fixed UTC-5)
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+          from engine.data_validation import validate_market_data
+
+          source = Path("download/xauusd-m1-bid-2020-01-01-2025-01-01.csv")
+          raw = pd.read_csv(source)
+          required = {"timestamp", "open", "high", "low", "close"}
+          missing = required.difference(raw.columns)
+          if missing:
+              raise SystemExit(f"Colonnes Dukascopy manquantes: {sorted(missing)}")
+
+          # Dukascopy timestamps are UTC. The current H4 engine expects naive
+          # timestamps expressed in fixed EST (UTC-5), then applies New York DST.
+          utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
+          if utc.isna().any():
+              raise SystemExit("Horodatages UTC invalides dans le fichier Dukascopy.")
+          source_clock = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
+
+          normalized = pd.DataFrame({
+              "time": source_clock,
+              "open": raw["open"],
+              "high": raw["high"],
+              "low": raw["low"],
+              "close": raw["close"],
+          })
+          if "volume" in raw.columns:
+              normalized["volume"] = raw["volume"]
+
+          normalized_path = Path("download/xauusd-m1-2020-2024-engine-clock.csv")
+          normalized.to_csv(normalized_path, index=False)
+
+          validation = validate_market_data(normalized)
+          if not validation["valid"]:
+              raise SystemExit(str(validation))
+          print({
+              "raw_timestamp_timezone": "UTC",
+              "engine_timestamp_timezone": "fixed UTC-5 (Etc/GMT+5)",
+              "first_utc": str(utc.iloc[0]),
+              "first_engine_time": str(source_clock.iloc[0]),
+              "last_utc": str(utc.iloc[-1]),
+              "last_engine_time": str(source_clock.iloc[-1]),
+              "rows": len(normalized),
+              "validation": validation,
+          })
+          PY
+
+      - name: Run official AURA FLOW backtest across the full 2020-2024 period
+        timeout-minutes: 300
+        env:
+          AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+          AURA_FLOW_INITIAL_BALANCE: "100000"
+          AURA_FLOW_REQUIRE_H4_ALIGNMENT: "1"
+          AURA_FLOW_REQUIRE_INSIDE_H4_ZONE: "1"
+          AURA_FLOW_LEDGER_PATH: aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_ledger.csv
+          AURA_FLOW_PROGRESS_PATH: aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_progress.log
+        run: python -u run_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv
+
+      - name: Generate annual performance summary
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import pandas as pd
+
+          ledger_path = Path("aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_ledger.csv")
+          if not ledger_path.is_file():
+              raise SystemExit("Journal du backtest absent.")
+          trades = pd.read_csv(ledger_path)
+          if trades.empty:
+              raise SystemExit("Le backtest n'a généré aucun trade : résultat à investiguer.")
+
+          trades["entry_time"] = pd.to_datetime(trades["entry_time"], errors="coerce")
+          trades["realized_r"] = pd.to_numeric(trades["realized_r"], errors="coerce")
+          if trades["entry_time"].isna().any() or trades["realized_r"].isna().any():
+              raise SystemExit("Le journal contient des dates ou résultats invalides.")
+
+          rows = []
+          for year in range(2020, 2025):
+              sample = trades.loc[trades["entry_time"].dt.year == year].copy()
+              if sample.empty:
+                  rows.append({
+                      "year": year, "trades": 0, "wins": 0, "losses": 0,
+                      "breakeven": 0, "win_rate_pct": 0.0, "total_r": 0.0,
+                      "profit_factor": None, "max_drawdown_r": 0.0
+                  })
+                  continue
+              values = sample["realized_r"]
+              gains = float(values[values > 0].sum())
+              losses = float(values[values < 0].sum())
+              equity = values.cumsum()
+              drawdown = equity - equity.cummax()
+              rows.append({
+                  "year": year,
+                  "trades": int(len(sample)),
+                  "wins": int((values > 0).sum()),
+                  "losses": int((values < 0).sum()),
+                  "breakeven": int((values == 0).sum()),
+                  "win_rate_pct": round(float((values > 0).mean() * 100), 2),
+                  "total_r": round(float(values.sum()), 4),
+                  "profit_factor": round(gains / abs(losses), 4) if losses else None,
+                  "max_drawdown_r": round(float(drawdown.min()), 4),
+              })
+
+          summary = {
+              "period": "2020-01-01 to 2024-12-31",
+              "attribution": "calendar year of trade entry",
+              "data_source": "Dukascopy XAUUSD M1 bid",
+              "execution_costs": "historical spread/slippage not available; commission per current config only",
+              "annual_results": rows,
+          }
+          Path("aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_annual_summary.json").write_text(
+              json.dumps(summary, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2))
+          PY
+
+      - name: Calculate illustrative spread-cost sensitivity (not historical broker spreads)
+        run: |
+          python engine/cost_sensitivity.py --ledger aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_ledger.csv --json aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_cost_sensitivity.json --csv aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_cost_sensitivity.csv
+          test -s aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_cost_sensitivity.json
+          test -s aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_cost_sensitivity.csv
+
+      - name: Upload multi-year raw data, normalized data and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-flow-xauusd-2020-2024-h4-aligned-inside-zone
+          path: |
+            download/xauusd-m1-bid-2020-01-01-2025-01-01.csv
+            download/xauusd-m1-2020-2024-engine-clock.csv
+            aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_ledger.csv
+            aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_annual_summary.json
+            aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_cost_sensitivity.json
+            aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_cost_sensitivity.csv
+            aura_flow_xauusd_2020_2024_h4_aligned_inside_zone_progress.log
+          if-no-files-found: warn
+          retention-days: 30

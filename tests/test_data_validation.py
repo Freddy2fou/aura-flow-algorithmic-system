@@ -73,6 +73,20 @@ class TestDataValidation(unittest.TestCase):
         result = validate_market_data(data)
         self.assertFalse(result["valid"])
 
+    def test_positive_infinity_is_rejected(self):
+        data = self.valid_data()
+        data.loc[0, "high"] = float("inf")
+        result = validate_market_data(data)
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("infinies" in error for error in result["errors"]))
+
+    def test_negative_infinity_is_rejected(self):
+        data = self.valid_data()
+        data.loc[1, "low"] = float("-inf")
+        result = validate_market_data(data)
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("infinies" in error for error in result["errors"]))
+
     def test_missing_minute_warning(self):
         data = self.valid_data()
         data = data.drop(index=1).reset_index(drop=True)

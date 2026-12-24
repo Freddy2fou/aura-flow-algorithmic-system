@@ -2,9 +2,12 @@
 # AURA FLOW — Multi-Timeframe Manager
 # Version 4.0.0 — Complete candle validation
 
+import time
+
 import pandas as pd
 
 from engine.market_structure import detect_market_structure
+from engine.progress import report_progress
 
 
 TIMEFRAMES = {
@@ -148,15 +151,35 @@ def prepare_m1_structure(m1_data):
     boundaries = [0] + gap_starts + [len(m1_data)]
     segments = []
 
+    total_segments = len(boundaries) - 1
+    preparation_started = time.monotonic()
+    processed = 0
+
     for segment_id, (start, end) in enumerate(
         zip(boundaries[:-1], boundaries[1:])
     ):
         segment = m1_data.iloc[start:end]
         if not segment.empty:
+            segment_started = time.monotonic()
+            report_progress(
+                f"Structure M1 — segment {segment_id + 1}/{total_segments} "
+                f"({len(segment)} bougies), début.",
+            )
             structured = detect_market_structure(segment)
             structured["structure_segment"] = segment_id
             segments.append(structured)
+            processed += len(segment)
+            report_progress(
+                f"Structure M1 — segment {segment_id + 1}/{total_segments} "
+                f"terminé en {time.monotonic() - segment_started:.1f}s "
+                f"({processed}/{len(m1_data)} bougies cumulées).",
+            )
 
+    report_progress(
+        f"Structure M1 terminée : {processed}/{len(m1_data)} bougies, "
+        f"{total_segments} segments, "
+        f"{time.monotonic() - preparation_started:.1f}s."
+    )
     return pd.concat(segments).sort_index()
 
 
