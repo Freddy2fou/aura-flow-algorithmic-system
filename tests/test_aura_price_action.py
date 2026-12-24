@@ -32,6 +32,13 @@ class TestAuraPriceAction(unittest.TestCase):
             "H4": pd.DataFrame(), "M15": pd.DataFrame(), "M3": pd.DataFrame()
         }, pd.Timestamp("2025-01-01")))
 
+    def test_wedge_direction_matches_trade_direction(self):
+        from engine.aura_price_action import _wedge_matches_direction
+        self.assertTrue(_wedge_matches_direction("BULLISH", "DESCENDING"))
+        self.assertTrue(_wedge_matches_direction("BEARISH", "ASCENDING"))
+        self.assertFalse(_wedge_matches_direction("BULLISH", "ASCENDING"))
+        self.assertFalse(_wedge_matches_direction("BEARISH", "DESCENDING"))
+
     def test_runner_uses_exact_fixed_three_r_target_from_next_open(self):
         data = pd.DataFrame([
             {"open": 100.0, "high": 100.2, "low": 99.8, "close": 100.0},
@@ -50,7 +57,7 @@ class TestAuraPriceAction(unittest.TestCase):
                         "h4_bias": "BULLISH",
                         "m15_direction": "BULLISH",
                         "path": "H4_ZONE_M15_CONFIRMATION",
-                        "m3_wedge_type": "ASCENDING",
+                        "m3_wedge_type": "DESCENDING",
                         "h4_retest_source": "BROKEN_LEVEL",
                         "h4_retest_level": 100.5,
                         "m15_retest_level": 100.8,
