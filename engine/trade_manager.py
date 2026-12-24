@@ -51,6 +51,18 @@ class SimulatedTrade:
     h4_retest_level: float = None
     m15_retest_level: float = None
     final_target_r: float = None
+    m3_upper_slope: float = None
+    m3_lower_slope: float = None
+    m3_wedge_width_now: float = None
+    m3_wedge_width_start: float = None
+    m3_wedge_width_ratio: float = None
+    m3_wedge_age_bars: int = None
+    m3_apex_distance_bars: float = None
+    m3_breakout_distance: float = None
+    m3_breakout_width_fraction: float = None
+    m3_pivot_high_count: int = None
+    m3_pivot_low_count: int = None
+    m3_stop_distance_price: float = None
 
 
 def _duration_minutes(entry_time, exit_time):
@@ -239,6 +251,18 @@ class TradeManager:
             h4_retest_level=(diagnostics or {}).get("h4_retest_level"),
             m15_retest_level=(diagnostics or {}).get("m15_retest_level"),
             final_target_r=(diagnostics or {}).get("final_target_r"),
+            m3_upper_slope=(diagnostics or {}).get("m3_upper_slope"),
+            m3_lower_slope=(diagnostics or {}).get("m3_lower_slope"),
+            m3_wedge_width_now=(diagnostics or {}).get("m3_wedge_width_now"),
+            m3_wedge_width_start=(diagnostics or {}).get("m3_wedge_width_start"),
+            m3_wedge_width_ratio=(diagnostics or {}).get("m3_wedge_width_ratio"),
+            m3_wedge_age_bars=(diagnostics or {}).get("m3_wedge_age_bars"),
+            m3_apex_distance_bars=(diagnostics or {}).get("m3_apex_distance_bars"),
+            m3_breakout_distance=(diagnostics or {}).get("m3_breakout_distance"),
+            m3_breakout_width_fraction=(diagnostics or {}).get("m3_breakout_width_fraction"),
+            m3_pivot_high_count=(diagnostics or {}).get("m3_pivot_high_count"),
+            m3_pivot_low_count=(diagnostics or {}).get("m3_pivot_low_count"),
+            m3_stop_distance_price=(diagnostics or {}).get("m3_stop_distance_price"),
         )
 
         self.trades.append(trade)
@@ -579,6 +603,18 @@ class TradeManager:
                 "h4_retest_level": trade.h4_retest_level,
                 "m15_retest_level": trade.m15_retest_level,
                 "final_target_r": trade.final_target_r,
+                "m3_upper_slope": trade.m3_upper_slope,
+                "m3_lower_slope": trade.m3_lower_slope,
+                "m3_wedge_width_now": trade.m3_wedge_width_now,
+                "m3_wedge_width_start": trade.m3_wedge_width_start,
+                "m3_wedge_width_ratio": trade.m3_wedge_width_ratio,
+                "m3_wedge_age_bars": trade.m3_wedge_age_bars,
+                "m3_apex_distance_bars": trade.m3_apex_distance_bars,
+                "m3_breakout_distance": trade.m3_breakout_distance,
+                "m3_breakout_width_fraction": trade.m3_breakout_width_fraction,
+                "m3_pivot_high_count": trade.m3_pivot_high_count,
+                "m3_pivot_low_count": trade.m3_pivot_low_count,
+                "m3_stop_distance_price": trade.m3_stop_distance_price,
                 "price_in_h4_zone": trade.price_in_h4_zone,
                 "m15_sweep": trade.m15_sweep,
                 "entry": trade.entry,
