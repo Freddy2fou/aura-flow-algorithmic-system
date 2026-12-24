@@ -22,8 +22,9 @@ def _cached_last_bos_setup(data, direction):
         float(data.iloc[-1]["close"]), direction
     )
     if key not in _SETUP_CACHE:
-        _SETUP_CACHE.clear()
         _SETUP_CACHE[key] = _last_bos_setup(data, direction)
+        while len(_SETUP_CACHE) > 32:
+            _SETUP_CACHE.pop(next(iter(_SETUP_CACHE)))
     return _SETUP_CACHE[key]
 
 
