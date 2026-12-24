@@ -82,6 +82,26 @@ class TestAuraPriceAction(unittest.TestCase):
         self.assertTrue(results["cash_reconciliation_ok"])
 
 
+    def test_runner_persists_entry_timing_in_ledger(self):
+        data = pd.DataFrame([
+            {"open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
+            {"open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY", "entry_price": 100.0,
+                    "entry_time": "2025-01-01T00:01:00",
+                    "entry_timing": "NEXT_M3_CLOSE",
+                    "stop_loss": 99.0, "target_r": 3.0,
+                    "structural_target": 103.0,
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+        self.assertEqual(results["trades"][0]["entry_timing"], "NEXT_M3_CLOSE")
+
     def test_runner_uses_confirmed_m3_close_as_entry(self):
         data = pd.DataFrame([
             {"open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
