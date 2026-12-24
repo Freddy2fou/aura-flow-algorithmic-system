@@ -54,3 +54,37 @@ Le moteur et les journaux doivent identifier au minimum :
 - Stop-loss et cible spécifiques à chaque voie, sans les inventer.
 - Exécution sans lookahead : le signal est connu à la clôture de la bougie qui confirme le balayage; l'entrée est prise à la première cotation/bougie exécutable suivante.
 - Les coûts spread/slippage restent séparés du signal stratégique et doivent être explicitement renseignés; ils ne peuvent pas être déduits d'un CSV OHLC sans données bid/ask fiables.
+
+
+---
+
+## Correction du trader — 24 décembre 2026 (fait foi sur les formulations antérieures)
+
+La séparation précédente en « entrée technique A » et « entrée technique B » est incorrecte et ne doit plus être utilisée pour décrire ces deux configurations. Il s'agit ici de **scénarios de contexte**, pas de deux entrées techniques génériques.
+
+Deux scénarios sont explicitement confirmés dans le contexte suivant :
+- biais H4 et direction M15 alignés;
+- prix situé dans la zone H4.
+
+### Scénario : M15 Sweep + confirmation M1
+1. Le prix est dans la zone H4, avec H4 et M15 alignés.
+2. Un sweep de liquidité est identifié sur M15.
+3. Le prix réintègre/rejette après le sweep.
+4. La confirmation M1 exige un MSS puis un BOS distincts, dans le sens du contexte.
+5. L'entrée n'est validée qu'après ces deux confirmations M1.
+
+Ce scénario est **exclusivement applicable dans la zone H4**.
+
+### Scénario : M15 MSS + Liquidité
+1. Le prix est dans la zone H4, avec H4 et M15 alignés.
+2. Un MSS dans le sens haussier ou baissier est identifié sur M15.
+3. La configuration de liquidité associée au scénario est attendue sur M15.
+4. La confirmation M1 exige un MSS puis un BOS distincts, dans le sens du contexte.
+5. L'entrée n'est validée qu'après ces deux confirmations M1.
+
+Ce scénario est également **exclusivement applicable dans la zone H4** et exige lui aussi la confirmation M1. Il ne doit pas être confondu avec une entrée autonome sans confirmation M1.
+
+### Règle de documentation
+Ne pas appeler ces deux scénarios « entrée technique A/B ». Ne pas les assimiler aux six identifiants officiels A, B, C, D1, D2 et D3 sans confirmation explicite de leur correspondance. Les règles détaillées des autres scénarios restent à recueillir auprès du trader.
+
+Cette correction du 24 décembre prévaut sur toute phrase antérieure de ce document qui affirme que le scénario M15 MSS + Liquidité peut entrer sans MSS+BOS M1.
