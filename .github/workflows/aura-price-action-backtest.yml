@@ -7,6 +7,7 @@ on:
       - research/aura-price-action-m3-wedge
       - research/aura-price-action-ledger-path-diagnostics
       - research/aura-price-action-entry-timing-fix
+      - research/aura-price-action-gap-execution-audit
     paths:
       - engine/aura_price_action.py
       - engine/backtest_runner.py
