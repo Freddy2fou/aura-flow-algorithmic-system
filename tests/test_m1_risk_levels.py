@@ -46,9 +46,9 @@ class TestM1RiskLevels(unittest.TestCase):
     def test_precomputed_pivot_is_ignored_until_right_bars_close(self):
         data = pd.DataFrame({
             "high": [10, 11, 12, 13, 14],
-            "low": [9, 8, 5, 7, 8],
+            "low": [9, 8, 7, 5, 8],
             "swing_high": [False, False, False, False, False],
-            "swing_low": [False, False, True, False, False],
+            "swing_low": [False, False, False, True, False],
         })
         early = calculate_m1_stop_loss(data, "BUY", swing_lookback=2)
         self.assertEqual(early["status"], "WAIT_FOR_CONFIRMED_SWING_LOW")
@@ -66,7 +66,7 @@ class TestM1RiskLevels(unittest.TestCase):
             later_data, "BUY", swing_lookback=2
         )
         self.assertEqual(later["status"], "STOP_LOSS_CONFIRMED")
-        self.assertEqual(later["swing_index"], 2)
+        self.assertEqual(later["swing_index"], 3)
         self.assertEqual(later["stop_loss"], 5.0)
 
     def test_empty_data(self):
