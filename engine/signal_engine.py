@@ -170,18 +170,11 @@ def generate_signal(
         stop_loss = risk["stop_loss"]
 
     # 5. Choisir le timeframe de la cible
-    target_timeframe = (
-        "H4"
-        if (
-            scenario["scenario"] == "H4_ZONE_REVERSAL"
-            or (
-                confirmed_direction is not None
-                and price_in_h4_zone
-                and confirmed_direction != h4_bias
-            )
-        )
-        else "M15"
-    )
+    # La zone de contexte détermine le timeframe de la cible :
+    # zone H4 active -> structure H4 ; hors zone H4 -> structure M15.
+    # Les configurations opposées à l'intérieur d'une zone H4 sont
+    # déjà bloquées plus haut, avant cette sélection.
+    target_timeframe = "H4" if price_in_h4_zone else "M15"
 
     target_data = (
         h4_data
