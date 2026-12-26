@@ -15,6 +15,8 @@ from engine.h4_zones import detect_h4_zones
 from engine.m15_analyzer import analyze_m15
 from engine.scenario_selector import select_scenario
 from engine.signal_engine import generate_signal
+from engine.liquidity_sweep import detect_liquidity_sweeps
+from engine.structure_sequence import validate_mss_bos_sequence
 
 
 H4_LOOKBACK = 250
@@ -39,6 +41,42 @@ def _frame_key(data):
         data.iloc[-1]["time"],
         float(data.iloc[-1]["close"])
     )
+
+
+def _m1_confirmation_after_m15_sweep(
+    m1_data, direction, m15_sweep_close_time, current_time, swing_lookback=2
+):
+    """Exige sweep M1 directionnel, puis MSS et BOS M1 distincts."""
+    if m1_data is None or m1_data.empty or "time" not in m1_data.columns:
+        return None
+    data = m1_data.copy().reset_index(drop=True)
+    data["time"] = pd.to_datetime(data["time"])
+    data["close_time"] = data["time"] + pd.Timedelta(minutes=1)
+    mask = data["close_time"] > pd.to_datetime(m15_sweep_close_time)
+    mask &= data["close_time"] <= pd.to_datetime(current_time)
+    sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
+    expected = "BUY_SIDE" if direction == "BEARISH" else "SELL_SIDE"
+    positions = [
+        pos for pos, side in enumerate(sweeps["liquidity_sweep"])
+        if side == expected and bool(mask.iloc[pos])
+    ]
+    if not positions:
+        return None
+    pos = positions[-1]
+    sweep_close_time = data.iloc[pos]["close_time"]
+    sequence = data.loc[data["close_time"] > sweep_close_time].copy()
+    if sequence.empty or not validate_mss_bos_sequence(sequence, direction):
+        return None
+    return {
+        "sweep": {
+            "sweep_time": data.iloc[pos]["time"],
+            "sweep_close_time": sweep_close_time,
+            "liquidity_side": expected,
+            "swept_level": float(sweeps.iloc[pos]["swept_level"]),
+            "sweep_position": pos,
+        },
+        "sequence": sequence,
+    }
 
 
 def generate_aura_flow_signal(index, history, timeframes):
@@ -149,6 +187,27 @@ def generate_aura_flow_signal(index, history, timeframes):
     if m15_result.get("status") != "M15_CONFIRMED":
         return None
 
+    # Outside an H4 zone (paths A/B/C), M1 must first sweep liquidity in
+    # the intended direction, then print a distinct MSS -> BOS sequence.
+    m15_sweep_index = m15_result.get("sweep_index")
+    if m15_sweep_index is None:
+        return None
+    m15_sweep_row = m15_recent.loc[m15_sweep_index]
+    m15_sweep_close_time = (
+        pd.to_datetime(m15_sweep_row["time"]) + pd.Timedelta(minutes=15)
+    )
+    current_close_time = (
+        pd.to_datetime(history.iloc[-1]["time"]) + pd.Timedelta(minutes=1)
+    )
+    m1_confirmation = _m1_confirmation_after_m15_sweep(
+        m1_recent,
+        m15_direction,
+        m15_sweep_close_time,
+        current_close_time,
+    )
+    if m1_confirmation is None:
+        return None
+
     # Apply the official no-trade rule before spending effort on M1 confirmation.
     scenario_gate = select_scenario(
         h4_bias=h4_bias,
@@ -169,7 +228,7 @@ def generate_aura_flow_signal(index, history, timeframes):
         m1_bos=None,
         entry=current_price,
         m1_data=m1_recent,
-        m1_sequence_data=m1_recent,
+        m1_sequence_data=m1_confirmation["sequence"],
         h4_data=h4_recent,
         m15_data=m15_recent
     )
@@ -191,6 +250,7 @@ def generate_aura_flow_signal(index, history, timeframes):
             "setup": "SCENARIO_A",
             "scenario": result["scenario"],
             "price_in_h4_zone": price_in_h4_zone,
-            "m15_sweep": m15_result.get("sweep")
+            "m15_sweep": m15_result.get("sweep"),
+            "m1_sweep": m1_confirmation["sweep"]
         }
     }
