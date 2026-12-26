@@ -184,32 +184,22 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
     )
     states["M15_MSS_LIQUIDITY"] = mss_liquidity
     if mss_liquidity.get("status") == "M15_MSS_LIQUIDITY_CONFIRMED":
-        m1_sweep = _m1_liquidity_sweep_after(
-            m1_data, direction, mss_liquidity["sweep_close_time"],
-            current_time=current_time, swing_lookback=swing_lookback,
+        # La règle utilisateur exige MSS puis BOS sur M1, pas un sweep M1
+        # supplémentaire. La séquence commence après le sweep M15 associé.
+        sequence = _closed_m1_sequence(
+            m1_data, mss_liquidity["sweep_close_time"], current_time
         )
-        if m1_sweep is not None:
-            sequence = _closed_m1_sequence(
-                m1_data, m1_sweep["sweep_close_time"], current_time
-            )
-            if _m1_confirms(sequence, direction):
-                confirmed.append({
-                    "setup": "M15_MSS_LIQUIDITY",
-                    "direction": direction,
-                    "m15_setup": {**mss_liquidity, **m1_sweep},
-                    "m1_sequence_data": sequence,
-                    "m1_sweep_close_time": m1_sweep["sweep_close_time"],
-                })
-            else:
-                states["M15_MSS_LIQUIDITY"] = {
-                    **mss_liquidity,
-                    "status": "WAIT_FOR_M1_SEQUENCE",
-                    **m1_sweep,
-                }
+        if _m1_confirms(sequence, direction):
+            confirmed.append({
+                "setup": "M15_MSS_LIQUIDITY",
+                "direction": direction,
+                "m15_setup": mss_liquidity,
+                "m1_sequence_data": sequence,
+                "m1_confirmation_after_time": mss_liquidity["sweep_close_time"],
+            })
         else:
             states["M15_MSS_LIQUIDITY"] = {
-                **mss_liquidity,
-                "status": "WAIT_FOR_M1_LIQUIDITY_SWEEP",
+                **mss_liquidity, "status": "WAIT_FOR_M1_SEQUENCE",
             }
 
     # Famille sweep M15 direct : aucun MSS/BOS M15 n'est demandé.
@@ -219,29 +209,21 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
     )
     states["DIRECT_M15_SWEEP"] = direct
     if direct.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
-        m1_sweep = _m1_liquidity_sweep_after(
-            m1_data, direction, direct["sweep_close_time"],
-            current_time=current_time, swing_lookback=swing_lookback,
+        # Sweep M15 puis MSS+BOS distincts sur M1. Aucun sweep M1 n'est requis.
+        sequence = _closed_m1_sequence(
+            m1_data, direct["sweep_close_time"], current_time
         )
-        if m1_sweep is not None:
-            sequence = _closed_m1_sequence(
-                m1_data, m1_sweep["sweep_close_time"], current_time
-            )
-            if _m1_confirms(sequence, direction):
-                confirmed.append({
-                    "setup": "DIRECT_M15_SWEEP",
-                    "direction": direction,
-                    "m15_setup": {**direct, **m1_sweep},
-                    "m1_sequence_data": sequence,
-                    "m1_sweep_close_time": m1_sweep["sweep_close_time"],
-                })
-            else:
-                states["DIRECT_M15_SWEEP"] = {
-                    **direct, "status": "WAIT_FOR_M1_SEQUENCE", **m1_sweep
-                }
+        if _m1_confirms(sequence, direction):
+            confirmed.append({
+                "setup": "DIRECT_M15_SWEEP",
+                "direction": direction,
+                "m15_setup": direct,
+                "m1_sequence_data": sequence,
+                "m1_confirmation_after_time": direct["sweep_close_time"],
+            })
         else:
             states["DIRECT_M15_SWEEP"] = {
-                **direct, "status": "WAIT_FOR_M1_LIQUIDITY_SWEEP"
+                **direct, "status": "WAIT_FOR_M1_SEQUENCE"
             }
 
     if confirmed:
@@ -250,7 +232,7 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
         # aucun setup confirmé n'est masqué dans les diagnostics.
         selected = max(
             confirmed,
-            key=lambda item: pd.to_datetime(item["m1_sweep_close_time"]),
+            key=lambda item: pd.to_datetime(item["m1_confirmation_after_time"]),
         )
         return {
             "status": "AURA_FLOW_SETUP_CONFIRMED",
