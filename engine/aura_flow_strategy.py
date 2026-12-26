@@ -121,6 +121,22 @@ def generate_aura_flow_signal(index, history, timeframes):
     ]
     price_in_h4_zone = bool(matching_zones)
 
+    # In-zone paths are forbidden when the latest confirmed M15 structure
+    # points against H4. A direct-sweep path may proceed without an M15 MSS,
+    # but an opposite confirmed MSS must never be ignored.
+    if price_in_h4_zone:
+        m15_context = analyze_m15(m15_recent)
+        if (
+            m15_context.get("status") == "M15_CONFIRMED"
+            and m15_context.get("direction") != h4_bias
+        ):
+            return None
+        if (
+            m15_context.get("last_mss") in ("BULLISH", "BEARISH")
+            and m15_context.get("last_mss") != h4_bias
+        ):
+            return None
+
     # In-zone aligned setups use the dedicated multi-path router. This is
     # deliberately separate from the legacy context-only Scenario A selector.
     if price_in_h4_zone:
