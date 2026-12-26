@@ -4,7 +4,7 @@ import pandas as pd
 from engine.h4_m15_reaction import detect_h4_m15_reaction
 from engine.m15_continuation import detect_m15_mss_retracement_bos
 from engine.m15_direct_sweep import detect_m15_direct_sweep
-from engine.m15_fvg_liquidity_setup import detect_m15_fvg_liquidity_setup
+from engine.m15_mss_liquidity import detect_m15_mss_liquidity_setup
 from engine.liquidity_sweep import detect_liquidity_sweeps
 from engine.structure_sequence import validate_mss_bos_sequence
 
@@ -46,6 +46,33 @@ def _m15_poi_touch(m15_data, continuation):
     if touched.empty:
         return None
     return touched.iloc[0]["close_time"]
+
+
+def _m1_liquidity_sweep_after(m1_data, direction, after_time,
+                             current_time=None, swing_lookback=2):
+    """Exige un sweep M1 directionnel après le setup M15."""
+    if m1_data is None or m1_data.empty or "time" not in m1_data.columns:
+        return None
+    data = m1_data.copy().reset_index(drop=True)
+    data["time"] = pd.to_datetime(data["time"])
+    data["close_time"] = data["time"] + pd.Timedelta(minutes=1)
+    mask = data["close_time"] > pd.to_datetime(after_time)
+    if current_time is not None:
+        mask &= data["close_time"] <= pd.to_datetime(current_time)
+    sweeps = detect_liquidity_sweeps(data, swing_lookback=swing_lookback)
+    expected = "BUY_SIDE" if direction == "BEARISH" else "SELL_SIDE"
+    candidates = [pos for pos, side in enumerate(sweeps["liquidity_sweep"])
+                  if side == expected and bool(mask.iloc[pos])]
+    if not candidates:
+        return None
+    pos = candidates[-1]
+    return {
+        "sweep_time": data.iloc[pos]["time"],
+        "sweep_close_time": data.iloc[pos]["close_time"],
+        "liquidity_side": expected,
+        "swept_level": float(sweeps.iloc[pos]["swept_level"]),
+        "sweep_position": pos,
+    }
 
 
 def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
@@ -146,24 +173,35 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                 "status": "WAIT_FOR_M15_FIBONACCI_RETURN",
             }
 
-    # Chemin FVG/liquidité historique conservé comme route distincte.
-    fvg_setup = detect_m15_fvg_liquidity_setup(
+    # Chemin MSS + liquidité : aucun FVG n'est imposé par cette règle.
+    mss_liquidity = detect_m15_mss_liquidity_setup(
         m15_data, direction, h4_reaction_confirmed=True,
         swing_lookback=swing_lookback, after_time=h4_close,
+        current_time=current_time,
     )
-    if fvg_setup.get("status") == "M15_SETUP_CONFIRMED":
-        sweep_close = fvg_setup.get("sweep_close_time")
-        if sweep_close is not None:
-            sequence = _closed_m1_sequence(m1_data, sweep_close, current_time)
+    if mss_liquidity.get("status") == "M15_MSS_LIQUIDITY_CONFIRMED":
+        m1_sweep = _m1_liquidity_sweep_after(
+            m1_data, direction, mss_liquidity["sweep_close_time"],
+            current_time=current_time, swing_lookback=swing_lookback,
+        )
+        if m1_sweep is not None:
+            sequence = _closed_m1_sequence(
+                m1_data, m1_sweep["sweep_close_time"], current_time
+            )
             if _m1_confirms(sequence, direction):
                 return {
                     "status": "AURA_FLOW_SETUP_CONFIRMED",
-                    "setup": "M15_FVG_LIQUIDITY",
+                    "setup": "M15_MSS_LIQUIDITY",
                     "direction": direction,
                     "reaction": reaction,
-                    "m15_setup": fvg_setup,
+                    "m15_setup": {**mss_liquidity, **m1_sweep},
                     "m1_sequence_data": sequence,
                 }
+        mss_liquidity = {
+            **mss_liquidity,
+            "status": "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
+            **(m1_sweep or {}),
+        }
 
     # Chemin direct : sweep/réintégration M15 après réaction H4,
     # sans exiger de MSS M15, puis MSS + BOS distincts en M1.
@@ -172,19 +210,36 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
         after_time=h4_close, swing_lookback=swing_lookback,
     )
     if direct.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
-        sequence = _closed_m1_sequence(
-            m1_data, direct["sweep_close_time"], current_time
+        m1_sweep = _m1_liquidity_sweep_after(
+            m1_data, direction, direct["sweep_close_time"],
+            current_time=current_time, swing_lookback=swing_lookback,
         )
-        if _m1_confirms(sequence, direction):
-            return {
-                "status": "AURA_FLOW_SETUP_CONFIRMED",
-                "setup": "DIRECT_M15_SWEEP",
-                "direction": direction,
-                "reaction": reaction,
-                "m15_setup": direct,
-                "m1_sequence_data": sequence,
-            }
+        if m1_sweep is not None:
+            sequence = _closed_m1_sequence(
+                m1_data, m1_sweep["sweep_close_time"], current_time
+            )
+            if _m1_confirms(sequence, direction):
+                return {
+                    "status": "AURA_FLOW_SETUP_CONFIRMED",
+                    "setup": "DIRECT_M15_SWEEP",
+                    "direction": direction,
+                    "reaction": reaction,
+                    "m15_setup": {**direct, **m1_sweep},
+                    "m1_sequence_data": sequence,
+                }
+        direct = {
+            **direct,
+            "status": "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
+            **(m1_sweep or {}),
+        }
 
+    if mss_liquidity.get("status") in (
+        "M15_MSS_LIQUIDITY_CONFIRMED",
+        "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
+    ):
+        return {"status": mss_liquidity.get("status"),
+                "setup": "M15_MSS_LIQUIDITY", "direction": direction,
+                "reaction": reaction, "m15_setup": mss_liquidity}
     if continuation.get("status") in (
         "M15_MSS_RETRACEMENT_BOS_CONFIRMED",
         "WAIT_FOR_M1_SEQUENCE",
@@ -198,12 +253,11 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
             "reaction": reaction,
             "m15_setup": continuation,
         }
-    if fvg_setup.get("status") == "M15_SETUP_CONFIRMED":
-        return {"status": "WAIT_FOR_M1_SEQUENCE",
-                "setup": "M15_FVG_LIQUIDITY", "direction": direction,
-                "reaction": reaction, "m15_setup": fvg_setup}
-    if direct.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
-        return {"status": "WAIT_FOR_M1_SEQUENCE",
+    if direct.get("status") in (
+        "M15_DIRECT_SWEEP_CONFIRMED",
+        "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
+    ):
+        return {"status": direct.get("status"),
                 "setup": "DIRECT_M15_SWEEP", "direction": direction,
                 "reaction": reaction, "m15_setup": direct}
     return {
@@ -211,6 +265,6 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
         "direction": direction,
         "reaction": reaction,
         "continuation_setup": continuation,
-        "fvg_setup": fvg_setup,
+        "mss_liquidity_setup": mss_liquidity,
         "direct_setup": direct,
     }
