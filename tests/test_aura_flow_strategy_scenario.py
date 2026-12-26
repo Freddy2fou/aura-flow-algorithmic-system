@@ -26,7 +26,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "close": [2000.0, 2001.0, 1999.0],
         })
         self.m1 = pd.DataFrame({
-            "time": pd.date_range("2025-01-01", periods=4, freq="min"),
+            "time": pd.date_range("2024-12-31 23:30", periods=4, freq="min"),
             "high": [2001.0, 2002.0, 2003.0, 2004.0],
             "low": [1999.0, 2000.0, 2001.0, 2002.0],
             "close": [2000.0, 2001.0, 2002.0, 2003.0],
