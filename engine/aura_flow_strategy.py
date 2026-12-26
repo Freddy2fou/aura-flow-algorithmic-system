@@ -148,9 +148,15 @@ def generate_aura_flow_signal(index, history, timeframes):
             m1_recent,
             current_time=current_close_time,
         )
+        reaction_zone = routed.get("reaction", {}).get("h4_zone")
+        reaction_matches_current_zone = (
+            reaction_zone is not None
+            and any(reaction_zone == zone for zone in matching_zones)
+        )
         if (
             routed.get("status") != "AURA_FLOW_SETUP_CONFIRMED"
             or routed.get("direction") != h4_bias
+            or not reaction_matches_current_zone
         ):
             return None
 
