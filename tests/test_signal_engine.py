@@ -2,6 +2,7 @@
 # AURA FLOW — Signal Engine Tests V2
 
 import unittest
+from unittest.mock import patch
 import pandas as pd
 
 from engine.signal_engine import generate_signal
@@ -133,6 +134,39 @@ class TestSignalEngine(unittest.TestCase):
             m1_sequence_data=post_sweep
         )
         self.assertEqual(result["status"], "WAIT_FOR_M1_SEQUENCE")
+
+
+    @patch("engine.signal_engine.identify_structural_target")
+    def test_h4_zone_uses_h4_structural_target(self, target):
+        target.return_value = {
+            "status": "STRUCTURAL_TARGET_CONFIRMED",
+            "target": 130
+        }
+        result = self.valid_signal(
+            price_in_h4_zone=True,
+            structural_target=None,
+            h4_data=pd.DataFrame({"high": [120], "low": [90], "close": [110]}),
+            m15_data=pd.DataFrame({"high": [115], "low": [95], "close": [110]})
+        )
+        self.assertEqual(result["status"], "ENTRY_CONFIRMED")
+        self.assertEqual(result["target_timeframe"], "H4")
+        self.assertEqual(target.call_args.args[0]["high"].iloc[0], 120)
+
+    @patch("engine.signal_engine.identify_structural_target")
+    def test_outside_h4_zone_uses_m15_structural_target(self, target):
+        target.return_value = {
+            "status": "STRUCTURAL_TARGET_CONFIRMED",
+            "target": 130
+        }
+        result = self.valid_signal(
+            price_in_h4_zone=False,
+            structural_target=None,
+            h4_data=pd.DataFrame({"high": [120], "low": [90], "close": [110]}),
+            m15_data=pd.DataFrame({"high": [115], "low": [95], "close": [110]})
+        )
+        self.assertEqual(result["status"], "ENTRY_CONFIRMED")
+        self.assertEqual(result["target_timeframe"], "M15")
+        self.assertEqual(target.call_args.args[0]["high"].iloc[0], 115)
 
 
 if __name__ == "__main__":
