@@ -196,81 +196,56 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(summary["losses"], 0)
         self.assertEqual(summary["final_balance"], 1005.0)
 
-    def test_swing_at_2r_remaining_half_closes_at_3r(self):
+    def test_structural_target_at_2r_closes_remainder_at_2r(self):
         manager = TradeManager()
         trade = manager.open_trade("BUY", 100, 99, 102)
 
-        manager.update_trade(trade, {
-            "high": 102,
-            "low": 101
-        })
+        manager.update_trade(trade, {"high": 102, "low": 101})
 
         self.assertTrue(trade.partial_closed)
         self.assertTrue(trade.reached_structural_target)
         self.assertFalse(trade.reached_3r)
-        self.assertEqual(trade.status, "OPEN")
-        self.assertEqual(trade.remaining_volume, 0.5)
-
-        manager.update_trade(trade, {
-            "high": 103,
-            "low": 102.5
-        })
-
         self.assertEqual(trade.status, "CLOSED")
-        self.assertEqual(trade.exit_price, 103)
-        self.assertEqual(trade.realized_r, 2.5)
+        self.assertEqual(trade.exit_price, 102)
+        self.assertEqual(trade.remaining_volume, 0.0)
+        self.assertEqual(trade.realized_r, 2.0)
 
-    def test_3r_alone_does_not_close_trade(self):
-        self.manager.update_trade(self.trade, {
-            "high": 103,
-            "low": 102
-        })
-        self.assertEqual(self.trade.status, "OPEN")
+    def test_3r_closes_remainder_before_farther_structural_target(self):
+        self.manager.update_trade(self.trade, {"high": 103, "low": 102})
+        self.assertTrue(self.trade.reached_3r)
+        self.assertFalse(self.trade.reached_structural_target)
+        self.assertEqual(self.trade.status, "CLOSED")
+        self.assertEqual(self.trade.exit_price, 103)
+        self.assertEqual(self.trade.realized_r, 2.5)
 
-    def test_target_alone_does_not_close_trade(self):
+    def test_structural_target_closes_remainder_before_3r(self):
         manager = TradeManager()
         trade = manager.open_trade("BUY", 100, 99, 102.5)
-        manager.update_trade(trade, {
-            "high": 102.5,
-            "low": 101
-        })
+        manager.update_trade(trade, {"high": 102.5, "low": 101})
         self.assertTrue(trade.reached_structural_target)
         self.assertFalse(trade.reached_3r)
-        self.assertEqual(trade.status, "OPEN")
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 102.5)
+        self.assertEqual(trade.realized_r, 2.25)
 
-    def test_close_when_both_targets_reached(self):
-        self.manager.update_trade(self.trade, {
-            "high": 103,
-            "low": 102
-        })
-        self.assertEqual(self.trade.status, "OPEN")
-
-        self.manager.update_trade(self.trade, {
-            "high": 104,
-            "low": 103.5
-        })
+    def test_first_reached_target_closes_remainder(self):
+        self.manager.update_trade(self.trade, {"high": 103, "low": 102})
         self.assertEqual(self.trade.status, "CLOSED")
-        self.assertEqual(self.trade.realized_r, 3.0)
+        self.assertEqual(self.trade.exit_price, 103)
+        self.assertEqual(self.trade.realized_r, 2.5)
 
     def test_sell_trade_management(self):
         manager = TradeManager()
         trade = manager.open_trade("SELL", 100, 101, 96)
 
-        manager.update_trade(trade, {
-            "high": 99,
-            "low": 97
-        })
+        manager.update_trade(trade, {"high": 99, "low": 97})
+
         self.assertTrue(trade.break_even_activated)
         self.assertTrue(trade.partial_closed)
         self.assertTrue(trade.reached_3r)
-        self.assertEqual(trade.status, "OPEN")
-
-        manager.update_trade(trade, {
-            "high": 98,
-            "low": 96
-        })
         self.assertEqual(trade.status, "CLOSED")
-        self.assertEqual(trade.realized_r, 3.0)
+        self.assertEqual(trade.exit_price, 97)
+        self.assertEqual(trade.realized_r, 2.5)
 
     def test_sell_initial_stop_is_recorded_as_stop_loss(self):
         manager = TradeManager()
