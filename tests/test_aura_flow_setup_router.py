@@ -34,9 +34,8 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
     @patch("engine.aura_flow_setup_router.detect_m15_mss_retracement_bos")
     @patch("engine.aura_flow_setup_router.detect_m15_mss_liquidity_setup")
     @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
-    @patch("engine.aura_flow_setup_router.detect_liquidity_sweeps")
-    def test_direct_path_needs_m1_sweep_then_mss_and_bos(
-        self, m1_sweeps, direct, mss_liquidity, continuation, reaction
+    def test_direct_path_needs_m1_mss_then_bos_but_no_m1_sweep(
+        self, direct, mss_liquidity, continuation, reaction
     ):
         reaction.return_value = self.reaction
         continuation.return_value = {"status": "WAIT_FOR_M15_MSS"}
@@ -45,7 +44,6 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             "status": "M15_DIRECT_SWEEP_CONFIRMED",
             "sweep_close_time": pd.Timestamp("2025-01-01 10:01"),
         }
-        m1_sweeps.return_value = self.sweep_frame
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), self.m1,
             current_time=pd.Timestamp("2025-01-01 10:04"),
@@ -61,9 +59,8 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
     @patch("engine.aura_flow_setup_router.detect_m15_mss_retracement_bos")
     @patch("engine.aura_flow_setup_router.detect_m15_mss_liquidity_setup")
     @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
-    @patch("engine.aura_flow_setup_router.detect_liquidity_sweeps")
-    def test_mss_liquidity_path_does_not_require_fvg(
-        self, m1_sweeps, direct, mss_liquidity, continuation, reaction
+    def test_mss_liquidity_path_does_not_require_fvg_or_m1_sweep(
+        self, direct, mss_liquidity, continuation, reaction
     ):
         reaction.return_value = self.reaction
         continuation.return_value = {"status": "WAIT_FOR_M15_MSS"}
@@ -72,7 +69,6 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             "sweep_close_time": pd.Timestamp("2025-01-01 10:01"),
         }
         direct.return_value = {"status": "WAIT_FOR_M15_LIQUIDITY_SWEEP"}
-        m1_sweeps.return_value = self.sweep_frame
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), self.m1,
             current_time=pd.Timestamp("2025-01-01 10:04"),
@@ -84,9 +80,8 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
     @patch("engine.aura_flow_setup_router.detect_m15_mss_retracement_bos")
     @patch("engine.aura_flow_setup_router.detect_m15_mss_liquidity_setup")
     @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
-    @patch("engine.aura_flow_setup_router.detect_liquidity_sweeps")
-    def test_m1_sweep_is_mandatory(
-        self, m1_sweeps, direct, mss_liquidity, continuation, reaction
+    def test_m1_sequence_is_mandatory_after_direct_m15_sweep(
+        self, direct, mss_liquidity, continuation, reaction
     ):
         reaction.return_value = self.reaction
         continuation.return_value = {"status": "WAIT_FOR_M15_MSS"}
@@ -95,10 +90,6 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             "status": "M15_DIRECT_SWEEP_CONFIRMED",
             "sweep_close_time": pd.Timestamp("2025-01-01 10:01"),
         }
-        m1_sweeps.return_value = pd.DataFrame({
-            "liquidity_sweep": [None] * 4,
-            "swept_level": [None] * 4,
-        })
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), self.m1,
             current_time=pd.Timestamp("2025-01-01 10:04"),
