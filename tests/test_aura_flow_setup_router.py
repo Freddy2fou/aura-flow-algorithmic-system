@@ -90,8 +90,11 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
             "status": "M15_DIRECT_SWEEP_CONFIRMED",
             "sweep_close_time": pd.Timestamp("2025-01-01 10:01"),
         }
+        no_m1_structure = self.m1.copy()
+        no_m1_structure["mss"] = None
+        no_m1_structure["bos"] = None
         result = route_aura_flow_setups(
-            pd.DataFrame(), pd.DataFrame(), self.m1,
+            pd.DataFrame(), pd.DataFrame(), no_m1_structure,
             current_time=pd.Timestamp("2025-01-01 10:04"),
         )
         self.assertNotEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
