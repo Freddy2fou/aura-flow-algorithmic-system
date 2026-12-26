@@ -135,6 +135,7 @@ def generate_aura_flow_signal(index, history, timeframes):
                 "h4_bias": h4_bias,
                 "m15_direction": h4_bias,
                 "setup": routed.get("setup"),
+                "setup_candidates": routed.get("setup_candidates", []),
                 "setup_details": routed.get("m15_setup"),
                 "h4_reaction": routed.get("reaction"),
                 "price_in_h4_zone": True,
