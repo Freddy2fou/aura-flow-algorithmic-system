@@ -111,74 +111,75 @@ def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
 
 def route_aura_flow_setups(h4_data, m15_data, m1_data,
                            current_time=None, swing_lookback=2):
-    """Reconnaît les chemins déjà formés et les confirmations encore attendues."""
+    """Évalue toutes les familles, sans priorité implicite au premier match."""
     reaction = detect_h4_m15_reaction(
         h4_data, m15_data, current_time=current_time,
         swing_lookback=swing_lookback,
     )
     if reaction.get("status") != "H4_REACTION_CONFIRMED":
-        return {"status": reaction.get("status", "WAIT_FOR_H4_REACTION"),
-                "reaction": reaction}
+        return {
+            "status": reaction.get("status", "WAIT_FOR_H4_REACTION"),
+            "reaction": reaction,
+        }
 
     direction = reaction["direction"]
     h4_close = reaction["h4_reaction_close_time"]
+    confirmed = []
+    states = {}
 
-    # Chemin continuation : MSS M15 → retracement → BOS distinct → retour
-    # Fibonacci → sweep M1 dans le POI → MSS + BOS distincts sur M1.
+    # Famille continuation : MSS M15, retracement structurel, BOS,
+    # retour dans le Fibonacci, sweep M1 dans le POI, puis MSS+BOS M1.
     continuation = detect_m15_mss_retracement_bos(
         m15_data, direction, h4_reaction_confirmed=True,
         swing_lookback=swing_lookback, after_time=h4_close,
         current_time=current_time,
     )
+    states["M15_MSS_BOS_FIB_M1"] = continuation
     if continuation.get("status") == "M15_MSS_RETRACEMENT_BOS_CONFIRMED":
-        poi_touch_close = _m15_poi_touch(m15_data, continuation)
-        if poi_touch_close is not None:
+        poi_touch = _m15_poi_touch(m15_data, continuation)
+        if poi_touch is None:
+            states["M15_MSS_BOS_FIB_M1"] = {
+                **continuation, "status": "WAIT_FOR_M15_FIBONACCI_RETURN"
+            }
+        else:
             sweep = _m1_sweep_in_poi(
-                m1_data, direction, poi_touch_close,
-                continuation["fibonacci_zone"],
+                m1_data, direction, poi_touch, continuation["fibonacci_zone"],
                 current_time=current_time, swing_lookback=swing_lookback,
             )
-            if sweep is not None:
+            if sweep is None:
+                states["M15_MSS_BOS_FIB_M1"] = {
+                    **continuation, "status": "WAIT_FOR_M1_POI_SWEEP",
+                    "poi_touch_close_time": poi_touch,
+                }
+            else:
                 sequence = _closed_m1_sequence(
                     m1_data, sweep["sweep_close_time"], current_time
                 )
                 if _m1_confirms(sequence, direction):
-                    return {
-                        "status": "AURA_FLOW_SETUP_CONFIRMED",
+                    confirmed.append({
                         "setup": "M15_MSS_BOS_FIB_M1",
                         "direction": direction,
-                        "reaction": reaction,
                         "m15_setup": {
                             **continuation,
-                            "poi_touch_close_time": poi_touch_close,
+                            "poi_touch_close_time": poi_touch,
                             **sweep,
                         },
                         "m1_sequence_data": sequence,
+                        "m1_sweep_close_time": sweep["sweep_close_time"],
+                    })
+                else:
+                    states["M15_MSS_BOS_FIB_M1"] = {
+                        **continuation, "status": "WAIT_FOR_M1_SEQUENCE",
+                        "poi_touch_close_time": poi_touch, **sweep,
                     }
-                continuation = {
-                    **continuation,
-                    "status": "WAIT_FOR_M1_SEQUENCE",
-                    "poi_touch_close_time": poi_touch_close,
-                    **sweep,
-                }
-            else:
-                continuation = {
-                    **continuation,
-                    "status": "WAIT_FOR_M1_POI_SWEEP",
-                    "poi_touch_close_time": poi_touch_close,
-                }
-        else:
-            continuation = {
-                **continuation,
-                "status": "WAIT_FOR_M15_FIBONACCI_RETURN",
-            }
 
-    # Chemin MSS + liquidité : aucun FVG n'est imposé par cette règle.
+    # Famille MSS + liquidité : le FVG n'est pas une condition obligatoire.
     mss_liquidity = detect_m15_mss_liquidity_setup(
         m15_data, direction, h4_reaction_confirmed=True,
         swing_lookback=swing_lookback, after_time=h4_close,
         current_time=current_time,
     )
+    states["M15_MSS_LIQUIDITY"] = mss_liquidity
     if mss_liquidity.get("status") == "M15_MSS_LIQUIDITY_CONFIRMED":
         m1_sweep = _m1_liquidity_sweep_after(
             m1_data, direction, mss_liquidity["sweep_close_time"],
@@ -189,26 +190,31 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                 m1_data, m1_sweep["sweep_close_time"], current_time
             )
             if _m1_confirms(sequence, direction):
-                return {
-                    "status": "AURA_FLOW_SETUP_CONFIRMED",
+                confirmed.append({
                     "setup": "M15_MSS_LIQUIDITY",
                     "direction": direction,
-                    "reaction": reaction,
                     "m15_setup": {**mss_liquidity, **m1_sweep},
                     "m1_sequence_data": sequence,
+                    "m1_sweep_close_time": m1_sweep["sweep_close_time"],
+                })
+            else:
+                states["M15_MSS_LIQUIDITY"] = {
+                    **mss_liquidity,
+                    "status": "WAIT_FOR_M1_SEQUENCE",
+                    **m1_sweep,
                 }
-        mss_liquidity = {
-            **mss_liquidity,
-            "status": "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
-            **(m1_sweep or {}),
-        }
+        else:
+            states["M15_MSS_LIQUIDITY"] = {
+                **mss_liquidity,
+                "status": "WAIT_FOR_M1_LIQUIDITY_SWEEP",
+            }
 
-    # Chemin direct : sweep/réintégration M15 après réaction H4,
-    # sans exiger de MSS M15, puis MSS + BOS distincts en M1.
+    # Famille sweep M15 direct : aucun MSS/BOS M15 n'est demandé.
     direct = detect_m15_direct_sweep(
         m15_data, direction, h4_reaction_confirmed=True,
         after_time=h4_close, swing_lookback=swing_lookback,
     )
+    states["DIRECT_M15_SWEEP"] = direct
     if direct.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
         m1_sweep = _m1_liquidity_sweep_after(
             m1_data, direction, direct["sweep_close_time"],
@@ -219,52 +225,44 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
                 m1_data, m1_sweep["sweep_close_time"], current_time
             )
             if _m1_confirms(sequence, direction):
-                return {
-                    "status": "AURA_FLOW_SETUP_CONFIRMED",
+                confirmed.append({
                     "setup": "DIRECT_M15_SWEEP",
                     "direction": direction,
-                    "reaction": reaction,
                     "m15_setup": {**direct, **m1_sweep},
                     "m1_sequence_data": sequence,
+                    "m1_sweep_close_time": m1_sweep["sweep_close_time"],
+                })
+            else:
+                states["DIRECT_M15_SWEEP"] = {
+                    **direct, "status": "WAIT_FOR_M1_SEQUENCE", **m1_sweep
                 }
-        direct = {
-            **direct,
-            "status": "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
-            **(m1_sweep or {}),
-        }
+        else:
+            states["DIRECT_M15_SWEEP"] = {
+                **direct, "status": "WAIT_FOR_M1_LIQUIDITY_SWEEP"
+            }
 
-    if mss_liquidity.get("status") in (
-        "M15_MSS_LIQUIDITY_CONFIRMED",
-        "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
-    ):
-        return {"status": mss_liquidity.get("status"),
-                "setup": "M15_MSS_LIQUIDITY", "direction": direction,
-                "reaction": reaction, "m15_setup": mss_liquidity}
-    if continuation.get("status") in (
-        "M15_MSS_RETRACEMENT_BOS_CONFIRMED",
-        "WAIT_FOR_M1_SEQUENCE",
-        "WAIT_FOR_M15_FIBONACCI_RETURN",
-        "WAIT_FOR_M1_POI_SWEEP",
-    ):
+    if confirmed:
+        # Les familles confirmées sont toutes rapportées. Pour une seule
+        # position, la séquence M1 la plus récente sert de confirmation commune;
+        # aucun setup confirmé n'est masqué dans les diagnostics.
+        selected = max(
+            confirmed,
+            key=lambda item: pd.to_datetime(item["m1_sweep_close_time"]),
+        )
         return {
-            "status": continuation.get("status"),
-            "setup": "M15_MSS_BOS_FIB_M1",
+            "status": "AURA_FLOW_SETUP_CONFIRMED",
+            "setup": selected["setup"],
+            "setup_candidates": [item["setup"] for item in confirmed],
             "direction": direction,
             "reaction": reaction,
-            "m15_setup": continuation,
+            "m15_setup": selected["m15_setup"],
+            "m1_sequence_data": selected["m1_sequence_data"],
+            "all_confirmed_setups": confirmed,
         }
-    if direct.get("status") in (
-        "M15_DIRECT_SWEEP_CONFIRMED",
-        "WAIT_FOR_M1_LIQUIDITY_AND_SEQUENCE",
-    ):
-        return {"status": direct.get("status"),
-                "setup": "DIRECT_M15_SWEEP", "direction": direction,
-                "reaction": reaction, "m15_setup": direct}
+
     return {
         "status": "WAIT_FOR_M15_SETUP",
         "direction": direction,
         "reaction": reaction,
-        "continuation_setup": continuation,
-        "mss_liquidity_setup": mss_liquidity,
-        "direct_setup": direct,
+        "setup_states": states,
     }
