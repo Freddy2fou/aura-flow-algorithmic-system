@@ -94,13 +94,8 @@ def generate_aura_flow_signal(index, history, timeframes):
     h4_recent = h4_data.tail(H4_LOOKBACK)
     m15_recent = m15_data.tail(M15_LOOKBACK)
 
-    if "structure_segment" in m1_data.columns:
-        current_segment = m1_data.iloc[-1]["structure_segment"]
-        segment_start = m1_data["structure_segment"].searchsorted(
-            current_segment, side="left"
-        )
-        m1_data = m1_data.iloc[segment_start:]
-
+    # Keep the full recent M1 context so liquidity levels formed before
+    # the current structure segment remain available for sweep detection.
     m1_recent = m1_data.tail(M1_LOOKBACK)
     current_price = float(history.iloc[-1]["close"])
 
