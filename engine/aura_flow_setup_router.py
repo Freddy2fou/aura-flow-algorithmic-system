@@ -63,16 +63,19 @@ def _m1_liquidity_sweep_after(m1_data, direction, after_time,
     expected = "BUY_SIDE" if direction == "BEARISH" else "SELL_SIDE"
     candidates = [pos for pos, side in enumerate(sweeps["liquidity_sweep"])
                   if side == expected and bool(mask.iloc[pos])]
-    if not candidates:
-        return None
-    pos = candidates[-1]
-    return {
-        "sweep_time": data.iloc[pos]["time"],
-        "sweep_close_time": data.iloc[pos]["close_time"],
-        "liquidity_side": expected,
-        "swept_level": float(sweeps.iloc[pos]["swept_level"]),
-        "sweep_position": pos,
-    }
+    for pos in reversed(candidates):
+        sweep_close_time = data.iloc[pos]["close_time"]
+        sequence = data.loc[data["close_time"] > sweep_close_time]
+        if not _m1_confirms(sequence, direction):
+            continue
+        return {
+            "sweep_time": data.iloc[pos]["time"],
+            "sweep_close_time": sweep_close_time,
+            "liquidity_side": expected,
+            "swept_level": float(sweeps.iloc[pos]["swept_level"]),
+            "sweep_position": pos,
+        }
+    return None
 
 
 def _m1_sweep_in_poi(m1_data, direction, poi_touch_close, zone,
