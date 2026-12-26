@@ -60,23 +60,22 @@ def _m1_confirmation_after_m15_sweep(
         pos for pos, side in enumerate(sweeps["liquidity_sweep"])
         if side == expected and bool(mask.iloc[pos])
     ]
-    if not positions:
-        return None
-    pos = positions[-1]
-    sweep_close_time = data.iloc[pos]["close_time"]
-    sequence = data.loc[data["close_time"] > sweep_close_time].copy()
-    if sequence.empty or not validate_mss_bos_sequence(sequence, direction):
-        return None
-    return {
-        "sweep": {
-            "sweep_time": data.iloc[pos]["time"],
-            "sweep_close_time": sweep_close_time,
-            "liquidity_side": expected,
-            "swept_level": float(sweeps.iloc[pos]["swept_level"]),
-            "sweep_position": pos,
-        },
-        "sequence": sequence,
-    }
+    for pos in reversed(positions):
+        sweep_close_time = data.iloc[pos]["close_time"]
+        sequence = data.loc[data["close_time"] > sweep_close_time].copy()
+        if sequence.empty or not validate_mss_bos_sequence(sequence, direction):
+            continue
+        return {
+            "sweep": {
+                "sweep_time": data.iloc[pos]["time"],
+                "sweep_close_time": sweep_close_time,
+                "liquidity_side": expected,
+                "swept_level": float(sweeps.iloc[pos]["swept_level"]),
+                "sweep_position": pos,
+            },
+            "sequence": sequence,
+        }
+    return None
 
 
 def generate_aura_flow_signal(index, history, timeframes):
