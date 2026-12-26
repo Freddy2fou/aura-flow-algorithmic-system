@@ -738,8 +738,10 @@ class TestTradeManager(unittest.TestCase):
         })
         self.assertTrue(trade.partial_closed)
         self.assertEqual(trade.partial_exit_price, 102.5)
-        self.assertAlmostEqual(trade.realized_r, 1.25)
-        self.assertAlmostEqual(trade.realized_cash, 12.5)
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 103)
+        self.assertAlmostEqual(trade.realized_r, 2.75)
+        self.assertAlmostEqual(trade.realized_cash, 27.5)
 
     def test_partial_exit_uses_better_open_price_on_sell_gap(self):
         manager = TradeManager(initial_balance=1000, risk_percent=1)
@@ -749,8 +751,10 @@ class TestTradeManager(unittest.TestCase):
         })
         self.assertTrue(trade.partial_closed)
         self.assertEqual(trade.partial_exit_price, 97.5)
-        self.assertAlmostEqual(trade.realized_r, 1.25)
-        self.assertAlmostEqual(trade.realized_cash, 12.5)
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.exit_price, 97)
+        self.assertAlmostEqual(trade.realized_r, 2.75)
+        self.assertAlmostEqual(trade.realized_cash, 27.5)
 
 
     def test_explicit_broker_risk_amount_controls_cash_accounting(self):
