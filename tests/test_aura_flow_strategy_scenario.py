@@ -12,7 +12,7 @@ from engine.aura_flow_strategy import (
 class TestStrategyScenarioIntegration(unittest.TestCase):
     def setUp(self):
         reset_strategy_cache()
-        self.history = pd.DataFrame({"close": [2000.0]})
+        self.history = pd.DataFrame({"time": [pd.Timestamp("2024-12-31 23:33")], "close": [2000.0]})
         self.h4 = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
             "high": [2010.0, 2012.0, 2015.0],
@@ -20,7 +20,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "close": [2005.0, 2008.0, 2010.0],
         })
         self.m15 = pd.DataFrame({
-            "time": pd.date_range("2025-01-01", periods=3, freq="15min"),
+            "time": pd.date_range("2024-12-31 22:45", periods=3, freq="15min"),
             "high": [2002.0, 2004.0, 2003.0],
             "low": [1998.0, 1999.0, 1997.0],
             "close": [2000.0, 2001.0, 1999.0],
@@ -30,6 +30,8 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "high": [2001.0, 2002.0, 2003.0, 2004.0],
             "low": [1999.0, 2000.0, 2001.0, 2002.0],
             "close": [2000.0, 2001.0, 2002.0, 2003.0],
+            "mss": [None, "BEARISH", None, None],
+            "bos": [None, None, "BEARISH", None],
         })
         self.frames = {"H4": self.h4, "M15": self.m15, "M1": self.m1}
 
@@ -57,16 +59,22 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
     @patch("engine.aura_flow_strategy.analyze_m15")
     @patch("engine.aura_flow_strategy.detect_h4_zones")
     @patch("engine.aura_flow_strategy.detect_h4_bias")
+    @patch("engine.aura_flow_strategy.detect_liquidity_sweeps")
     def test_opposed_outside_zone_passes_real_m15_direction(
-        self, bias, zones, m15, generate
+        self, m1_sweeps, bias, zones, m15, generate
     ):
         bias.return_value = {"bias": "BULLISH"}
         zones.return_value = []
         m15.return_value = {
             "direction": "BEARISH",
             "sweep": "BUY_SIDE",
+            "sweep_index": 2,
             "status": "M15_CONFIRMED",
         }
+        m1_sweeps.return_value = pd.DataFrame({
+            "liquidity_sweep": ["SELL_SIDE", None, None, None],
+            "swept_level": [1999.0, None, None, None],
+        })
         generate.return_value = {
             "signal": "SELL",
             "status": "ENTRY_CONFIRMED",
