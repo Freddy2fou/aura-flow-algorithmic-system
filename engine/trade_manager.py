@@ -412,34 +412,32 @@ class TradeManager:
             trade.remaining_volume = 1.0 - partial_fraction
             trade.partial_closed = True
 
-        # 5. Mémorisation des deux objectifs
-        if (high >= three_r if buy else low <= three_r):
-            trade.reached_3r = True
-
-        target_hit = (
+        # 5. Le reliquat vise le premier des deux objectifs : 3R OU cible
+        # structurelle. Si les deux sont touchés dans la même bougie OHLC,
+        # l'ordre est inconnu : retenir le niveau le plus proche/conservateur.
+        reached_3r_now = high >= three_r if buy else low <= three_r
+        target_hit_now = (
             high >= trade.structural_target
             if buy else low <= trade.structural_target
         )
-
-        if target_hit:
+        if reached_3r_now:
+            trade.reached_3r = True
+        if target_hit_now:
             trade.reached_structural_target = True
 
-        # 6. Fermeture seulement si les deux objectifs sont atteints
         if (
-            trade.reached_3r
-            and trade.reached_structural_target
+            had_3r or had_structural_target
+            or reached_3r_now or target_hit_now
         ):
-            if had_3r and not had_structural_target:
-                final_price = trade.structural_target
-            elif had_structural_target and not had_3r:
-                final_price = three_r
-            else:
-                # Les deux niveaux touchés dans la même bougie :
-                # OHLC ne révèle pas l'ordre, choisir le prix le moins favorable.
+            if reached_3r_now and target_hit_now:
                 final_price = (
                     min(three_r, trade.structural_target)
                     if buy else max(three_r, trade.structural_target)
                 )
+            elif had_3r or reached_3r_now:
+                final_price = three_r
+            else:
+                final_price = trade.structural_target
 
             return self.close_trade(
                 trade, final_price, "TP",
