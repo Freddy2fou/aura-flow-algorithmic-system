@@ -72,7 +72,7 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
             "status": "M15_CONFIRMED",
         }
         m1_sweeps.return_value = pd.DataFrame({
-            "liquidity_sweep": ["SELL_SIDE", None, None, None],
+            "liquidity_sweep": ["BUY_SIDE", None, None, None],
             "swept_level": [1999.0, None, None, None],
         })
         generate.return_value = {
