@@ -235,5 +235,94 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
         self.assertEqual(fvg_detector.call_args.args[2]["equilibrium"], 103.5)
 
 
+    def test_inside_h4_direct_m15_sweep_needs_no_m15_mss(self):
+        h4_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:00:00"),
+        }
+        sweep = {
+            "status": "M15_DIRECT_SWEEP_CONFIRMED",
+            "setup": "DIRECT_M15_SWEEP",
+            "direction": "BULLISH",
+            "liquidity_side": "SELL_SIDE",
+            "sweep_position": 0,
+            "sweep_time": pd.Timestamp("2025-01-01 04:00:00"),
+            "sweep_close_time": pd.Timestamp("2025-01-01 04:15:00"),
+            "swept_level": 99.0,
+            "sweep_close": 100.0,
+        }
+        with patch(
+            "engine.aura_flow_unified._latest_event",
+            return_value=({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+        ) as latest_event, patch(
+            "engine.aura_flow_unified._build_pois",
+            return_value=[h4_zone],
+        ), patch(
+            "engine.aura_flow_unified.detect_m15_direct_sweep",
+            return_value=sweep,
+        ), patch(
+            "engine.aura_flow_unified.validate_mss_bos_sequence",
+            return_value=True,
+        ):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"),
+                pd.DataFrame({
+                    "time": [pd.Timestamp("2025-01-01 04:00:00")],
+                    "high": [102.0], "low": [98.0], "close": [100.0],
+                }),
+                _m1(),
+                current_price=100.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+
+        self.assertEqual(result["status"], "AURA_FLOW_ENTRY_READY")
+        self.assertEqual(
+            result["scenario"],
+            "H4_M15_ALIGNED_INSIDE_ZONE_M15_SWEEP_M1",
+        )
+        self.assertEqual(result["m15_structure"]["setup"], "DIRECT_M15_SWEEP")
+        self.assertEqual(latest_event.call_count, 1)
+
+    def test_inside_h4_direct_sweep_waits_for_m1_sequence_before_other_path(self):
+        h4_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:00:00"),
+        }
+        sweep = {
+            "status": "M15_DIRECT_SWEEP_CONFIRMED",
+            "setup": "DIRECT_M15_SWEEP",
+            "direction": "BULLISH",
+            "sweep_position": 0,
+            "sweep_close_time": pd.Timestamp("2025-01-01 04:15:00"),
+            "swept_level": 99.0,
+        }
+        with patch(
+            "engine.aura_flow_unified._latest_event",
+            return_value=({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+        ) as latest_event, patch(
+            "engine.aura_flow_unified._build_pois",
+            return_value=[h4_zone],
+        ), patch(
+            "engine.aura_flow_unified.detect_m15_direct_sweep",
+            return_value=sweep,
+        ), patch(
+            "engine.aura_flow_unified.validate_mss_bos_sequence",
+            return_value=False,
+        ):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"),
+                pd.DataFrame({
+                    "time": [pd.Timestamp("2025-01-01 04:00:00")],
+                    "high": [102.0], "low": [98.0], "close": [100.0],
+                }),
+                _m1(),
+                current_price=100.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+
+        self.assertEqual(result["status"], "WAIT_FOR_M1_MSS_THEN_BOS")
+        self.assertEqual(latest_event.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
