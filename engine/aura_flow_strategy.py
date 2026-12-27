@@ -79,7 +79,7 @@ def _m1_confirmation_after_m15_sweep(
 
 
 def generate_aura_flow_signal(index, history, timeframes):
-    """Connecte H4/M15/M1 en appliquant directement les règles Scenario A."""
+    """Connecte les contextes H4/M15 aux chemins AURA FLOW implémentés."""
 
     if history.empty:
         return None
@@ -115,14 +115,6 @@ def generate_aura_flow_signal(index, history, timeframes):
         if zone["bottom"] <= current_price <= zone["top"]
     ]
     price_in_h4_zone = bool(matching_zones)
-
-    # Context eligibility is evaluated before any entry detector.
-    # The exact six-path matrix is A/B/C/D1/D2/D3; never relabel an
-    # aligned B/C context as legacy Scenario A.
-    from engine.variant_rules import eligible_scenarios
-    context_scenarios = eligible_scenarios(
-        h4_bias, h4_bias if price_in_h4_zone else None, price_in_h4_zone
-    ) if price_in_h4_zone else None
 
     # In-zone paths are forbidden when the latest confirmed M15 structure
     # points against H4. A direct-sweep path may proceed without an M15 MSS,
