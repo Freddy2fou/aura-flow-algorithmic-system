@@ -1,5 +1,5 @@
 name: AURA PRICE ACTION 2025 Backtest
-run-name: AURA PRICE ACTION XAUUSD 2025 official backtest
+run-name: AURA PRICE ACTION XAUUSD 2025 official backtest (corrected entry timing)
 
 concurrency:
   group: aura-price-action-2025-${{ github.ref }}
