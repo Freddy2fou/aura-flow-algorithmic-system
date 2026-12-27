@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from engine.aura_price_action import _first_zone_touch, _last_bos_setup
+from engine.aura_price_action import (\n    _first_zone_touch, _last_bos_setup, _select_h4_context\n)
 from engine.backtest_runner import run_backtest
 from run_aura_price_backtest import advance_pending_breakout
 
@@ -65,6 +65,56 @@ class TestAuraPriceActionRules(unittest.TestCase):
             return_value=swings,
         ):
             self.assertIsNone(_last_bos_setup(frame, "BULLISH"))
+
+
+    def test_h4_zone_path_activates_after_either_qualified_h4_level_is_retested(self):
+        h4 = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
+            "high": [110.0, 106.0, 112.0],
+            "low": [100.0, 104.0, 108.0],
+            "close": [108.0, 105.0, 110.0],
+        })
+        setup = {
+            "direction": "BULLISH",
+            "bos_position": 0,
+            "bos_time": pd.Timestamp("2025-01-01 00:00"),
+            "zones": [
+                {"source": "BROKEN_RESISTANCE", "level": 105.0},
+                {"source": "BOS_ORIGIN_LOW", "level": 101.0},
+            ],
+        }
+        context = _select_h4_context(h4, setup)
+        self.assertEqual(context["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
+        self.assertEqual(
+            context["m15_start_time"], pd.Timestamp("2025-01-01 08:00")
+        )
+        self.assertEqual(
+            [zone["source"] for zone in context["h4_touch"]["zones"]],
+            ["BROKEN_RESISTANCE"],
+        )
+
+    def test_h4_outside_zone_path_starts_after_latest_h4_bos_close(self):
+        h4 = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
+            "high": [110.0, 104.0, 103.0],
+            "low": [100.0, 98.0, 97.0],
+            "close": [108.0, 102.0, 99.0],
+        })
+        setup = {
+            "direction": "BULLISH",
+            "bos_position": 0,
+            "bos_time": pd.Timestamp("2025-01-01 00:00"),
+            "zones": [
+                {"source": "BROKEN_RESISTANCE", "level": 105.0},
+                {"source": "BOS_ORIGIN_LOW", "level": 95.0},
+            ],
+        }
+        context = _select_h4_context(h4, setup)
+        self.assertEqual(context["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
+        self.assertIsNone(context["h4_touch"])
+        self.assertEqual(
+            context["m15_start_time"], pd.Timestamp("2025-01-01 04:00")
+        )
 
     def test_zone_touch_can_be_either_of_the_two_saved_levels(self):
         data = pd.DataFrame({
