@@ -14,6 +14,11 @@ M15_LOOKBACK = 500
 M1_LOOKBACK = 500
 
 
+def reset_strategy_cache():
+    """Compatibility hook retained for the backtest runner; no cache is used."""
+    return None
+
+
 def generate_aura_flow_signal(index, history, timeframes):
     """Generate a signal only through the user's unified AURA FLOW rules."""
     if history is None or history.empty or "time" not in history.columns:
