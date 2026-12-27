@@ -133,6 +133,37 @@ class TradeManager:
             raise ValueError("Invalid commission per lot per side")
         self.commission_per_lot_per_side = commission_per_lot_per_side
         self.trades = []
+        self.session_day = None
+        self.consecutive_sl_count = 0
+        self.session_halted_day = None
+
+    @staticmethod
+    def _date_key(value):
+        if not value:
+            return None
+        try:
+            return datetime.fromisoformat(str(value)).date()
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def _roll_session_day(self, value):
+        day = self._date_key(value)
+        if day is not None and day != self.session_day:
+            self.session_day = day
+            self.consecutive_sl_count = 0
+            self.session_halted_day = None
+        return day
+
+    def _record_closed_trade_result(self, trade):
+        day = self._roll_session_day(trade.exit_time)
+        if day is None:
+            return
+        if trade.result == "SL":
+            self.consecutive_sl_count += 1
+            if self.consecutive_sl_count >= 3:
+                self.session_halted_day = day
+        else:
+            self.consecutive_sl_count = 0
 
     def _ensure_owned_trade(self, trade):
         if not any(existing is trade for existing in self.trades):
@@ -143,6 +174,9 @@ class TradeManager:
         entry_time=None, diagnostics=None, risk_amount_override=None,
         lots=None, entry_timing=None
     ):
+        entry_day = self._roll_session_day(entry_time)
+        if entry_day is not None and self.session_halted_day == entry_day:
+            raise ValueError("Daily session halted after three consecutive SL")
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
         if diagnostics is not None and not isinstance(diagnostics, dict):
@@ -288,6 +322,7 @@ class TradeManager:
         self.balance += closing_cash
         self._charge_commission(trade, closing_volume)
         trade.balance_after = self.balance
+        self._record_closed_trade_result(trade)
         return trade
 
     def update_trade(self, trade, candle):
@@ -534,6 +569,16 @@ class TradeManager:
             "wins": wins,
             "losses": losses,
             "breakeven": breakeven,
+            "consecutive_sl_count": self.consecutive_sl_count,
+            "session_halted": self.session_halted_day == self.session_day
+                and self.session_halted_day is not None,
+            "session_halt_date": (
+                self.session_halted_day.isoformat()
+                if self.session_halted_day is not None else None
+            ),
+            "session_halt_reason": (
+                "THREE_CONSECUTIVE_SL" if self.session_halted_day is not None else None
+            ),
             "open_trades": sum(
                 t.status == "OPEN" for t in self.trades
             ),
