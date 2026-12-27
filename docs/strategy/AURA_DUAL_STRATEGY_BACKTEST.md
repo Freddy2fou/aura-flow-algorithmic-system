@@ -35,9 +35,30 @@ AURA FLOW remains the single aligned H4/M15 strategy already specified in
    - bearish resistances must be in Premium.
 6. Keep both qualified levels; do not select only one of them.
 
-When price touches either H4 level, wait for an M15 BOS in the H4 direction.
-The previously specified outside-H4 context is also retained: if no H4 level
-has been retested, the aligned M15 setup may form after the H4 BOS.
+### The two H4/M15-aligned contexts
+
+**Context 1 — price enters an H4 zone**
+
+- Price retests either Fibonacci-qualified H4 level.
+- Only after that completed H4 retest, inspect subsequent M15 candles.
+- Select the latest M15 BOS in the same direction as H4.
+- Keep the two Fibonacci-qualified M15 levels described below.
+- Wait for price to retest either M15 level, then apply the M3 wedge entry.
+
+**Context 2 — price remains outside all H4 zones**
+
+- No Fibonacci-qualified H4 level has been retested after the latest H4 BOS.
+- Keep the latest H4 BOS as the directional reference.
+- On M15, select the latest BOS that follows that H4 BOS and is in the same
+  direction as H4. An opposing latest M15 BOS does not qualify.
+- Select the M15 broken resistance/support and the last swing point that
+  created that BOS. Apply Fibonacci to both and retain the levels on the
+  correct side (Discount for bullish; Premium for bearish).
+- Wait for price to retest either qualified M15 level, then apply the same
+  M3 wedge entry.
+
+Both contexts are part of the same AURA PRICE ACTION strategy. The outside-zone
+context is not a separate strategy and does not permit H4/M15 opposition.
 
 ### M15 structure and zones
 
