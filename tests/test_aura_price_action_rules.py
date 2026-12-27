@@ -28,7 +28,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             "bos": [None] * 8 + ["BULLISH"] + [None] * 3
         })
         swings = pd.DataFrame({
-            "swing_high": [False, False, False, True] + [False] * 8,
+            "swing_high": [False, False, False, True] + [False] * 6 + [True, False],
             "swing_low": [False] * 6 + [True] + [False] * 5,
         })
         with patch(
@@ -50,7 +50,8 @@ class TestAuraPriceActionRules(unittest.TestCase):
             if zone["source"] == "BOS_ORIGIN_CANDLE"
         )
         self.assertEqual((origin_zone["bottom"], origin_zone["top"]), (94.0, 112.0))
-        self.assertEqual(setup["fib_equilibrium"], 110.0)
+        self.assertEqual(setup["fib_equilibrium"], 108.5)
+        self.assertEqual(setup["impulse_extreme_position"], 10)
 
     def test_later_opposite_bos_invalidates_old_h4_direction(self):
         frame = pd.DataFrame({
