@@ -195,6 +195,8 @@ def detect_origin_sweep_reentry(data, direction, origin_level):
                 "origin_level": level,
                 "zone_bottom": min(level, float(row["low"])),
                 "zone_top": max(level, float(row["high"])),
+                "bottom": min(level, float(row["low"])),
+                "top": max(level, float(row["high"])),
                 "candle_position": pos,
                 "close": float(row["close"]),
             }
