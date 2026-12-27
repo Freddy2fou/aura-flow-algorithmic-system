@@ -50,7 +50,14 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
                 "type": key.upper(),
                 "direction": value,
             })
-    return (events[-1] if events else None), structure
+    if not events:
+        return None, structure
+    latest = events[-1]
+    if direction is not None and latest["direction"] != direction:
+        return None, structure
+    if event_type is not None and latest["type"] != event_type:
+        return None, structure
+    return latest, structure
 
 
 def _fvg_retests(data, zones, minutes, after_position=None):
@@ -242,8 +249,13 @@ def evaluate_aura_flow_context(
         }
 
     # M1 must show a distinct MSS then BOS after the M15 POI return/sweep.
-    m1_after = m1[
-        m1["close_time"] > pd.to_datetime(m15_poi["touch_close_time"])
+    m1_structured = m1
+    if not all(col in m1_structured.columns for col in ("mss", "bos")):
+        m1_structured = detect_market_structure(
+            m1_structured, left=swing_lookback, right=swing_lookback
+        )
+    m1_after = m1_structured[
+        m1_structured["close_time"] > pd.to_datetime(m15_poi["touch_close_time"])
     ].copy()
     if m1_after.empty:
         return {
@@ -253,10 +265,6 @@ def evaluate_aura_flow_context(
             "h4_zone": h4_poi,
             "m15_zone": m15_poi,
         }
-    if not all(col in m1_after.columns for col in ("mss", "bos")):
-        m1_after = detect_market_structure(
-            m1_after, left=swing_lookback, right=swing_lookback
-        )
     if not validate_mss_bos_sequence(m1_after, direction):
         return {
             "status": "WAIT_FOR_M1_MSS_THEN_BOS",
