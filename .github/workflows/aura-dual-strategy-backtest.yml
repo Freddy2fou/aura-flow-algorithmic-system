@@ -1,4 +1,5 @@
 name: AURA DUAL STRATEGY — FLOW + PRICE ACTION
+run-name: AURA dual-strategy verification
 
 on:
   workflow_dispatch:
