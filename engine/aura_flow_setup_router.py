@@ -130,51 +130,18 @@ def route_aura_flow_setups(h4_data, m15_data, m1_data,
     confirmed = []
     states = {}
 
-    # Famille continuation : MSS M15, retracement structurel, BOS,
-    # retour dans le Fibonacci, sweep M1 dans le POI, puis MSS+BOS M1.
+    # Détecteur de continuation conservé pour diagnostic uniquement.
+    # Aucun mapping validé vers A/B/C/D1/D2/D3 n'a été établi pour ce chemin;
+    # il ne peut donc pas déclencher d'entrée dans le moteur officiel.
     continuation = detect_m15_mss_retracement_bos(
         m15_data, direction, h4_reaction_confirmed=True,
         swing_lookback=swing_lookback, after_time=h4_close,
         current_time=current_time,
     )
-    states["M15_MSS_BOS_FIB_M1"] = continuation
-    if continuation.get("status") == "M15_MSS_RETRACEMENT_BOS_CONFIRMED":
-        poi_touch = _m15_poi_touch(m15_data, continuation)
-        if poi_touch is None:
-            states["M15_MSS_BOS_FIB_M1"] = {
-                **continuation, "status": "WAIT_FOR_M15_FIBONACCI_RETURN"
-            }
-        else:
-            sweep = _m1_sweep_in_poi(
-                m1_data, direction, poi_touch, continuation["fibonacci_zone"],
-                current_time=current_time, swing_lookback=swing_lookback,
-            )
-            if sweep is None:
-                states["M15_MSS_BOS_FIB_M1"] = {
-                    **continuation, "status": "WAIT_FOR_M1_POI_SWEEP",
-                    "poi_touch_close_time": poi_touch,
-                }
-            else:
-                sequence = _closed_m1_sequence(
-                    m1_data, sweep["sweep_close_time"], current_time
-                )
-                if _m1_confirms(sequence, direction):
-                    confirmed.append({
-                        "setup": "M15_MSS_BOS_FIB_M1",
-                        "direction": direction,
-                        "m15_setup": {
-                            **continuation,
-                            "poi_touch_close_time": poi_touch,
-                            **sweep,
-                        },
-                        "m1_sequence_data": sequence,
-                        "m1_sweep_close_time": sweep["sweep_close_time"],
-                    })
-                else:
-                    states["M15_MSS_BOS_FIB_M1"] = {
-                        **continuation, "status": "WAIT_FOR_M1_SEQUENCE",
-                        "poi_touch_close_time": poi_touch, **sweep,
-                    }
+    states["M15_MSS_BOS_FIB_M1"] = {
+        **continuation,
+        "routing": "DIAGNOSTIC_ONLY_UNMAPPED_SCENARIO",
+    }
 
     # Famille MSS + liquidité : le FVG n'est pas une condition obligatoire.
     mss_liquidity = detect_m15_mss_liquidity_setup(
