@@ -403,7 +403,7 @@ def evaluate_aura_flow_context(
             }
 
         m15_event = latest_m15_event
-        else:
+    else:
         # Outside H4 zone: only M15 BOS candles closed after the latest H4
         # BOS/MSS may qualify. H4 remains the sole directional authority.
         m15_context = m15[
