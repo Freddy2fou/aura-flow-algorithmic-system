@@ -276,18 +276,20 @@ class TestAuraPriceActionRules(unittest.TestCase):
         reset_aura_price_action_cache()
         frame = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=12, freq="4h"),
-            "open": [100.0] * 12,
+            "open": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
+                     100.0, 101.0, 100.0, 100.0, 100.0, 100.0],
             "high": [105.0, 106.0, 107.0, 108.0, 109.0, 110.0,
                      111.0, 112.0, 130.0, 128.0, 127.0, 126.0],
             "low": [98.0, 97.0, 96.0, 95.0, 94.0, 93.0,
                     90.0, 94.0, 100.0, 105.0, 108.0, 110.0],
-            "close": [100.0] * 12,
+            "close": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
+                      100.0, 99.0, 100.0, 100.0, 100.0, 100.0],
         })
         structure = pd.DataFrame({
             "bos": [None] * 8 + ["BULLISH"] + [None] * 3
         })
         swings = pd.DataFrame({
-            "swing_high": [False, False, False, True] + [False] * 8,
+            "swing_high": [False, False, False, True] + [False] * 6 + [True, False],
             "swing_low": [False] * 6 + [True] + [False] * 5,
         })
         with patch(
@@ -300,6 +302,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             first = _last_bos_setup(frame, "BULLISH")
             second = _last_bos_setup(frame.copy(), "BULLISH")
 
+        self.assertIsNotNone(first)
         self.assertEqual(first, second)
         self.assertEqual(structure_detector.call_count, 1)
         self.assertEqual(swing_detector.call_count, 1)
