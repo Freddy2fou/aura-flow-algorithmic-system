@@ -154,7 +154,7 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
             return ({"position": 0, "type": "MSS", "direction": "BULLISH"},
                     pd.DataFrame({"mss": ["BULLISH"]}))
 
-        with patch("engine.aura_flow_unified._latest_event", side_effect=latest), \\
+        with patch("engine.aura_flow_unified._latest_event", side_effect=latest), \
              patch("engine.aura_flow_unified._build_pois",
                    side_effect=[[h4_zone], []]):
             result = evaluate_aura_flow_context(
@@ -182,7 +182,7 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
             return ({"position": 0, "type": "BOS", "direction": "BULLISH"},
                     pd.DataFrame())
 
-        with patch("engine.aura_flow_unified._latest_event", side_effect=latest), \\
+        with patch("engine.aura_flow_unified._latest_event", side_effect=latest), \
              patch("engine.aura_flow_unified._build_pois", return_value=[]):
             result = evaluate_aura_flow_context(
                 _bars("2025-01-01 00:00:00"), m15, _m1(),
