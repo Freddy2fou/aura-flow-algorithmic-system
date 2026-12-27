@@ -10,6 +10,9 @@ from collections import OrderedDict
 import numpy as np
 import pandas as pd
 
+from engine.market_structure import detect_market_structure
+from engine.swings import detect_swings
+
 
 # Historical H4/M15 frames remain unchanged across several M3 decisions.
 # Cache their deterministic structural analysis instead of recalculating it
@@ -55,9 +58,6 @@ def _cache_put(cache, key, value):
     while len(cache) > _CACHE_LIMIT:
         cache.popitem(last=False)
     return value
-
-from engine.market_structure import detect_market_structure
-from engine.swings import detect_swings
 
 
 def _compute_last_bos_setup(data, direction, left=2, right=2):
