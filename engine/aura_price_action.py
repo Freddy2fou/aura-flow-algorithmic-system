@@ -5,8 +5,56 @@ are retained independently at H4 and M15. Both H4/M15-aligned contexts are
 implemented: H4-zone retest and continuation while outside H4 zones. Entry timing is handled by the
 dedicated backtest launcher: second completed M3 candle after wedge breakout.
 """
+from collections import OrderedDict
+
 import numpy as np
 import pandas as pd
+
+
+# Historical H4/M15 frames remain unchanged across several M3 decisions.
+# Cache their deterministic structural analysis instead of recalculating it
+# at every M3 close. The cache is bounded and reset at each backtest.
+_STRUCTURE_CACHE = OrderedDict()
+_TOUCH_CACHE = OrderedDict()
+_CACHE_LIMIT = 2048
+
+
+def reset_aura_price_action_cache():
+    _STRUCTURE_CACHE.clear()
+    _TOUCH_CACHE.clear()
+
+
+def _frame_cache_key(data):
+    if data is None or data.empty:
+        return (0,)
+    first = data.iloc[0]
+    last = data.iloc[-1]
+    columns = ("time", "open", "high", "low", "close")
+    def values(row):
+        result = []
+        for column in columns:
+            if column not in row.index:
+                continue
+            value = row[column]
+            result.append(str(value) if column == "time" else float(value))
+        return tuple(result)
+    return (len(data), values(first), values(last))
+
+
+def _cache_get(cache, key):
+    value = cache.get(key)
+    if value is not None:
+        cache.move_to_end(key)
+        return value
+    return None
+
+
+def _cache_put(cache, key, value):
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > _CACHE_LIMIT:
+        cache.popitem(last=False)
+    return value
 
 from engine.market_structure import detect_market_structure
 from engine.swings import detect_swings
@@ -15,6 +63,10 @@ from engine.swings import detect_swings
 def _last_bos_setup(data, direction, left=2, right=2):
     if data is None or len(data) < left + right + 8:
         return None
+    cache_key = ("structure", _frame_cache_key(data), direction, left, right)
+    cached = _cache_get(_STRUCTURE_CACHE, cache_key)
+    if cached is not None:
+        return cached
     frame = data.reset_index(drop=True).copy()
     structure = detect_market_structure(frame, left, right)
     events = [
@@ -132,7 +184,7 @@ def _last_bos_setup(data, direction, left=2, right=2):
     if not qualified_zones:
         return None
 
-    return {
+    result = {
         "direction": direction,
         "bos_position": bos_pos,
         "bos_time": frame.iloc[bos_pos]["time"],
@@ -141,6 +193,7 @@ def _last_bos_setup(data, direction, left=2, right=2):
         "fib_equilibrium": float(fib_equilibrium),
         "zones": qualified_zones,
     }
+    return _cache_put(_STRUCTURE_CACHE, cache_key, result)
 
 
 def _select_h4_context(h4_data, h4_setup, current_price=None):
@@ -184,6 +237,16 @@ def _select_h4_context(h4_data, h4_setup, current_price=None):
 def _first_zone_touch(data, setup, timeframe_minutes):
     if setup is None or not setup["zones"]:
         return None
+    zone_key = tuple(sorted((
+        str(zone.get("source")), float(zone["bottom"]), float(zone["top"])
+    ) for zone in setup["zones"]))
+    cache_key = (
+        "touch", _frame_cache_key(data), int(setup["bos_position"]),
+        str(setup.get("bos_time")), int(timeframe_minutes), zone_key,
+    )
+    cached = _cache_get(_TOUCH_CACHE, cache_key)
+    if cached is not None:
+        return cached
     frame = data.reset_index(drop=True).copy()
     frame["time"] = pd.to_datetime(frame["time"])
     start = int(setup["bos_position"]) + 1
@@ -195,13 +258,14 @@ def _first_zone_touch(data, setup, timeframe_minutes):
             and float(row["high"]) >= float(zone["bottom"])
         ]
         if touched:
-            return {
+            result = {
                 "position": pos,
                 "time": row["time"],
                 "close_time": row["time"] + pd.Timedelta(minutes=timeframe_minutes),
                 "zones": touched,
             }
-    return None
+            return _cache_put(_TOUCH_CACHE, cache_key, result)
+    return _cache_put(_TOUCH_CACHE, cache_key, None)
 
 
 def _line_value(x, y, at_x):
