@@ -12,87 +12,90 @@ from engine.aura_flow_strategy import (
 class TestStrategyScenarioIntegration(unittest.TestCase):
     def setUp(self):
         reset_strategy_cache()
-        self.history = pd.DataFrame({"time": [pd.Timestamp("2024-12-31 23:33")], "close": [2000.0]})
+        self.history = pd.DataFrame({
+            "time": [pd.Timestamp("2025-01-01 04:17:00")],
+            "close": [2000.0],
+        })
         self.h4 = pd.DataFrame({
-            "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
-            "high": [2010.0, 2012.0, 2015.0],
-            "low": [1990.0, 1992.0, 1995.0],
-            "close": [2005.0, 2008.0, 2010.0],
+            "time": [pd.Timestamp("2025-01-01 00:00:00")],
+            "high": [2010.0], "low": [1990.0], "close": [2005.0],
         })
         self.m15 = pd.DataFrame({
-            "time": pd.date_range("2024-12-31 22:45", periods=3, freq="15min"),
-            "high": [2002.0, 2004.0, 2003.0],
-            "low": [1998.0, 1999.0, 1997.0],
-            "close": [2000.0, 2001.0, 1999.0],
+            "time": [pd.Timestamp("2025-01-01 04:00:00")],
+            "high": [2002.0], "low": [1998.0], "close": [2000.0],
         })
         self.m1 = pd.DataFrame({
-            "time": pd.date_range("2024-12-31 23:30", periods=4, freq="min"),
-            "high": [2001.0, 2002.0, 2003.0, 2004.0],
-            "low": [1999.0, 2000.0, 2001.0, 2002.0],
-            "close": [2000.0, 2001.0, 2002.0, 2003.0],
-            "mss": [None, "BEARISH", None, None],
-            "bos": [None, None, "BEARISH", None],
+            "time": [pd.Timestamp("2025-01-01 04:16:00")],
+            "high": [2001.0], "low": [1999.0], "close": [2000.0],
+            "mss": ["BULLISH"], "bos": [None],
         })
         self.frames = {"H4": self.h4, "M15": self.m15, "M1": self.m1}
 
     @patch("engine.aura_flow_strategy.generate_signal")
-    @patch("engine.aura_flow_strategy.analyze_m15")
-    @patch("engine.aura_flow_strategy.detect_h4_zones")
-    @patch("engine.aura_flow_strategy.detect_h4_bias")
-    def test_opposed_inside_h4_zone_blocks_before_m1_signal_engine(
-        self, bias, zones, m15, generate
-    ):
-        bias.return_value = {"bias": "BULLISH"}
-        zones.return_value = [{"bottom": 1990.0, "top": 2010.0}]
-        m15.return_value = {
-            "direction": "BEARISH",
-            "sweep": "BUY_SIDE",
-            "status": "M15_CONFIRMED",
+    @patch("engine.aura_flow_strategy.evaluate_aura_flow_context")
+    def test_no_unified_entry_context_means_no_trade(self, context, generate):
+        context.return_value = {
+            "status": "WAIT_FOR_ALIGNED_M15_BOS",
+            "direction": "BULLISH",
         }
-
         result = generate_aura_flow_signal(0, self.history, self.frames)
-
         self.assertIsNone(result)
         generate.assert_not_called()
 
     @patch("engine.aura_flow_strategy.generate_signal")
-    @patch("engine.aura_flow_strategy.analyze_m15")
-    @patch("engine.aura_flow_strategy.detect_h4_zones")
-    @patch("engine.aura_flow_strategy.detect_h4_bias")
-    @patch("engine.aura_flow_strategy.detect_liquidity_sweeps")
-    def test_opposed_outside_zone_passes_real_m15_direction(
-        self, m1_sweeps, bias, zones, m15, generate
-    ):
-        bias.return_value = {"bias": "BULLISH"}
-        zones.return_value = []
-        m15.return_value = {
-            "direction": "BEARISH",
-            "sweep": "BUY_SIDE",
-            "sweep_index": 2,
-            "status": "M15_CONFIRMED",
+    @patch("engine.aura_flow_strategy.evaluate_aura_flow_context")
+    def test_inside_zone_uses_one_h4_m15_direction(self, context, generate):
+        context.return_value = {
+            "status": "AURA_FLOW_ENTRY_READY",
+            "direction": "BULLISH",
+            "price_in_h4_zone": True,
+            "scenario": "H4_M15_ALIGNED_IN_ZONE",
+            "h4_structure": {"type": "BOS", "direction": "BULLISH"},
+            "h4_zone": {"source": "FVG"},
+            "m15_structure": {"type": "MSS", "direction": "BULLISH"},
+            "m15_zone": {"source": "FVG"},
+            "m1_sequence": self.m1,
         }
-        m1_sweeps.return_value = pd.DataFrame({
-            "liquidity_sweep": ["BUY_SIDE", None, None, None],
-            "swept_level": [1999.0, None, None, None],
-        })
         generate.return_value = {
-            "signal": "SELL",
-            "status": "ENTRY_CONFIRMED",
-            "stop_loss": 2005.0,
-            "structural_target": 1985.0,
-            "scenario": "M15_INDEPENDENT",
-            "target_timeframe": "M15",
+            "signal": "BUY", "status": "ENTRY_CONFIRMED",
+            "stop_loss": 1990.0, "structural_target": 2025.0,
+            "scenario": "H4_M15_ALIGNED_IN_ZONE", "target_timeframe": "H4",
         }
-
         result = generate_aura_flow_signal(0, self.history, self.frames)
-
-        self.assertEqual(result["direction"], "SELL")
-        self.assertEqual(result["diagnostics"]["m15_direction"], "BEARISH")
+        self.assertEqual(result["direction"], "BUY")
         kwargs = generate.call_args.kwargs
+        self.assertEqual(kwargs["h4_bias"], "BULLISH")
+        self.assertEqual(kwargs["m15_direction"], "BULLISH")
+        self.assertEqual(kwargs["confirmed_direction"], "BULLISH")
+        self.assertTrue(kwargs["price_in_h4_zone"])
+
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.evaluate_aura_flow_context")
+    def test_outside_zone_keeps_h4_direction_and_uses_m15_target(self, context, generate):
+        context.return_value = {
+            "status": "AURA_FLOW_ENTRY_READY",
+            "direction": "BEARISH",
+            "price_in_h4_zone": False,
+            "scenario": "H4_M15_ALIGNED_OUTSIDE_ZONE",
+            "h4_structure": {"type": "MSS", "direction": "BEARISH"},
+            "h4_zone": None,
+            "m15_structure": {"type": "BOS", "direction": "BEARISH"},
+            "m15_zone": {"source": "ORIGIN_LIQUIDITY"},
+            "m1_sequence": self.m1,
+        }
+        generate.return_value = {
+            "signal": "SELL", "status": "ENTRY_CONFIRMED",
+            "stop_loss": 2010.0, "structural_target": 1970.0,
+            "scenario": "H4_M15_ALIGNED_OUTSIDE_ZONE", "target_timeframe": "M15",
+        }
+        result = generate_aura_flow_signal(0, self.history, self.frames)
+        self.assertEqual(result["direction"], "SELL")
+        self.assertFalse(result["diagnostics"]["price_in_h4_zone"])
+        kwargs = generate.call_args.kwargs
+        self.assertEqual(kwargs["h4_bias"], "BEARISH")
         self.assertEqual(kwargs["m15_direction"], "BEARISH")
-        self.assertNotIn("confirmed_direction", kwargs)
-        self.assertEqual(kwargs["m1_mss"], None)
-        self.assertEqual(kwargs["m1_bos"], None)
+        self.assertEqual(kwargs["confirmed_direction"], "BEARISH")
+        self.assertFalse(kwargs["price_in_h4_zone"])
 
 
 if __name__ == "__main__":
