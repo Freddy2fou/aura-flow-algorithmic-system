@@ -1,0 +1,182 @@
+"""Standalone AURA PRICE ACTION backtest on the shared XAUUSD M1 history."""
+import argparse
+import os
+from pathlib import Path
+
+import pandas as pd
+
+from engine.aura_price_action import generate_aura_price_action_signal
+from engine.backtest_runner import run_backtest, print_backtest_report
+from engine.data_loader import load_market_data
+from engine.data_validation import validate_market_data
+from engine.multi_timeframe import prepare_timeframe
+
+
+def prepare_m3(data):
+    candles = data.copy()
+    candles["time"] = pd.to_datetime(candles["time"])
+    candles = candles.sort_values("time").set_index("time")
+    rule = "3min"
+    aggregated = candles.resample(
+        rule, label="left", closed="left"
+    ).agg({
+        "open": "first", "high": "max", "low": "min", "close": "last"
+    })
+    counts = candles["close"].resample(
+        rule, label="left", closed="left"
+    ).count()
+    first = candles["close"].resample(rule, label="left", closed="left").apply(
+        lambda values: values.index.min() if len(values) else pd.NaT
+    )
+    last = candles["close"].resample(rule, label="left", closed="left").apply(
+        lambda values: values.index.max() if len(values) else pd.NaT
+    )
+    valid = (counts == 3) & ((last - first) == pd.Timedelta(minutes=2))
+    return aggregated[valid].dropna().reset_index()
+
+
+def run_price_action_backtest(data, hfm_account_type=None, ledger_path=None):
+    validation = validate_market_data(data)
+    if not validation["valid"]:
+        raise ValueError(f"Invalid XAUUSD history: {validation}")
+    data = data.sort_values("time").reset_index(drop=True).copy()
+    data["time"] = pd.to_datetime(data["time"])
+
+    h4 = prepare_timeframe(data, "H4")
+    m15 = prepare_timeframe(data, "M15")
+    m3 = prepare_m3(data)
+    m3_times = pd.to_datetime(m3["time"])
+    h4_times = pd.to_datetime(h4["time"])
+    m15_times = pd.to_datetime(m15["time"])
+
+    minute_times = pd.to_datetime(data["time"])
+    signal_indices = set(
+        ((minute_times + pd.Timedelta(minutes=1)).dt.minute % 3 == 0)
+        .to_numpy().nonzero()[0].tolist()
+    )
+    pending_breakout = {"signal": None, "elapsed_m3_closes": 0}
+
+    def signal_at(index, history):
+        decision_close = pd.to_datetime(history.iloc[-1]["time"]) + pd.Timedelta(minutes=1)
+        h4_end = h4_times.searchsorted(
+            decision_close - pd.Timedelta(hours=4), side="right"
+        )
+        m15_end = m15_times.searchsorted(
+            decision_close - pd.Timedelta(minutes=15), side="right"
+        )
+        m3_end = m3_times.searchsorted(
+            decision_close - pd.Timedelta(minutes=3), side="right"
+        )
+        available = {
+            "H4": h4.iloc[:h4_end],
+            "M15": m15.iloc[:m15_end],
+            "M3": m3.iloc[:m3_end],
+        }
+        current_m3 = available["M3"]
+        if current_m3.empty:
+            return None
+
+        if pending_breakout["signal"] is not None:
+            signal = pending_breakout["signal"]
+            pending_breakout["elapsed_m3_closes"] += 1
+            confirmation = current_m3.iloc[-1]
+            stop = float(signal["stop_loss"])
+            direction = signal["direction"]
+            reference = float(signal["_breakout_reference"])
+            risk_at_breakout = abs(reference - stop)
+            breakout_target = (
+                reference + 3.0 * risk_at_breakout
+                if direction == "BUY"
+                else reference - 3.0 * risk_at_breakout
+            )
+            if direction == "BUY":
+                invalidated = float(confirmation["low"]) <= stop
+                target_reached = float(confirmation["high"]) >= breakout_target
+            else:
+                invalidated = float(confirmation["high"]) >= stop
+                target_reached = float(confirmation["low"]) <= breakout_target
+            if invalidated or target_reached:
+                pending_breakout["signal"] = None
+                pending_breakout["elapsed_m3_closes"] = 0
+                return None
+
+            if pending_breakout["elapsed_m3_closes"] < 2:
+                return None
+
+            entry_price = float(history.iloc[-1]["close"])
+            valid_side = (
+                entry_price > stop if direction == "BUY"
+                else entry_price < stop
+            )
+            if not valid_side:
+                pending_breakout["signal"] = None
+                pending_breakout["elapsed_m3_closes"] = 0
+                return None
+            risk = abs(entry_price - stop)
+            confirmed = {
+                key: value for key, value in signal.items()
+                if not key.startswith("_")
+            }
+            confirmed["entry_price"] = entry_price
+            confirmed["entry_time"] = decision_close.isoformat()
+            confirmed["entry_timing"] = "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+            confirmed["structural_target"] = (
+                entry_price + 3.0 * risk
+                if direction == "BUY"
+                else entry_price - 3.0 * risk
+            )
+            confirmed["diagnostics"] = dict(confirmed.get("diagnostics") or {})
+            confirmed["diagnostics"]["m3_entry_timing"] = (
+                "BREAKOUT_CLOSE_PLUS_TWO_COMPLETED_M3_CANDLES"
+            )
+            pending_breakout["signal"] = None
+            pending_breakout["elapsed_m3_closes"] = 0
+            return confirmed
+
+        signal = generate_aura_price_action_signal(available, decision_close)
+        if signal is None:
+            return None
+        signal = dict(signal)
+        signal["_breakout_reference"] = float(current_m3.iloc[-1]["close"])
+        pending_breakout["signal"] = signal
+        pending_breakout["elapsed_m3_closes"] = 0
+        return None
+
+    results = run_backtest(
+        data,
+        signal_at,
+        signal_indices=signal_indices,
+        hfm_account_type=hfm_account_type,
+        process_gap_orders=True,
+    )
+    if ledger_path and results.get("trades"):
+        Path(ledger_path).parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(results["trades"]).to_csv(ledger_path, index=False)
+        print(f"Journal AURA PRICE ACTION : {ledger_path}")
+    print("\n========== AURA PRICE ACTION ==========")
+    print_backtest_report(results)
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Backtest AURA PRICE ACTION independently on XAUUSD M1."
+    )
+    parser.add_argument("file", help="CSV XAUUSD M1")
+    args = parser.parse_args()
+    source = Path(args.file)
+    if not source.is_file():
+        raise SystemExit(f"Fichier introuvable : {source}")
+    data = load_market_data(str(source))
+    run_price_action_backtest(
+        data,
+        hfm_account_type=os.getenv("AURA_FLOW_HFM_ACCOUNT_TYPE", "").strip().upper() or None,
+        ledger_path=os.getenv(
+            "AURA_PRICE_LEDGER_PATH",
+            "results/aura_price_action_trade_ledger.csv"
+        ),
+    )
+
+
+if __name__ == "__main__":
+    main()
