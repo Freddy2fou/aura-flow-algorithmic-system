@@ -134,6 +134,67 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
             )
         self.assertEqual(result["status"], "WAIT_FOR_ALIGNED_M15_BOS")
 
+    def test_inside_context_ignores_m15_structure_before_h4_zone_retest(self):
+        m15 = pd.DataFrame({
+            "time": pd.to_datetime(["2025-01-01 03:30:00", "2025-01-01 04:00:00"]),
+            "high": [101.0, 101.0],
+            "low": [99.0, 99.0],
+            "close": [100.0, 100.0],
+        })
+        h4_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:00:00"),
+        }
+        seen = []
+
+        def latest(data, **kwargs):
+            seen.append(data.copy())
+            if len(seen) == 1:
+                return ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame())
+            return ({"position": 0, "type": "MSS", "direction": "BULLISH"},
+                    pd.DataFrame({"mss": ["BULLISH"]}))
+
+        with patch("engine.aura_flow_unified._latest_event", side_effect=latest), \\
+             patch("engine.aura_flow_unified._build_pois",
+                   side_effect=[[h4_zone], []]):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"), m15, _m1(),
+                current_price=100.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+
+        self.assertEqual(result["status"], "WAIT_FOR_M15_ZONE_RETURN")
+        self.assertEqual(
+            seen[1]["time"].tolist(), [pd.Timestamp("2025-01-01 04:00:00")]
+        )
+
+    def test_outside_context_ignores_m15_bos_before_latest_h4_event(self):
+        m15 = pd.DataFrame({
+            "time": pd.to_datetime(["2025-01-01 03:30:00", "2025-01-01 04:00:00"]),
+            "high": [101.0, 101.0],
+            "low": [99.0, 99.0],
+            "close": [100.0, 100.0],
+        })
+        seen = []
+
+        def latest(data, **kwargs):
+            seen.append(data.copy())
+            return ({"position": 0, "type": "BOS", "direction": "BULLISH"},
+                    pd.DataFrame())
+
+        with patch("engine.aura_flow_unified._latest_event", side_effect=latest), \\
+             patch("engine.aura_flow_unified._build_pois", return_value=[]):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"), m15, _m1(),
+                current_price=105.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+
+        self.assertEqual(result["status"], "WAIT_FOR_M15_ZONE_RETURN")
+        self.assertEqual(
+            seen[1]["time"].tolist(), [pd.Timestamp("2025-01-01 04:00:00")]
+        )
+
     def test_fvg_formed_on_structure_break_candle_is_kept(self):
         from engine.aura_flow_unified import _build_pois
 
