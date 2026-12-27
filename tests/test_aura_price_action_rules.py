@@ -3,7 +3,9 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from engine.aura_price_action import (\n    _first_zone_touch, _last_bos_setup, _select_h4_context\n)
+from engine.aura_price_action import (
+    _first_zone_touch, _last_bos_setup, _select_h4_context
+)
 from engine.backtest_runner import run_backtest
 from run_aura_price_backtest import advance_pending_breakout
 
