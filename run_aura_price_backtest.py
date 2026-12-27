@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from engine.aura_price_action import generate_aura_price_action_signal
+from engine.aura_price_action import (
+    generate_aura_price_action_signal,
+    reset_aura_price_action_cache,
+)
 from engine.backtest_runner import run_backtest, print_backtest_report
 from engine.data_loader import load_market_data
 from engine.data_validation import validate_market_data
@@ -92,6 +95,7 @@ def advance_pending_breakout(pending, current_m3, history, decision_close):
 
 
 def run_price_action_backtest(data, hfm_account_type=None, ledger_path=None):
+    reset_aura_price_action_cache()
     validation = validate_market_data(data)
     if not validation["valid"]:
         raise ValueError(f"Invalid XAUUSD history: {validation}")
