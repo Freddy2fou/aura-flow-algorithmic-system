@@ -104,6 +104,31 @@ class TestAuraPriceActionRules(unittest.TestCase):
             ["BROKEN_RESISTANCE"],
         )
 
+    def test_h4_context_uses_current_price_not_stale_h4_close(self):
+        h4 = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
+            "high": [110.0, 101.0, 106.0],
+            "low": [100.0, 99.0, 104.0],
+            "close": [108.0, 100.0, 105.0],
+        })
+        setup = {
+            "direction": "BULLISH",
+            "bos_position": 0,
+            "bos_time": pd.Timestamp("2025-01-01 00:00"),
+            "zones": [
+                {"source": "BROKEN_RESISTANCE", "level": 105.0,
+                 "bottom": 105.0, "top": 105.0},
+                {"source": "BOS_ORIGIN_CANDLE", "level": 100.0,
+                 "bottom": 99.0, "top": 101.0},
+            ],
+        }
+
+        inside = _select_h4_context(h4, setup, current_price=100.0)
+        outside = _select_h4_context(h4, setup, current_price=105.0)
+
+        self.assertEqual(inside["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
+        self.assertEqual(outside["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
+
     def test_h4_outside_zone_path_starts_after_latest_h4_bos_close(self):
         h4 = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
