@@ -29,6 +29,12 @@ def reset_aura_flow_cache():
     _POI_CACHE.clear()
 
 
+def _cache_store(cache, key, value, max_entries=256):
+    if key not in cache and len(cache) >= max_entries:
+        cache.pop(next(iter(cache)))
+    cache[key] = value
+
+
 def _frame_key(data):
     if data is None or data.empty:
         return (0,)
@@ -76,13 +82,13 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
                     "direction": value,
                 })
     if not events:
-        _EVENT_CACHE[cache_key] = (None, structure.copy())
+        _cache_store(_EVENT_CACHE, cache_key, (None, structure.copy()))
         return None, structure
 
     # A later opposite structural event invalidates the previous alignment.
     latest_overall = events[-1]
     if direction is not None and latest_overall["direction"] != direction:
-        _EVENT_CACHE[cache_key] = (None, structure.copy())
+        _cache_store(_EVENT_CACHE, cache_key, (None, structure.copy()))
         return None, structure
 
     candidates = events
@@ -94,7 +100,7 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
             if event["direction"] == direction
         ]
     if not candidates:
-        _EVENT_CACHE[cache_key] = (None, structure.copy())
+        _cache_store(_EVENT_CACHE, cache_key, (None, structure.copy()))
         return None, structure
     selected = candidates[-1]
     if any(
@@ -102,9 +108,9 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
         and event["direction"] != selected["direction"]
         for event in events
     ):
-        _EVENT_CACHE[cache_key] = (None, structure.copy())
+        _cache_store(_EVENT_CACHE, cache_key, (None, structure.copy()))
         return None, structure
-    _EVENT_CACHE[cache_key] = (dict(selected), structure.copy())
+    _cache_store(_EVENT_CACHE, cache_key, (dict(selected), structure.copy()))
     return selected, structure
 
 
@@ -228,7 +234,7 @@ def _build_pois(data, direction, event, minutes, swing_lookback=2):
             "touch_type": "ORIGIN_SWEEP_REENTRY",
         })
     result = fvg_touches + liquidity_touches
-    _POI_CACHE[cache_key] = [dict(zone) for zone in result]
+    _cache_store(_POI_CACHE, cache_key, [dict(zone) for zone in result])
     return result
 
 
