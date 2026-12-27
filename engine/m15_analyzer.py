@@ -94,3 +94,42 @@ def analyze_m15(data, swing_lookback=2):
         "sweep_index": sweep_index,
         "mss_index": last_mss_index
     }
+
+
+def detect_m15_bias(data, swing_lookback=2):
+    """Retourne le dernier biais structurel M15 confirmé (BOS/MSS).
+
+    Cette lecture de contexte est indépendante des déclencheurs d'entrée :
+    un setup sweep direct ne doit pas être forcé à produire un MSS M15.
+    Les données fournies doivent contenir uniquement des bougies clôturées.
+    """
+    required = ("high", "low", "close")
+    if data is None or data.empty:
+        return {"status": "WAIT_FOR_M15_DATA", "direction": None}
+    if not all(column in data.columns for column in required):
+        raise ValueError("Colonnes High/Low/Close manquantes.")
+    if swing_lookback < 1:
+        raise ValueError("swing_lookback doit être positif.")
+
+    structure = detect_market_structure(
+        data, left=swing_lookback, right=swing_lookback
+    )
+    confirmed = structure["structure"].dropna()
+    if confirmed.empty:
+        return {"status": "WAIT_FOR_M15_STRUCTURE", "direction": None}
+    direction = confirmed.iloc[-1]
+    if direction not in ("BULLISH", "BEARISH"):
+        return {"status": "WAIT_FOR_M15_STRUCTURE", "direction": None}
+    return {
+        "status": "M15_DIRECTION_CONFIRMED",
+        "direction": direction,
+        "structure_position": int(confirmed.index[-1]),
+        "last_bos": (
+            structure.loc[structure["bos"].isin(("BULLISH", "BEARISH")), "bos"].iloc[-1]
+            if structure["bos"].isin(("BULLISH", "BEARISH")).any() else None
+        ),
+        "last_mss": (
+            structure.loc[structure["mss"].isin(("BULLISH", "BEARISH")), "mss"].iloc[-1]
+            if structure["mss"].isin(("BULLISH", "BEARISH")).any() else None
+        ),
+    }
