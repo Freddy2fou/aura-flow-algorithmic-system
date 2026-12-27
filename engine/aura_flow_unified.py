@@ -20,6 +20,29 @@ from engine.structure_sequence import validate_mss_bos_sequence
 
 
 VALID_DIRECTIONS = ("BULLISH", "BEARISH")
+_EVENT_CACHE = {}
+_POI_CACHE = {}
+
+
+def reset_aura_flow_cache():
+    _EVENT_CACHE.clear()
+    _POI_CACHE.clear()
+
+
+def _frame_key(data):
+    if data is None or data.empty:
+        return (0,)
+    last = data.iloc[-1]
+    first_time = data.iloc[0].get("time")
+    last_time = last.get("time")
+    return (
+        len(data),
+        str(first_time),
+        str(last_time),
+        float(last["high"]),
+        float(last["low"]),
+        float(last["close"]),
+    )
 
 
 def _close_time(data, minutes):
@@ -32,6 +55,13 @@ def _close_time(data, minutes):
 
 
 def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
+    cache_key = (
+        _frame_key(data), direction, event_type, swing_lookback
+    )
+    if cache_key in _EVENT_CACHE:
+        event, structure = _EVENT_CACHE[cache_key]
+        return (dict(event) if event is not None else None), structure.copy()
+
     structure = detect_market_structure(
         data, left=swing_lookback, right=swing_lookback
     )
@@ -46,11 +76,13 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
                     "direction": value,
                 })
     if not events:
+        _EVENT_CACHE[cache_key] = (None, structure.copy())
         return None, structure
 
     # A later opposite structural event invalidates the previous alignment.
     latest_overall = events[-1]
     if direction is not None and latest_overall["direction"] != direction:
+        _EVENT_CACHE[cache_key] = (None, structure.copy())
         return None, structure
 
     candidates = events
@@ -62,6 +94,7 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
             if event["direction"] == direction
         ]
     if not candidates:
+        _EVENT_CACHE[cache_key] = (None, structure.copy())
         return None, structure
     selected = candidates[-1]
     if any(
@@ -69,7 +102,9 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
         and event["direction"] != selected["direction"]
         for event in events
     ):
+        _EVENT_CACHE[cache_key] = (None, structure.copy())
         return None, structure
+    _EVENT_CACHE[cache_key] = (dict(selected), structure.copy())
     return selected, structure
 
 
@@ -102,6 +137,12 @@ def _fvg_retests(data, zones, minutes, after_position=None):
 def _build_pois(data, direction, event, minutes, swing_lookback=2):
     if event is None:
         return []
+    cache_key = (
+        _frame_key(data), direction, event["position"], event["type"],
+        minutes, swing_lookback,
+    )
+    if cache_key in _POI_CACHE:
+        return [dict(zone) for zone in _POI_CACHE[cache_key]]
     # FVGs are qualified against the Fibonacci range anchored by the structure.
     structure = detect_latest_bos_mss(
         data.reset_index(drop=True).iloc[:event["position"] + 1],
@@ -186,7 +227,9 @@ def _build_pois(data, direction, event, minutes, swing_lookback=2):
             "touch_close_time": frame.iloc[pos]["close_time"],
             "touch_type": "ORIGIN_SWEEP_REENTRY",
         })
-    return fvg_touches + liquidity_touches
+    result = fvg_touches + liquidity_touches
+    _POI_CACHE[cache_key] = [dict(zone) for zone in result]
+    return result
 
 
 def _select_touching_poi(data, pois, price):
