@@ -220,7 +220,8 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
 
         def latest(data, **kwargs):
             seen.append(data.copy())
-            return ({"position": 0, "type": "BOS", "direction": "BULLISH"},
+            position = 0 if len(seen) == 1 else 1
+            return ({"position": position, "type": "BOS", "direction": "BULLISH"},
                     pd.DataFrame())
 
         with patch("engine.aura_flow_unified._latest_event", side_effect=latest), \
@@ -233,7 +234,8 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
 
         self.assertEqual(result["status"], "WAIT_FOR_M15_ZONE_RETURN")
         self.assertEqual(
-            seen[1]["time"].tolist(), [pd.Timestamp("2025-01-01 04:00:00")]
+            seen[1]["time"].tolist(),
+            [pd.Timestamp("2025-01-01 03:30:00"), pd.Timestamp("2025-01-01 04:00:00")],
         )
 
     def test_fvg_formed_on_structure_break_candle_is_kept(self):
