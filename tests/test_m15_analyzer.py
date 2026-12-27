@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from engine.m15_analyzer import analyze_m15
+from engine.m15_analyzer import analyze_m15, detect_m15_bias
 
 
 class TestM15Analyzer(unittest.TestCase):
@@ -122,6 +122,38 @@ class TestM15Analyzer(unittest.TestCase):
     def test_empty_data_waits(self):
         result = analyze_m15(self.data.iloc[0:0])
 
+        self.assertEqual(result["status"], "WAIT_FOR_M15_DATA")
+
+    @patch("engine.m15_analyzer.detect_market_structure")
+    def test_structural_bias_uses_latest_confirmed_structure_without_mss(
+        self, mock_structure
+    ):
+        mock_structure.return_value = pd.DataFrame({
+            "bos": [None, "BULLISH", None, None, None],
+            "mss": [None, None, None, None, None],
+            "structure": [None, "BULLISH", "BULLISH", "BULLISH", "BULLISH"],
+        })
+        result = detect_m15_bias(self.data)
+
+        self.assertEqual(result["status"], "M15_DIRECTION_CONFIRMED")
+        self.assertEqual(result["direction"], "BULLISH")
+        self.assertIsNone(result["last_mss"])
+        self.assertEqual(result["last_bos"], "BULLISH")
+
+    @patch("engine.m15_analyzer.detect_market_structure")
+    def test_structural_bias_uses_latest_opposite_structure(self, mock_structure):
+        mock_structure.return_value = pd.DataFrame({
+            "bos": [None, "BULLISH", None, None, None],
+            "mss": [None, None, None, "BEARISH", None],
+            "structure": ["BULLISH", "BULLISH", "BULLISH", "BEARISH", "BEARISH"],
+        })
+        result = detect_m15_bias(self.data)
+
+        self.assertEqual(result["direction"], "BEARISH")
+        self.assertEqual(result["last_mss"], "BEARISH")
+
+    def test_structural_bias_empty_data_waits(self):
+        result = detect_m15_bias(self.data.iloc[0:0])
         self.assertEqual(result["status"], "WAIT_FOR_M15_DATA")
 
 
