@@ -43,13 +43,13 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertIsNotNone(setup)
         self.assertEqual(
             {zone["source"] for zone in setup["zones"]},
-            {"BROKEN_RESISTANCE", "BOS_ORIGIN_CANDLE"},
+            {"BROKEN_RESISTANCE", "BOS_ORIGIN_SWING_CANDLE"},
         )
         origin_zone = next(
             zone for zone in setup["zones"]
-            if zone["source"] == "BOS_ORIGIN_CANDLE"
+            if zone["source"] == "BOS_ORIGIN_SWING_CANDLE"
         )
-        self.assertEqual((origin_zone["bottom"], origin_zone["top"]), (94.0, 112.0))
+        self.assertEqual((origin_zone["bottom"], origin_zone["top"]), (90.0, 111.0))
         self.assertEqual(setup["fib_equilibrium"], 108.5)
         self.assertEqual(setup["impulse_extreme_position"], 10)
 
@@ -92,7 +92,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             "zones": [
                 {"source": "BROKEN_RESISTANCE", "level": 105.0,
                  "bottom": 105.0, "top": 105.0},
-                {"source": "BOS_ORIGIN_CANDLE", "level": 101.0,
+                {"source": "BOS_ORIGIN_SWING_CANDLE", "level": 101.0,
                  "bottom": 100.0, "top": 102.0},
             ],
         }
@@ -120,7 +120,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             "zones": [
                 {"source": "BROKEN_RESISTANCE", "level": 105.0,
                  "bottom": 105.0, "top": 105.0},
-                {"source": "BOS_ORIGIN_CANDLE", "level": 100.0,
+                {"source": "BOS_ORIGIN_SWING_CANDLE", "level": 100.0,
                  "bottom": 99.0, "top": 101.0},
             ],
         }
@@ -145,7 +145,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             "zones": [
                 {"source": "BROKEN_RESISTANCE", "level": 105.0,
                  "bottom": 105.0, "top": 105.0},
-                {"source": "BOS_ORIGIN_CANDLE", "level": 95.0,
+                {"source": "BOS_ORIGIN_SWING_CANDLE", "level": 95.0,
                  "bottom": 94.0, "top": 96.0},
             ],
         }
@@ -168,7 +168,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             "zones": [
                 {"source": "BROKEN_RESISTANCE", "level": 105.0,
                  "bottom": 105.0, "top": 105.0},
-                {"source": "BOS_ORIGIN_CANDLE", "level": 100.0,
+                {"source": "BOS_ORIGIN_SWING_CANDLE", "level": 100.0,
                  "bottom": 99.0, "top": 101.0},
             ],
         }
@@ -176,7 +176,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(touch["position"], 3)
         self.assertEqual(
             [zone["source"] for zone in touch["zones"]],
-            ["BOS_ORIGIN_CANDLE"],
+            ["BOS_ORIGIN_SWING_CANDLE"],
         )
         self.assertEqual(
             touch["close_time"],
