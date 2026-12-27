@@ -4,7 +4,8 @@ from unittest.mock import patch
 import pandas as pd
 
 from engine.aura_price_action import (
-    _first_zone_touch, _last_bos_setup, _select_h4_context
+    _first_zone_touch, _last_bos_setup, _select_h4_context,
+    reset_aura_price_action_cache,
 )
 from engine.backtest_runner import run_backtest
 from run_aura_price_backtest import advance_pending_breakout
@@ -268,6 +269,40 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(
             trade["entry_timing"], "SECOND_M3_CLOSE_AFTER_BREAKOUT"
         )
+
+
+    def test_historical_structure_is_computed_once_for_repeated_m3_decisions(self):
+        reset_aura_price_action_cache()
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=12, freq="4h"),
+            "open": [100.0] * 12,
+            "high": [105.0, 106.0, 107.0, 108.0, 109.0, 110.0,
+                     111.0, 112.0, 130.0, 128.0, 127.0, 126.0],
+            "low": [98.0, 97.0, 96.0, 95.0, 94.0, 93.0,
+                    90.0, 94.0, 100.0, 105.0, 108.0, 110.0],
+            "close": [100.0] * 12,
+        })
+        structure = pd.DataFrame({
+            "bos": [None] * 8 + ["BULLISH"] + [None] * 3
+        })
+        swings = pd.DataFrame({
+            "swing_high": [False, False, False, True] + [False] * 8,
+            "swing_low": [False] * 6 + [True] + [False] * 5,
+        })
+        with patch(
+            "engine.aura_price_action.detect_market_structure",
+            return_value=structure,
+        ) as structure_detector, patch(
+            "engine.aura_price_action.detect_swings",
+            return_value=swings,
+        ) as swing_detector:
+            first = _last_bos_setup(frame, "BULLISH")
+            second = _last_bos_setup(frame.copy(), "BULLISH")
+
+        self.assertEqual(first, second)
+        self.assertEqual(structure_detector.call_count, 1)
+        self.assertEqual(swing_detector.call_count, 1)
+        reset_aura_price_action_cache()
 
 
 if __name__ == "__main__":
