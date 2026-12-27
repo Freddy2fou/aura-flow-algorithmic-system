@@ -383,29 +383,17 @@ def evaluate_aura_flow_context(
                 "m15_event": latest_m15_event,
             }
 
-        if latest_m15_event["type"] == "BOS":
-            prior_aligned_mss = any(
-                event["type"] == "MSS"
-                and event["direction"] == direction
-                and event["position"] < latest_m15_event["position"]
-                for event in post_sweep_events
-            )
-            if not prior_aligned_mss:
-                return {
-                    "status": "WAIT_FOR_M15_MSS_AFTER_SWEEP",
-                    "direction": direction,
-                    "price_in_h4_zone": True,
-                    "h4_zone": h4_poi,
-                    "m15_sweep": m15_sweep,
-                    "m15_event": latest_m15_event,
-                }
-        elif latest_m15_event["type"] != "MSS":
+        # The inside-zone trigger is specifically the M15 MSS after the
+        # liquidity sweep. A later BOS must not replace that MSS as the POI
+        # anchor: the next required confirmation is the M1 MSS then BOS.
+        if latest_m15_event["type"] != "MSS":
             return {
                 "status": "WAIT_FOR_M15_MSS_AFTER_SWEEP",
                 "direction": direction,
                 "price_in_h4_zone": True,
                 "h4_zone": h4_poi,
                 "m15_sweep": m15_sweep,
+                "m15_event": latest_m15_event,
             }
 
         m15_event = latest_m15_event
