@@ -134,6 +134,42 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
             )
         self.assertEqual(result["status"], "WAIT_FOR_ALIGNED_M15_BOS")
 
+    def test_fvg_formed_on_structure_break_candle_is_kept(self):
+        from engine.aura_flow_unified import _build_pois
+
+        data = pd.DataFrame({
+            "time": pd.date_range("2025-01-01 00:00:00", periods=4, freq="15min"),
+            "high": [100.0, 101.0, 105.0, 104.0],
+            "low": [98.0, 99.0, 103.0, 102.0],
+            "close": [99.0, 100.0, 104.0, 103.0],
+        })
+        event = {"position": 2, "type": "BOS", "direction": "BULLISH"}
+        structure = {
+            "status": "STRUCTURE_CONFIRMED",
+            "direction": "BULLISH",
+            "origin_level": 98.0,
+            "fibonacci": {"low": 98.0, "high": 110.0, "equilibrium": 104.0},
+        }
+        fvg = {
+            "type": "FVG", "direction": "BULLISH",
+            "bottom": 101.0, "top": 103.0,
+            "candle_position": 2,
+        }
+        with patch(
+            "engine.aura_flow_unified.detect_latest_bos_mss",
+            return_value=structure,
+        ), patch(
+            "engine.aura_flow_unified.detect_directional_fvgs",
+            return_value=[fvg],
+        ), patch(
+            "engine.aura_flow_unified.detect_origin_sweep_reentry",
+            return_value=None,
+        ):
+            zones = _build_pois(data, "BULLISH", event, 15)
+        self.assertEqual(len(zones), 1)
+        self.assertEqual(zones[0]["source"], "FVG")
+        self.assertEqual(zones[0]["candle_position"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
