@@ -228,6 +228,25 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
         self.assertFalse(result["price_in_h4_zone"])
         self.assertEqual(result["scenario"], "H4_M15_ALIGNED_OUTSIDE_ZONE")
 
+    def test_outside_h4_selects_latest_aligned_bos_even_if_a_later_mss_is_aligned(self):
+        m15_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:15:00"),
+        }
+        events = [
+            ({"position": 0, "type": "MSS", "direction": "BULLISH"}, pd.DataFrame()),
+            ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+        ]
+        with patch("engine.aura_flow_unified._latest_event", side_effect=events) as latest, \
+             patch("engine.aura_flow_unified._build_pois", side_effect=[[], [m15_zone]]):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"), _bars("2025-01-01 04:00:00"), _m1(),
+                current_price=100.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+        self.assertEqual(result["status"], "AURA_FLOW_ENTRY_READY")
+        self.assertEqual(latest.call_args_list[1].kwargs["event_type"], "BOS")
+
     def test_outside_h4_rejects_opposed_m15(self):
         events = [
             ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
