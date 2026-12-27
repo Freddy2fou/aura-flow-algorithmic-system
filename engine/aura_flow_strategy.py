@@ -12,7 +12,7 @@ import pandas as pd
 
 from engine.h4_bias import detect_h4_bias
 from engine.h4_zones import detect_h4_zones
-from engine.m15_analyzer import analyze_m15
+from engine.m15_analyzer import analyze_m15, detect_m15_bias
 from engine.scenario_selector import select_scenario
 from engine.signal_engine import generate_signal
 from engine.liquidity_sweep import detect_liquidity_sweeps
@@ -116,19 +116,14 @@ def generate_aura_flow_signal(index, history, timeframes):
     ]
     price_in_h4_zone = bool(matching_zones)
 
-    # In-zone paths are forbidden when the latest confirmed M15 structure
-    # points against H4. A direct-sweep path may proceed without an M15 MSS,
-    # but an opposite confirmed MSS must never be ignored.
+    # H4/M15 alignment is a context gate, not an entry trigger.
+    # Read the latest confirmed M15 structural direction so the direct-sweep
+    # setup does not acquire an unrequested M15 MSS requirement.
     if price_in_h4_zone:
-        m15_context = analyze_m15(m15_recent)
+        m15_context = detect_m15_bias(m15_recent)
         if (
-            m15_context.get("status") == "M15_CONFIRMED"
-            and m15_context.get("direction") != h4_bias
-        ):
-            return None
-        if (
-            m15_context.get("last_mss") in ("BULLISH", "BEARISH")
-            and m15_context.get("last_mss") != h4_bias
+            m15_context.get("status") != "M15_DIRECTION_CONFIRMED"
+            or m15_context.get("direction") != h4_bias
         ):
             return None
 
