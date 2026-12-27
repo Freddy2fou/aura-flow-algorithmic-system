@@ -1,6 +1,10 @@
 name: AURA DUAL STRATEGY — FLOW + PRICE ACTION
 run-name: AURA dual-strategy verification
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
