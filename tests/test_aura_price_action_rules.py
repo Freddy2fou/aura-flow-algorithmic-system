@@ -69,7 +69,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
     def test_zone_touch_can_be_either_of_the_two_saved_levels(self):
         data = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=5, freq="15min"),
-            "high": [110.0, 108.0, 107.0, 101.0, 106.0],
+            "high": [110.0, 108.0, 104.0, 101.0, 106.0],
             "low": [105.0, 104.0, 103.0, 99.0, 102.0],
             "close": [108.0, 106.0, 105.0, 100.0, 104.0],
         })
