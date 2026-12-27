@@ -39,20 +39,37 @@ def _last_bos_setup(data, direction, left=2, right=2):
         broken_pos = int(broken_positions[-1])
         origin_pos = int(origin_positions[-1])
         broken_level = float(frame.iloc[broken_pos]["high"])
-        origin_level = float(frame.iloc[origin_pos]["low"])
         impulse_extreme = float(frame.iloc[bos_pos:]["high"].max())
-        fib_equilibrium = (origin_level + impulse_extreme) / 2.0
+        fib_equilibrium = (
+            float(frame.iloc[origin_pos]["low"]) + impulse_extreme
+        ) / 2.0
         fib_side = "DISCOUNT"
+        opposite = frame.iloc[origin_pos:bos_pos]
+        origin_candidates = opposite.index[
+            opposite["close"].astype(float) < opposite["open"].astype(float)
+        ].tolist()
+        if not origin_candidates:
+            return None
+        origin_candle_pos = int(origin_candidates[-1])
+        origin_candle = frame.iloc[origin_candle_pos]
+        origin_level = float(origin_candle["low"])
+        origin_bottom = float(origin_candle["low"])
+        origin_top = float(origin_candle["high"])
         candidates = [
             {
                 "source": "BROKEN_RESISTANCE",
                 "level": broken_level,
+                "bottom": broken_level,
+                "top": broken_level,
                 "valid": broken_level <= fib_equilibrium,
             },
             {
-                "source": "BOS_ORIGIN_LOW",
+                "source": "BOS_ORIGIN_CANDLE",
                 "level": origin_level,
-                "valid": origin_level <= fib_equilibrium,
+                "bottom": origin_bottom,
+                "top": origin_top,
+                "origin_candle_time": origin_candle["time"],
+                "valid": (origin_bottom + origin_top) / 2.0 <= fib_equilibrium,
             },
         ]
     else:
@@ -67,28 +84,45 @@ def _last_bos_setup(data, direction, left=2, right=2):
         broken_pos = int(broken_positions[-1])
         origin_pos = int(origin_positions[-1])
         broken_level = float(frame.iloc[broken_pos]["low"])
-        origin_level = float(frame.iloc[origin_pos]["high"])
         impulse_extreme = float(frame.iloc[bos_pos:]["low"].min())
-        fib_equilibrium = (origin_level + impulse_extreme) / 2.0
+        fib_equilibrium = (
+            float(frame.iloc[origin_pos]["high"]) + impulse_extreme
+        ) / 2.0
         fib_side = "PREMIUM"
+        opposite = frame.iloc[origin_pos:bos_pos]
+        origin_candidates = opposite.index[
+            opposite["close"].astype(float) > opposite["open"].astype(float)
+        ].tolist()
+        if not origin_candidates:
+            return None
+        origin_candle_pos = int(origin_candidates[-1])
+        origin_candle = frame.iloc[origin_candle_pos]
+        origin_level = float(origin_candle["high"])
+        origin_bottom = float(origin_candle["low"])
+        origin_top = float(origin_candle["high"])
         candidates = [
             {
                 "source": "BROKEN_SUPPORT",
                 "level": broken_level,
+                "bottom": broken_level,
+                "top": broken_level,
                 "valid": broken_level >= fib_equilibrium,
             },
             {
-                "source": "BOS_ORIGIN_HIGH",
+                "source": "BOS_ORIGIN_CANDLE",
                 "level": origin_level,
-                "valid": origin_level >= fib_equilibrium,
+                "bottom": origin_bottom,
+                "top": origin_top,
+                "origin_candle_time": origin_candle["time"],
+                "valid": (origin_bottom + origin_top) / 2.0 >= fib_equilibrium,
             },
         ]
 
     qualified_zones = [
         {
             **zone,
-            "bottom": float(zone["level"]),
-            "top": float(zone["level"]),
+            "bottom": float(zone["bottom"]),
+            "top": float(zone["top"]),
             "fib_side": fib_side,
             "fib_equilibrium": float(fib_equilibrium),
         }
@@ -110,27 +144,36 @@ def _last_bos_setup(data, direction, left=2, right=2):
 
 
 def _select_h4_context(h4_data, h4_setup):
-    """Resolve the two valid H4/M15-aligned contexts from completed H4 candles.
+    """Classify current H4 location, including a retest followed by a full exit.
 
-    A retest of either Fibonacci-qualified H4 level activates the in-zone path.
-    If neither level has been retested after the latest H4 BOS, use the
-    outside-H4-zone path and begin looking for aligned M15 BOS after that BOS.
+    Origin-candle zones span the full high-low range. The context is INSIDE
+    only while the latest completed H4 close remains within a qualified zone.
     """
-    h4_touch = _first_zone_touch(h4_data, h4_setup, 240)
-    if h4_touch is not None:
+    frame = h4_data.reset_index(drop=True).copy()
+    frame["time"] = pd.to_datetime(frame["time"])
+    h4_touch = _first_zone_touch(frame, h4_setup, 240)
+    latest_close = float(frame.iloc[-1]["close"])
+    active_zones = [
+        zone for zone in h4_setup["zones"]
+        if float(zone["bottom"]) <= latest_close <= float(zone["top"])
+    ]
+    h4_bos_close = (
+        pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
+    )
+
+    if h4_touch is not None and active_zones:
         return {
             "path": "H4_M15_ALIGNED_INSIDE_H4_ZONE",
             "m15_start_time": h4_touch["close_time"],
             "h4_touch": h4_touch,
+            "h4_active_zones": active_zones,
         }
 
-    h4_bos_close = (
-        pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
-    )
     return {
         "path": "H4_M15_ALIGNED_OUTSIDE_H4_ZONE",
         "m15_start_time": h4_bos_close,
-        "h4_touch": None,
+        "h4_touch": h4_touch,
+        "h4_active_zones": [],
     }
 
 
@@ -144,7 +187,8 @@ def _first_zone_touch(data, setup, timeframe_minutes):
         row = frame.iloc[pos]
         touched = [
             zone for zone in setup["zones"]
-            if float(row["low"]) <= float(zone["level"]) <= float(row["high"])
+            if float(row["low"]) <= float(zone["top"])
+            and float(row["high"]) >= float(zone["bottom"])
         ]
         if touched:
             return {
@@ -309,6 +353,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
             "h4_touched_zones": (
                 h4_touch["zones"] if h4_touch is not None else []
             ),
+            "h4_active_zones": h4_context["h4_active_zones"],
+            "h4_latest_close": float(h4.iloc[-1]["close"]),
             "m15_bos_time": str(m15_setup["bos_time"]),
             "m15_fibonacci_equilibrium": m15_setup["fib_equilibrium"],
             "m15_qualified_zones": m15_setup["zones"],
