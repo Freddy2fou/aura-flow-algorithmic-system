@@ -359,9 +359,11 @@ def evaluate_aura_flow_context(
         # Inside H4 zone: aligned M15 MSS, or distinct BOS after aligned MSS.
         # Then qualify M15 FVG / origin-liquidity zones using Fibonacci.
         h4_reaction_close = pd.to_datetime(h4_poi["touch_close_time"])
-        m15_context = m15[
-            m15["close_time"] > h4_reaction_close
-        ].reset_index(drop=True)
+        m15_close_times = pd.to_datetime(m15["close_time"])
+        m15_start = m15_close_times.searchsorted(
+            h4_reaction_close, side="right"
+        )
+        m15_context = m15.iloc[m15_start:]
         if m15_context.empty:
             return {
                 "status": "WAIT_FOR_M15_STRUCTURE_AFTER_H4_ZONE",
@@ -386,9 +388,11 @@ def evaluate_aura_flow_context(
     else:
         # Outside H4 zone: only M15 BOS candles closed after the latest H4
         # BOS/MSS may qualify. H4 remains the sole directional authority.
-        m15_context = m15[
-            m15["close_time"] > h4_event_close
-        ].reset_index(drop=True)
+        m15_close_times = pd.to_datetime(m15["close_time"])
+        m15_start = m15_close_times.searchsorted(
+            h4_event_close, side="right"
+        )
+        m15_context = m15.iloc[m15_start:]
         if m15_context.empty:
             return {
                 "status": "WAIT_FOR_ALIGNED_M15_BOS",
@@ -434,9 +438,11 @@ def evaluate_aura_flow_context(
         m1_structured = detect_market_structure(
             m1_structured, left=swing_lookback, right=swing_lookback
         )
-    m1_after = m1_structured[
-        m1_structured["close_time"] > pd.to_datetime(m15_poi["touch_close_time"])
-    ].copy()
+    m1_close_times = pd.to_datetime(m1_structured["close_time"])
+    m1_start = m1_close_times.searchsorted(
+        pd.to_datetime(m15_poi["touch_close_time"]), side="right"
+    )
+    m1_after = m1_structured.iloc[m1_start:].copy()
     if m1_after.empty:
         return {
             "status": "WAIT_FOR_M1_MSS_THEN_BOS",
