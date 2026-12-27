@@ -113,8 +113,41 @@ def _build_pois(data, direction, event, minutes, swing_lookback=2):
     if structure.get("direction") != direction:
         return []
 
+    # Keep the origin and broken swing anchored to the event, but let the
+    # post-break extreme develop through all closed candles available now.
+    frame = data.reset_index(drop=True)
+    post_break = frame.iloc[event["position"]:]
+    if post_break.empty:
+        return []
+    if direction == "BULLISH":
+        extreme_position = event["position"] + int(
+            post_break["high"].to_numpy().argmax()
+        )
+        extreme_price = float(frame.iloc[extreme_position]["high"])
+        fib_low = float(structure["origin_level"])
+        fib_high = extreme_price
+    else:
+        extreme_position = event["position"] + int(
+            post_break["low"].to_numpy().argmin()
+        )
+        extreme_price = float(frame.iloc[extreme_position]["low"])
+        fib_low = extreme_price
+        fib_high = float(structure["origin_level"])
+    if fib_high <= fib_low:
+        return []
+    equilibrium = (fib_low + fib_high) / 2.0
+    structure["extreme_position"] = extreme_position
+    structure["extreme_level"] = extreme_price
+    structure["fibonacci"] = {
+        "low": fib_low,
+        "high": fib_high,
+        "equilibrium": equilibrium,
+        "premium": (equilibrium, fib_high),
+        "discount": (fib_low, equilibrium),
+    }
+
     zones = detect_directional_fvgs(
-        data.reset_index(drop=True),
+        frame,
         direction,
         structure["fibonacci"],
     )
