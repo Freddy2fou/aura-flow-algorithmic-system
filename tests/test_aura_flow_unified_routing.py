@@ -139,7 +139,7 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
 
         data = pd.DataFrame({
             "time": pd.date_range("2025-01-01 00:00:00", periods=4, freq="15min"),
-            "high": [100.0, 101.0, 105.0, 104.0],
+            "high": [100.0, 101.0, 105.0, 110.0],
             "low": [98.0, 99.0, 103.0, 102.0],
             "close": [99.0, 100.0, 104.0, 103.0],
         })
@@ -161,7 +161,7 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
         ), patch(
             "engine.aura_flow_unified.detect_directional_fvgs",
             return_value=[fvg],
-        ), patch(
+        ) as fvg_detector, patch(
             "engine.aura_flow_unified.detect_origin_sweep_reentry",
             return_value=None,
         ):
@@ -169,6 +169,8 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
         self.assertEqual(len(zones), 1)
         self.assertEqual(zones[0]["source"], "FVG")
         self.assertEqual(zones[0]["candle_position"], 2)
+        self.assertEqual(fvg_detector.call_args.args[2]["high"], 110.0)
+        self.assertEqual(fvg_detector.call_args.args[2]["equilibrium"], 104.0)
 
 
 if __name__ == "__main__":
