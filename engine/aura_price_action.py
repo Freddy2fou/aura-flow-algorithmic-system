@@ -299,16 +299,21 @@ def _line_value(x, y, at_x):
 
 
 def detect_m3_wedge_breakout(data, direction, pivot_count=4):
-    if direction not in ("BULLISH", "BEARISH") or len(data) < 30:
+    if direction not in ("BULLISH", "BEARISH") or len(data) < 7:
         return None
     frame = data.tail(60).reset_index(drop=True).copy()
     swings = detect_swings(frame, left=2, right=2)
     highs = np.flatnonzero(swings["swing_high"].to_numpy())
     lows = np.flatnonzero(swings["swing_low"].to_numpy())
-    if len(highs) < pivot_count or len(lows) < pivot_count:
+
+    # A valid wedge needs at least two confirmed highs and two confirmed lows.
+    # When more pivots are available, retain the existing four-pivot fit;
+    # with only two or three, use every available pivot instead of rejecting it.
+    fit_pivots = max(2, int(pivot_count))
+    if len(highs) < 2 or len(lows) < 2:
         return None
 
-    hi_idx, lo_idx = highs[-pivot_count:], lows[-pivot_count:]
+    hi_idx, lo_idx = highs[-fit_pivots:], lows[-fit_pivots:]
     xh, yh = hi_idx, frame.iloc[hi_idx]["high"].to_numpy(dtype=float)
     xl, yl = lo_idx, frame.iloc[lo_idx]["low"].to_numpy(dtype=float)
     upper_now, upper_slope = _line_value(xh, yh, len(frame) - 1)
