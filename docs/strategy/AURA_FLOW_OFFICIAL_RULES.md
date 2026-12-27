@@ -1,48 +1,40 @@
-# AURA FLOW — règles officielles
+# AURA FLOW — règles officielles du moteur
 
-Cette documentation est la référence de la stratégie AURA FLOW. Le moteur ne doit pas réintroduire les anciens scénarios A, B, C, D1, D2 ou D3 comme configurations indépendantes.
+AURA FLOW est une seule stratégie directionnelle H4 → M15 → M1. H4 et M15 doivent être alignés. Le moteur n'utilise que des bougies clôturées.
 
-## Configuration unique
+## Direction et zones H4
 
-AURA FLOW utilise une seule configuration directionnelle : **H4 et M15 doivent être alignés**. Le H4 détermine le sens global. Le M15 ne peut pas créer une direction indépendante ni autoriser un trade opposé au H4.
+1. Identifier le dernier BOS ou MSS H4 : il fixe la direction.
+2. Repérer le point structurel formé après ce BOS/MSS et avant le retracement, ainsi que le point structurel à l'origine du BOS/MSS.
+3. Tracer Fibonacci entre ces points pour distinguer Discount et Premium.
+4. Retenir les FVG situés du côté correspondant à la direction.
+5. Retenir aussi le niveau de liquidité à l'origine du BOS/MSS lorsqu'il est balayé puis réintégré.
 
-Il existe seulement deux contextes d'exécution :
-- prix dans une zone H4 ;
-- prix hors d'une zone H4.
+## Prix dans une zone H4
 
-## H4 — direction et zones
+1. Attendre le retour du prix dans une zone H4 qualifiée.
+2. Sur M15, attendre un MSS dans le sens H4, ou un BOS distinct qui intervient après un MSS dans ce même sens.
+3. Appliquer à la structure M15 la même logique Fibonacci, FVG et liquidité d'origine.
+4. Attendre le retour dans une zone M15 qualifiée ou le balayage/réintégration du niveau de liquidité d'origine.
+5. Sur M1, attendre un MSS puis un BOS distinct, tous deux dans le sens H4/M15.
+6. Entrer uniquement après la confirmation M1 complète.
 
-1. Identifier le dernier BOS ou MSS H4 pour déterminer le sens global.
-2. Repérer le dernier point de marché formé après ce BOS/MSS et avant le retracement.
-3. Repérer le point structurel à l'origine du BOS/MSS.
-4. Tracer Fibonacci entre ces points et distinguer Discount/Premium.
-5. Retenir les FVG situés dans la partie Fibonacci correspondant au sens du marché.
-6. Les zones H4 comprennent les FVG ainsi qualifiés et le niveau de liquidité à l'origine du BOS/MSS lorsqu'il est balayé puis réintégré.
+## Prix hors d'une zone H4
 
-## Contexte 1 — prix dans une zone H4
+1. Conserver la direction du dernier BOS/MSS H4.
+2. Sur M15, identifier le dernier BOS clôturé dans cette même direction et postérieur au dernier événement H4.
+3. Appliquer à cette structure M15 la même logique Fibonacci, FVG et liquidité d'origine.
+4. Attendre le retour du prix dans une zone M15 qualifiée ou le balayage/réintégration du niveau de liquidité d'origine.
+5. Sur M1, attendre un MSS puis un BOS distinct dans le sens H4/M15.
+6. Entrer uniquement après la confirmation M1 complète.
 
-1. Attendre que le prix soit dans une zone H4 qualifiée.
-2. Sur M15, attendre un MSS, ou un BOS qui intervient après un MSS, dans le sens H4.
-3. Refaire l'analyse structurelle et Fibonacci sur M15, avec la même logique que sur H4.
-4. Retenir les FVG M15 situés dans la bonne partie Fibonacci et le niveau de liquidité à l'origine du MSS/BOS M15 lorsqu'il est balayé puis réintégré.
-5. Après le retour dans une zone M15 ou le balayage/réintégration du niveau concerné, descendre en M1.
-6. Attendre un MSS M1 puis un BOS M1 distinct, dans le sens H4/M15.
-7. Entrer seulement après cette confirmation.
+## Gestion et fidélité
 
-## Contexte 2 — prix hors d'une zone H4
-
-1. Conserver le sens global déterminé en H4.
-2. Sur M15, identifier le dernier BOS dans ce même sens.
-3. Tracer Fibonacci sur la structure M15 et sélectionner les FVG du bon côté, ainsi que le niveau de liquidité à l'origine du BOS lorsqu'il est balayé puis réintégré.
-4. Attendre le retour du prix dans une zone M15 qualifiée.
-5. Descendre en M1 et attendre un MSS puis un BOS distinct dans le sens H4.
-6. Entrer seulement après cette confirmation.
-
-## Règles de fidélité du moteur
-
-- Les décisions structurelles sont prises à partir de bougies clôturées.
-- Le MSS et le BOS M1 doivent être deux événements distincts et ordonnés.
-- Aucun sweep M1 supplémentaire n'est exigé par cette configuration.
-- Aucun chemin H4/M15 opposé n'est autorisé.
-- Aucun filtre, délai maximal, seuil de distance ou règle de swing supplémentaire ne doit être ajouté sans validation explicite.
-- La gestion du risque et des positions existante reste séparée de la logique de détection des setups.
+- Le MSS et le BOS M1 sont deux événements distincts et ordonnés.
+- Aucun sweep M1 supplémentaire n'est exigé.
+- Aucun délai maximal, seuil de distance ou filtre structurel supplémentaire n'est ajouté.
+- Break-even à 1R.
+- Fermer 50 % à 2R.
+- Gérer le solde jusqu'à 3R ou la cible structurelle, selon la première atteinte; la cible structurelle doit être au minimum à 2R.
+- Arrêter les nouvelles entrées de la journée après trois stop-loss consécutifs.
+- La gestion des positions reste distincte de la détection des configurations.
