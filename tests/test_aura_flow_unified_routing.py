@@ -138,10 +138,10 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
         from engine.aura_flow_unified import _build_pois
 
         data = pd.DataFrame({
-            "time": pd.date_range("2025-01-01 00:00:00", periods=4, freq="15min"),
-            "high": [100.0, 101.0, 105.0, 110.0],
-            "low": [98.0, 99.0, 103.0, 102.0],
-            "close": [99.0, 100.0, 104.0, 103.0],
+            "time": pd.date_range("2025-01-01 00:00:00", periods=5, freq="15min"),
+            "high": [100.0, 101.0, 105.0, 110.0, 108.0],
+            "low": [98.0, 97.0, 103.0, 102.0, 104.0],
+            "close": [99.0, 100.0, 104.0, 108.0, 106.0],
         })
         event = {"position": 2, "type": "BOS", "direction": "BULLISH"}
         structure = {
@@ -165,12 +165,13 @@ class TestAuraFlowUnifiedRouting(unittest.TestCase):
             "engine.aura_flow_unified.detect_origin_sweep_reentry",
             return_value=None,
         ):
-            zones = _build_pois(data, "BULLISH", event, 15)
+            zones = _build_pois(data, "BULLISH", event, 15, swing_lookback=1)
         self.assertEqual(len(zones), 1)
         self.assertEqual(zones[0]["source"], "FVG")
         self.assertEqual(zones[0]["candle_position"], 2)
+        self.assertEqual(fvg_detector.call_args.args[2]["low"], 97.0)
         self.assertEqual(fvg_detector.call_args.args[2]["high"], 110.0)
-        self.assertEqual(fvg_detector.call_args.args[2]["equilibrium"], 104.0)
+        self.assertEqual(fvg_detector.call_args.args[2]["equilibrium"], 103.5)
 
 
 if __name__ == "__main__":
