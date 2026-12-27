@@ -14,12 +14,14 @@ class TestAuraPriceActionRules(unittest.TestCase):
     def test_bullish_bos_keeps_both_fibonacci_qualified_support_levels(self):
         frame = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=12, freq="4h"),
-            "open": [100.0] * 12,
+            "open": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
+                     100.0, 101.0, 100.0, 100.0, 100.0, 100.0],
             "high": [105.0, 106.0, 107.0, 108.0, 109.0, 110.0,
                      111.0, 112.0, 130.0, 128.0, 127.0, 126.0],
             "low": [98.0, 97.0, 96.0, 95.0, 94.0, 93.0,
                     90.0, 94.0, 100.0, 105.0, 108.0, 110.0],
-            "close": [100.0] * 12,
+            "close": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
+                      100.0, 99.0, 100.0, 100.0, 100.0, 100.0],
         })
         structure = pd.DataFrame({
             "bos": [None] * 8 + ["BULLISH"] + [None] * 3
@@ -40,8 +42,13 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertIsNotNone(setup)
         self.assertEqual(
             {zone["source"] for zone in setup["zones"]},
-            {"BROKEN_RESISTANCE", "BOS_ORIGIN_LOW"},
+            {"BROKEN_RESISTANCE", "BOS_ORIGIN_CANDLE"},
         )
+        origin_zone = next(
+            zone for zone in setup["zones"]
+            if zone["source"] == "BOS_ORIGIN_CANDLE"
+        )
+        self.assertEqual((origin_zone["bottom"], origin_zone["top"]), (94.0, 112.0))
         self.assertEqual(setup["fib_equilibrium"], 110.0)
 
     def test_later_opposite_bos_invalidates_old_h4_direction(self):
@@ -72,17 +79,19 @@ class TestAuraPriceActionRules(unittest.TestCase):
     def test_h4_zone_path_activates_after_either_qualified_h4_level_is_retested(self):
         h4 = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
-            "high": [110.0, 106.0, 112.0],
-            "low": [100.0, 104.0, 108.0],
-            "close": [108.0, 105.0, 110.0],
+            "high": [110.0, 106.0, 106.0],
+            "low": [100.0, 104.0, 104.0],
+            "close": [108.0, 105.0, 105.0],
         })
         setup = {
             "direction": "BULLISH",
             "bos_position": 0,
             "bos_time": pd.Timestamp("2025-01-01 00:00"),
             "zones": [
-                {"source": "BROKEN_RESISTANCE", "level": 105.0},
-                {"source": "BOS_ORIGIN_LOW", "level": 101.0},
+                {"source": "BROKEN_RESISTANCE", "level": 105.0,
+                 "bottom": 105.0, "top": 105.0},
+                {"source": "BOS_ORIGIN_CANDLE", "level": 101.0,
+                 "bottom": 100.0, "top": 102.0},
             ],
         }
         context = _select_h4_context(h4, setup)
@@ -98,22 +107,24 @@ class TestAuraPriceActionRules(unittest.TestCase):
     def test_h4_outside_zone_path_starts_after_latest_h4_bos_close(self):
         h4 = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
-            "high": [110.0, 104.0, 103.0],
-            "low": [100.0, 98.0, 97.0],
-            "close": [108.0, 102.0, 99.0],
+            "high": [110.0, 106.0, 103.0],
+            "low": [100.0, 104.0, 97.0],
+            "close": [108.0, 105.0, 99.0],
         })
         setup = {
             "direction": "BULLISH",
             "bos_position": 0,
             "bos_time": pd.Timestamp("2025-01-01 00:00"),
             "zones": [
-                {"source": "BROKEN_RESISTANCE", "level": 105.0},
-                {"source": "BOS_ORIGIN_LOW", "level": 95.0},
+                {"source": "BROKEN_RESISTANCE", "level": 105.0,
+                 "bottom": 105.0, "top": 105.0},
+                {"source": "BOS_ORIGIN_CANDLE", "level": 95.0,
+                 "bottom": 94.0, "top": 96.0},
             ],
         }
         context = _select_h4_context(h4, setup)
         self.assertEqual(context["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
-        self.assertIsNone(context["h4_touch"])
+        self.assertIsNotNone(context["h4_touch"])
         self.assertEqual(
             context["m15_start_time"], pd.Timestamp("2025-01-01 04:00")
         )
@@ -128,8 +139,10 @@ class TestAuraPriceActionRules(unittest.TestCase):
         setup = {
             "bos_position": 1,
             "zones": [
-                {"source": "BROKEN_RESISTANCE", "level": 105.0},
-                {"source": "BOS_ORIGIN_LOW", "level": 100.0},
+                {"source": "BROKEN_RESISTANCE", "level": 105.0,
+                 "bottom": 105.0, "top": 105.0},
+                {"source": "BOS_ORIGIN_CANDLE", "level": 100.0,
+                 "bottom": 99.0, "top": 101.0},
             ],
         }
         touch = _first_zone_touch(data, setup, 15)
