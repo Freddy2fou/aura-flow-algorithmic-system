@@ -139,8 +139,8 @@ class TradeManager:
 
     def open_trade(
         self, direction, entry, stop_loss, structural_target,
-        entry_time=None, entry_timing=None, diagnostics=None,
-        risk_amount_override=None, lots=None
+        entry_time=None, diagnostics=None, risk_amount_override=None,
+        lots=None, entry_timing=None
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
