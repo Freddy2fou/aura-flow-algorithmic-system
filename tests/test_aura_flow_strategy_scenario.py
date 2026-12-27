@@ -44,6 +44,21 @@ class TestStrategyScenarioIntegration(unittest.TestCase):
 
     @patch("engine.aura_flow_strategy.generate_signal")
     @patch("engine.aura_flow_strategy.evaluate_aura_flow_context")
+    def test_connector_preserves_full_available_timeframe_history(self, context, generate):
+        context.return_value = {"status": "WAIT_FOR_M15_ZONE_RETURN"}
+        large = {
+            "H4": pd.concat([self.h4] * 600, ignore_index=True),
+            "M15": pd.concat([self.m15] * 600, ignore_index=True),
+            "M1": pd.concat([self.m1] * 600, ignore_index=True),
+        }
+        generate_aura_flow_signal(0, self.history, large)
+        args = context.call_args.args
+        self.assertEqual(len(args[0]), 600)
+        self.assertEqual(len(args[1]), 600)
+        self.assertEqual(len(args[2]), 600)
+
+    @patch("engine.aura_flow_strategy.generate_signal")
+    @patch("engine.aura_flow_strategy.evaluate_aura_flow_context")
     def test_inside_zone_uses_one_h4_m15_direction(self, context, generate):
         context.return_value = {
             "status": "AURA_FLOW_ENTRY_READY",
