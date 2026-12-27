@@ -39,7 +39,7 @@ def prepare_m3(data):
 
 
 def advance_pending_breakout(pending, current_m3, history, decision_close):
-    """Wait for exactly two completed M3 candles after the breakout candle."""
+    """Enter at the close of the first completed M3 candle after breakout."""
     signal = pending.get("signal")
     if signal is None or current_m3 is None or current_m3.empty:
         return None
@@ -64,7 +64,7 @@ def advance_pending_breakout(pending, current_m3, history, decision_close):
         pending["signal"] = None
         pending["elapsed_m3_closes"] = 0
         return None
-    if pending["elapsed_m3_closes"] < 2:
+    if pending["elapsed_m3_closes"] < 1:
         return None
     entry_price = float(history.iloc[-1]["close"])
     valid_side = entry_price > stop if direction == "BUY" else entry_price < stop
@@ -79,7 +79,7 @@ def advance_pending_breakout(pending, current_m3, history, decision_close):
     }
     confirmed["entry_price"] = entry_price
     confirmed["entry_time"] = pd.to_datetime(decision_close).isoformat()
-    confirmed["entry_timing"] = "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+    confirmed["entry_timing"] = "IMMEDIATELY_FOLLOWING_M3_CLOSE"
     confirmed["structural_target"] = (
         entry_price + 3.0 * risk
         if direction == "BUY"
@@ -87,7 +87,7 @@ def advance_pending_breakout(pending, current_m3, history, decision_close):
     )
     confirmed["diagnostics"] = dict(confirmed.get("diagnostics") or {})
     confirmed["diagnostics"]["m3_entry_timing"] = (
-        "BREAKOUT_CLOSE_PLUS_TWO_COMPLETED_M3_CANDLES"
+        "BREAKOUT_CLOSE_PLUS_ONE_COMPLETED_M3_CANDLE"
     )
     pending["signal"] = None
     pending["elapsed_m3_closes"] = 0
