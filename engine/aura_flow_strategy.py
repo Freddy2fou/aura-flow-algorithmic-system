@@ -193,7 +193,7 @@ def generate_aura_flow_signal(index, history, timeframes):
                 "setup_details": routed.get("m15_setup"),
                 "h4_reaction": routed.get("reaction"),
                 "price_in_h4_zone": True,
-                "m1_confirmation": "LIQUIDITY_SWEEP_THEN_MSS_THEN_BOS",
+                "m1_confirmation": "MSS_THEN_DISTINCT_BOS",
             },
         }
 
