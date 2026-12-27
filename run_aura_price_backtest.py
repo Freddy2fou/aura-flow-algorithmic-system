@@ -158,7 +158,7 @@ def run_price_action_backtest(data, hfm_account_type=None, ledger_path=None):
         pd.DataFrame(results["trades"]).to_csv(ledger_path, index=False)
         print(f"Journal AURA PRICE ACTION : {ledger_path}")
     print("\n========== AURA PRICE ACTION ==========")
-    print_backtest_report(results)
+    print_backtest_report(results, strategy_name="AURA PRICE ACTION")
     return results
 
 
