@@ -5,7 +5,10 @@ inside a qualified H4 zone, or outside it. Both use M15 POIs and M1 MSS->BOS.
 """
 import pandas as pd
 
-from engine.aura_flow_unified import evaluate_aura_flow_context
+from engine.aura_flow_unified import (
+    evaluate_aura_flow_context,
+    reset_aura_flow_cache,
+)
 from engine.signal_engine import generate_signal
 
 
@@ -15,8 +18,8 @@ M1_LOOKBACK = 500
 
 
 def reset_strategy_cache():
-    """Compatibility hook retained for the backtest runner; no cache is used."""
-    return None
+    """Clear cached H4/M15 structure and POIs between independent backtests."""
+    reset_aura_flow_cache()
 
 
 def generate_aura_flow_signal(index, history, timeframes):
