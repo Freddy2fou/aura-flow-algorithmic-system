@@ -5,7 +5,7 @@ import pandas as pd
 
 from engine.aura_price_action import (
     _first_zone_touch, _last_bos_setup, _select_h4_context,
-    reset_aura_price_action_cache,
+    reset_aura_price_action_cache, detect_m3_wedge_breakout,
 )
 from engine.backtest_runner import run_backtest
 from run_aura_price_backtest import advance_pending_breakout
@@ -307,6 +307,60 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(structure_detector.call_count, 1)
         self.assertEqual(swing_detector.call_count, 1)
         reset_aura_price_action_cache()
+
+
+    def test_m3_bullish_wedge_accepts_two_confirmed_highs_and_two_lows(self):
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=30, freq="3min"),
+            "open": [90.0] * 30,
+            "high": [95.0] * 30,
+            "low": [80.0] * 30,
+            "close": [90.0] * 30,
+        })
+        frame.loc[10, "high"] = 110.0
+        frame.loc[20, "high"] = 100.0
+        frame.loc[10, "low"] = 90.0
+        frame.loc[20, "low"] = 85.0
+        frame.loc[28, "close"] = 90.0
+        frame.loc[29, ["open", "close"]] = [91.0, 92.0]
+        frame.loc[29, "high"] = 93.0
+        frame.loc[29, "low"] = 90.0
+
+        swing_data = pd.DataFrame({
+            "swing_high": [False] * 30,
+            "swing_low": [False] * 30,
+        })
+        swing_data.loc[[10, 20], "swing_high"] = True
+        swing_data.loc[[10, 20], "swing_low"] = True
+
+        with patch(
+            "engine.aura_price_action.detect_swings",
+            return_value=swing_data,
+        ):
+            wedge = detect_m3_wedge_breakout(frame, "BULLISH")
+
+        self.assertIsNotNone(wedge)
+        self.assertEqual(wedge["wedge_type"], "DESCENDING")
+        self.assertAlmostEqual(wedge["upper_line"], 91.0)
+        self.assertAlmostEqual(wedge["lower_line"], 80.5)
+
+    def test_m3_wedge_rejects_fewer_than_two_highs_or_two_lows(self):
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=30, freq="3min"),
+            "open": [90.0] * 30, "high": [95.0] * 30,
+            "low": [80.0] * 30, "close": [90.0] * 30,
+        })
+        swing_data = pd.DataFrame({
+            "swing_high": [False] * 30,
+            "swing_low": [False] * 30,
+        })
+        swing_data.loc[10, "swing_high"] = True
+        swing_data.loc[[10, 20], "swing_low"] = True
+        with patch(
+            "engine.aura_price_action.detect_swings",
+            return_value=swing_data,
+        ):
+            self.assertIsNone(detect_m3_wedge_breakout(frame, "BULLISH"))
 
 
 if __name__ == "__main__":
