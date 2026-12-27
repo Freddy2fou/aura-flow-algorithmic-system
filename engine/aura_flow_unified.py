@@ -311,6 +311,8 @@ def evaluate_aura_flow_context(
         h4.iloc[h4_event["position"]]["close_time"]
     )
 
+    m15_poi_data = m15
+
     if inside_h4:
         # Inside H4 zone: require the complete M15 sequence in order:
         # liquidity sweep first, then an aligned MSS (or a BOS preceded by
@@ -342,12 +344,16 @@ def evaluate_aura_flow_context(
                 "m15_sweep": m15_sweep,
             }
 
+        # Detect structure on the full closed M15 history so the detector
+        # retains the trend that existed before the H4-zone reaction.
         m15_structure = detect_market_structure(
-            m15_context, left=swing_lookback, right=swing_lookback
+            m15, left=swing_lookback, right=swing_lookback
         )
-        sweep_position = int(m15_sweep["sweep_position"])
+        sweep_close = pd.to_datetime(m15_sweep["sweep_close_time"])
         post_sweep_events = []
-        for pos in range(sweep_position + 1, len(m15_structure)):
+        for pos in range(len(m15_structure)):
+            if pd.to_datetime(m15.iloc[pos]["close_time"]) <= sweep_close:
+                continue
             for key in ("mss", "bos"):
                 value = m15_structure.iloc[pos][key]
                 if value in VALID_DIRECTIONS:
@@ -415,11 +421,19 @@ def evaluate_aura_flow_context(
                 "direction": direction,
                 "price_in_h4_zone": False,
             }
+        # Keep full M15 history for trend classification, but only accept
+        # a BOS whose candle closed after the latest H4 BOS/MSS.
         m15_event, _ = _latest_event(
-            m15_context, direction=direction,
+            m15, direction=direction,
             swing_lookback=swing_lookback,
         )
-        if m15_event is None or m15_event["type"] != "BOS":
+        if (
+            m15_event is None
+            or m15_event["type"] != "BOS"
+            or pd.to_datetime(
+                m15.iloc[m15_event["position"]]["close_time"]
+            ) <= h4_event_close
+        ):
             return {
                 "status": "WAIT_FOR_ALIGNED_M15_BOS",
                 "direction": direction,
@@ -427,7 +441,7 @@ def evaluate_aura_flow_context(
             }
 
     m15_pois = _build_pois(
-        m15_context, direction, m15_event, 15, swing_lookback
+        m15_poi_data, direction, m15_event, 15, swing_lookback
     )
     m15_poi = _select_touching_poi(m15, m15_pois, current_price)
     if m15_poi is None:
