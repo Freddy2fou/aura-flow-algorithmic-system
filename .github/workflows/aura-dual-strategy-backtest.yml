@@ -1,5 +1,5 @@
 name: AURA DUAL STRATEGY — FLOW + PRICE ACTION
-run-name: AURA dual-strategy verification
+run-name: AURA strategy fidelity backtests
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,8 +33,6 @@ jobs:
     env:
       AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
       AURA_FLOW_INITIAL_BALANCE: "100000"
-      AURA_DUAL_RESULTS_DIR: results
-      AURA_FLOW_LEDGER_PATH: results/aura_flow_trade_ledger.csv
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,13 +44,14 @@ jobs:
           pip install -r requirements.txt
       - name: Run complete automated tests
         run: python -m unittest discover -s tests -v
+
       - name: Download common XAUUSD M1 bid history 2020-2024 UTC
         run: |
           npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv --retries 3 --cache
           test -f download/xauusd-m1-bid-2020-01-01-2025-01-01.csv
-      - name: Normalize and validate common dataset
+      - name: Normalize and validate 2020-2024 dataset
         run: |
-          mkdir -p download results
+          mkdir -p download results/2020-2024
           python - <<'PY'
           from pathlib import Path
           import pandas as pd
@@ -72,17 +71,53 @@ jobs:
               raise SystemExit(str(result))
           target = Path("download/xauusd-m1-2020-2024-engine-clock.csv")
           data.to_csv(target, index=False)
-          print({"rows": len(data), "first": str(engine_time.iloc[0]),
-                 "last": str(engine_time.iloc[-1]), "validation": result})
+          print({"period": "2020-2024", "rows": len(data),
+                 "first": str(engine_time.iloc[0]), "last": str(engine_time.iloc[-1]),
+                 "validation": result})
           PY
-      - name: Run both strategies independently on identical history
+      - name: Backtest AURA FLOW and both PRICE ACTION timings for 2020-2024
         run: |
-          python -u run_aura_dual_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv 2>&1 | tee results/aura_dual_strategy_run.log
-      - name: Upload both strategy ledgers, summary and logs
+          AURA_DUAL_RESULTS_DIR=results/2020-2024 python -u run_aura_dual_backtest.py download/xauusd-m1-2020-2024-engine-clock.csv 2>&1 | tee results/2020-2024/aura_dual_strategy_run.log
+
+      - name: Download common XAUUSD M1 bid history 2025 UTC
+        run: |
+          npx --yes dukascopy-node -i xauusd -from 2025-01-01 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
+          test -f download/xauusd-m1-bid-2025-01-01-2026-01-01.csv
+      - name: Normalize and validate 2025 dataset
+        run: |
+          mkdir -p download results/2025
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+          from engine.data_validation import validate_market_data
+          source = Path("download/xauusd-m1-bid-2025-01-01-2026-01-01.csv")
+          raw = pd.read_csv(source)
+          utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
+          if utc.isna().any():
+              raise SystemExit("Invalid UTC timestamps")
+          engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
+          data = pd.DataFrame({
+              "time": engine_time, "open": raw["open"], "high": raw["high"],
+              "low": raw["low"], "close": raw["close"]
+          })
+          result = validate_market_data(data)
+          if not result["valid"]:
+              raise SystemExit(str(result))
+          target = Path("download/xauusd-m1-2025-engine-clock.csv")
+          data.to_csv(target, index=False)
+          print({"period": "2025", "rows": len(data),
+                 "first": str(engine_time.iloc[0]), "last": str(engine_time.iloc[-1]),
+                 "validation": result})
+          PY
+      - name: Backtest AURA FLOW and both PRICE ACTION timings for 2025
+        run: |
+          AURA_DUAL_RESULTS_DIR=results/2025 python -u run_aura_dual_backtest.py download/xauusd-m1-2025-engine-clock.csv 2>&1 | tee results/2025/aura_dual_strategy_run.log
+
+      - name: Upload ledgers, summaries and logs for both periods
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-dual-strategy-xauusd-2020-2024
+          name: aura-strategy-fidelity-xauusd-2020-2025
           path: results/
           if-no-files-found: warn
           retention-days: 30
