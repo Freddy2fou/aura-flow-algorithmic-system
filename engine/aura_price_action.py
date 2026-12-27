@@ -108,6 +108,31 @@ def _last_bos_setup(data, direction, left=2, right=2):
     }
 
 
+def _select_h4_context(h4_data, h4_setup):
+    """Resolve the two valid H4/M15-aligned contexts from completed H4 candles.
+
+    A retest of either Fibonacci-qualified H4 level activates the in-zone path.
+    If neither level has been retested after the latest H4 BOS, use the
+    outside-H4-zone path and begin looking for aligned M15 BOS after that BOS.
+    """
+    h4_touch = _first_zone_touch(h4_data, h4_setup, 240)
+    if h4_touch is not None:
+        return {
+            "path": "H4_M15_ALIGNED_INSIDE_H4_ZONE",
+            "m15_start_time": h4_touch["close_time"],
+            "h4_touch": h4_touch,
+        }
+
+    h4_bos_close = (
+        pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
+    )
+    return {
+        "path": "H4_M15_ALIGNED_OUTSIDE_H4_ZONE",
+        "m15_start_time": h4_bos_close,
+        "h4_touch": None,
+    }
+
+
 def _first_zone_touch(data, setup, timeframe_minutes):
     if setup is None or not setup["zones"]:
         return None
@@ -224,20 +249,12 @@ def generate_aura_price_action_signal(timeframes, current_time):
     h4_setup = max(candidates, key=lambda item: pd.to_datetime(item["bos_time"]))
     direction = h4_setup["direction"]
 
-    h4_touch = _first_zone_touch(h4, h4_setup, 240)
-    if h4_touch is not None:
-        m15_after_h4 = m15[
-            pd.to_datetime(m15["time"]) >= h4_touch["close_time"]
-        ].reset_index(drop=True)
-        path = "H4_ZONE_M15_CONFIRMATION"
-    else:
-        h4_bos_close = (
-            pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
-        )
-        m15_after_h4 = m15[
-            pd.to_datetime(m15["time"]) >= h4_bos_close
-        ].reset_index(drop=True)
-        path = "M15_SETUP_OUTSIDE_H4_ZONE"
+    h4_context = _select_h4_context(h4, h4_setup)
+    h4_touch = h4_context["h4_touch"]
+    m15_after_h4 = m15[
+        pd.to_datetime(m15["time"]) >= h4_context["m15_start_time"]
+    ].reset_index(drop=True)
+    path = h4_context["path"]
 
     m15_setup = _last_bos_setup(m15_after_h4, direction)
     if m15_setup is None:
@@ -281,6 +298,10 @@ def generate_aura_price_action_signal(timeframes, current_time):
             "h4_bias": direction,
             "m15_direction": direction,
             "path": path,
+            "h4_context": (
+                "INSIDE_H4_ZONE" if h4_touch is not None
+                else "OUTSIDE_H4_ZONE"
+            ),
             "h4_bos_time": str(h4_setup["bos_time"]),
             "h4_fibonacci_equilibrium": h4_setup["fib_equilibrium"],
             "h4_qualified_zones": h4_setup["zones"],
