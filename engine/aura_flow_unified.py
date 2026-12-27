@@ -16,6 +16,7 @@ from engine.aura_flow_structure import (
     detect_origin_sweep_reentry,
 )
 from engine.market_structure import detect_market_structure
+from engine.swings import detect_swings
 from engine.structure_sequence import validate_mss_bos_sequence
 
 
@@ -160,29 +161,49 @@ def _build_pois(data, direction, event, minutes, swing_lookback=2):
     if structure.get("direction") != direction:
         return []
 
-    # Keep the origin and broken swing anchored to the event, but let the
-    # post-break extreme develop through all closed candles available now.
+    # Use the latest confirmed structural point before the break as origin,
+    # and the latest confirmed point after the break as the retracement anchor.
+    # These are the two points described in the official strategy.
     frame = data.reset_index(drop=True)
-    post_break = frame.iloc[event["position"]:]
-    if post_break.empty:
-        return []
+    swings = detect_swings(
+        frame, left=swing_lookback, right=swing_lookback
+    )
     if direction == "BULLISH":
-        extreme_position = event["position"] + int(
-            post_break["high"].to_numpy().argmax()
-        )
-        extreme_price = float(frame.iloc[extreme_position]["high"])
-        fib_low = float(structure["origin_level"])
-        fib_high = extreme_price
+        origin_candidates = [
+            pos for pos in range(event["position"])
+            if bool(swings.iloc[pos]["swing_low"])
+        ]
+        extreme_candidates = [
+            pos for pos in range(event["position"], len(frame))
+            if bool(swings.iloc[pos]["swing_high"])
+        ]
+        origin_column, extreme_column = "low", "high"
     else:
-        extreme_position = event["position"] + int(
-            post_break["low"].to_numpy().argmin()
-        )
-        extreme_price = float(frame.iloc[extreme_position]["low"])
-        fib_low = extreme_price
-        fib_high = float(structure["origin_level"])
+        origin_candidates = [
+            pos for pos in range(event["position"])
+            if bool(swings.iloc[pos]["swing_high"])
+        ]
+        extreme_candidates = [
+            pos for pos in range(event["position"], len(frame))
+            if bool(swings.iloc[pos]["swing_low"])
+        ]
+        origin_column, extreme_column = "high", "low"
+
+    if not origin_candidates or not extreme_candidates:
+        return []
+    origin_position = origin_candidates[-1]
+    extreme_position = extreme_candidates[-1]
+    origin_price = float(frame.iloc[origin_position][origin_column])
+    extreme_price = float(frame.iloc[extreme_position][extreme_column])
+    if direction == "BULLISH":
+        fib_low, fib_high = origin_price, extreme_price
+    else:
+        fib_low, fib_high = extreme_price, origin_price
     if fib_high <= fib_low:
         return []
     equilibrium = (fib_low + fib_high) / 2.0
+    structure["origin_position"] = origin_position
+    structure["origin_level"] = origin_price
     structure["extreme_position"] = extreme_position
     structure["extreme_level"] = extreme_price
     structure["fibonacci"] = {
