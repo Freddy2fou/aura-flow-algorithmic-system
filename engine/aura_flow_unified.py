@@ -312,8 +312,9 @@ def evaluate_aura_flow_context(
     )
 
     if inside_h4:
-        # The M15 sequence starts only after the H4 zone retest has closed.
-        # This also prevents a pre-retest MSS from qualifying a later BOS.
+        # Inside H4 zone: require the complete M15 sequence in order:
+        # liquidity sweep first, then an aligned MSS (or a BOS preceded by
+        # an aligned MSS after that sweep). No direct-sweep entry is allowed.
         m15_context = m15[
             m15["close_time"] > pd.to_datetime(h4_poi["touch_close_time"])
         ].reset_index(drop=True)
@@ -325,80 +326,84 @@ def evaluate_aura_flow_context(
                 "h4_zone": h4_poi,
             }
 
-        # Official inside-zone scenario 1: M15 liquidity sweep/re-entry,
-        # followed by a distinct M1 MSS then BOS. This path does not require
-        # an M15 MSS/BOS before the sweep.
-        direct_sweep = detect_m15_direct_sweep(
+        m15_sweep = detect_m15_direct_sweep(
             m15_context,
             direction,
             h4_reaction_confirmed=True,
             after_time=h4_poi["touch_close_time"],
             swing_lookback=swing_lookback,
         )
-        if direct_sweep.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
-            sweep_close = pd.to_datetime(direct_sweep["sweep_close_time"])
-            m1_after_sweep = m1[
-                m1["close_time"] > sweep_close
-            ].copy()
-            if (
-                not all(col in m1_after_sweep.columns for col in ("mss", "bos"))
-                or not validate_mss_bos_sequence(m1_after_sweep, direction)
-            ):
-                return {
-                    "status": "WAIT_FOR_M1_MSS_THEN_BOS",
-                    "direction": direction,
-                    "price_in_h4_zone": True,
-                    "h4_zone": h4_poi,
-                    "m15_sweep": direct_sweep,
-                    "scenario": "H4_M15_ALIGNED_INSIDE_ZONE_M15_SWEEP_M1",
-                }
-            sweep_zone = {
-                "source": "M15_DIRECT_LIQUIDITY_SWEEP",
-                "bottom": min(
-                    float(direct_sweep["swept_level"]),
-                    float(m15_context.iloc[int(direct_sweep["sweep_position"])]["low"]),
-                ),
-                "top": max(
-                    float(direct_sweep["swept_level"]),
-                    float(m15_context.iloc[int(direct_sweep["sweep_position"])]["high"]),
-                ),
-                "touch_close_time": sweep_close,
-                "sweep": direct_sweep,
-            }
+        if m15_sweep.get("status") != "M15_DIRECT_SWEEP_CONFIRMED":
             return {
-                "status": "AURA_FLOW_ENTRY_READY",
+                "status": "WAIT_FOR_M15_LIQUIDITY_SWEEP",
                 "direction": direction,
                 "price_in_h4_zone": True,
-                "h4_structure": h4_event,
                 "h4_zone": h4_poi,
-                "m15_structure": direct_sweep,
-                "m15_zone": sweep_zone,
-                "m1_sequence": m1_after_sweep,
-                "scenario": "H4_M15_ALIGNED_INSIDE_ZONE_M15_SWEEP_M1",
+                "m15_sweep": m15_sweep,
             }
 
-        # Inside H4 zone: second scenario — M15 MSS, or BOS preceded by an MSS
-        # in the same direction, both formed after the H4 zone retest.
-        m15_event, m15_structure = _latest_event(
-            m15_context, direction=direction, swing_lookback=swing_lookback
+        m15_structure = detect_market_structure(
+            m15_context, left=swing_lookback, right=swing_lookback
         )
-        if m15_event is None:
+        sweep_position = int(m15_sweep["sweep_position"])
+        post_sweep_events = []
+        for pos in range(sweep_position + 1, len(m15_structure)):
+            for key in ("mss", "bos"):
+                value = m15_structure.iloc[pos][key]
+                if value in VALID_DIRECTIONS:
+                    post_sweep_events.append({
+                        "position": pos,
+                        "type": key.upper(),
+                        "direction": value,
+                    })
+
+        if not post_sweep_events:
             return {
-                "status": "WAIT_FOR_M15_MSS_OR_BOS_AFTER_MSS",
+                "status": "WAIT_FOR_M15_MSS_AFTER_SWEEP",
                 "direction": direction,
                 "price_in_h4_zone": True,
                 "h4_zone": h4_poi,
+                "m15_sweep": m15_sweep,
             }
-        if m15_event["type"] == "BOS":
-            prior_mss = m15_structure.iloc[:m15_event["position"]]["mss"]
-            if not (prior_mss == direction).any():
+
+        latest_m15_event = post_sweep_events[-1]
+        if latest_m15_event["direction"] != direction:
+            return {
+                "status": "WAIT_FOR_M15_MSS_AFTER_SWEEP",
+                "direction": direction,
+                "price_in_h4_zone": True,
+                "h4_zone": h4_poi,
+                "m15_sweep": m15_sweep,
+                "m15_event": latest_m15_event,
+            }
+
+        if latest_m15_event["type"] == "BOS":
+            prior_aligned_mss = any(
+                event["type"] == "MSS"
+                and event["direction"] == direction
+                and event["position"] < latest_m15_event["position"]
+                for event in post_sweep_events
+            )
+            if not prior_aligned_mss:
                 return {
-                    "status": "WAIT_FOR_M15_MSS_OR_BOS_AFTER_MSS",
+                    "status": "WAIT_FOR_M15_MSS_AFTER_SWEEP",
                     "direction": direction,
                     "price_in_h4_zone": True,
                     "h4_zone": h4_poi,
+                    "m15_sweep": m15_sweep,
+                    "m15_event": latest_m15_event,
                 }
-    else:
+        elif latest_m15_event["type"] != "MSS":
+            return {
+                "status": "WAIT_FOR_M15_MSS_AFTER_SWEEP",
+                "direction": direction,
+                "price_in_h4_zone": True,
+                "h4_zone": h4_poi,
+                "m15_sweep": m15_sweep,
+            }
+
+        m15_event = latest_m15_event
+        else:
         # Outside H4 zone: only M15 BOS candles closed after the latest H4
         # BOS/MSS may qualify. H4 remains the sole directional authority.
         m15_context = m15[
@@ -411,10 +416,10 @@ def evaluate_aura_flow_context(
                 "price_in_h4_zone": False,
             }
         m15_event, _ = _latest_event(
-            m15_context, direction=direction, event_type="BOS",
+            m15_context, direction=direction,
             swing_lookback=swing_lookback,
         )
-        if m15_event is None:
+        if m15_event is None or m15_event["type"] != "BOS":
             return {
                 "status": "WAIT_FOR_ALIGNED_M15_BOS",
                 "direction": direction,
@@ -435,7 +440,7 @@ def evaluate_aura_flow_context(
             "m15_zones": m15_pois,
         }
 
-    # M1 must show a distinct MSS then BOS after the M15 POI return/sweep.
+    # Both contexts require a distinct M1 MSS then BOS after the M15 POI return.
     m1_structured = m1
     if not all(col in m1_structured.columns for col in ("mss", "bos")):
         m1_structured = detect_market_structure(
@@ -468,7 +473,8 @@ def evaluate_aura_flow_context(
         "h4_structure": h4_event,
         "h4_zone": h4_poi,
         "m15_structure": m15_event,
+        "m15_sweep": m15_sweep if inside_h4 else None,
         "m15_zone": m15_poi,
         "m1_sequence": m1_after,
-        "scenario": "H4_M15_ALIGNED_IN_ZONE" if inside_h4 else "H4_M15_ALIGNED_OUTSIDE_ZONE",
+        "scenario": "H4_M15_ALIGNED_INSIDE_ZONE" if inside_h4 else "H4_M15_ALIGNED_OUTSIDE_ZONE",
     }
