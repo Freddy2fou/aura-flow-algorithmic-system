@@ -287,7 +287,8 @@ def _line_value(x, y, at_x):
 def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     if direction not in ("BULLISH", "BEARISH") or len(data) < 5:
         return None
-    frame = data.reset_index(drop=True).copy()
+    # The wedge detector evaluates a bounded local M3 formation window.
+    frame = data.tail(60).reset_index(drop=True).copy()
     swings = detect_swings(frame, left=2, right=2)
     highs = np.flatnonzero(swings["swing_high"].to_numpy())
     lows = np.flatnonzero(swings["swing_low"].to_numpy())
@@ -313,6 +314,8 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     lower_intercept = np.polyfit(xl, yl, 1)[1]
     apex = (upper_intercept - lower_intercept) / (lower_slope - upper_slope)
     if not np.isfinite(apex) or apex <= len(frame) - 1:
+        return None
+    if apex - (len(frame) - 1) > 60:
         return None
 
     candle = frame.iloc[-1]
