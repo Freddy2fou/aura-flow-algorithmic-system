@@ -39,25 +39,38 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
     for pos in range(len(structure)):
         for key in ("mss", "bos"):
             value = structure.iloc[pos][key]
-            if value not in VALID_DIRECTIONS:
-                continue
-            if direction is not None and value != direction:
-                continue
-            if event_type is not None and key.upper() != event_type:
-                continue
-            events.append({
-                "position": pos,
-                "type": key.upper(),
-                "direction": value,
-            })
+            if value in VALID_DIRECTIONS:
+                events.append({
+                    "position": pos,
+                    "type": key.upper(),
+                    "direction": value,
+                })
     if not events:
         return None, structure
-    latest = events[-1]
-    if direction is not None and latest["direction"] != direction:
+
+    # A later opposite structural event invalidates the previous alignment.
+    latest_overall = events[-1]
+    if direction is not None and latest_overall["direction"] != direction:
         return None, structure
-    if event_type is not None and latest["type"] != event_type:
+
+    candidates = events
+    if event_type is not None:
+        candidates = [event for event in events if event["type"] == event_type]
+    if direction is not None:
+        candidates = [
+            event for event in candidates
+            if event["direction"] == direction
+        ]
+    if not candidates:
         return None, structure
-    return latest, structure
+    selected = candidates[-1]
+    if any(
+        event["position"] > selected["position"]
+        and event["direction"] != selected["direction"]
+        for event in events
+    ):
+        return None, structure
+    return selected, structure
 
 
 def _fvg_retests(data, zones, minutes, after_position=None):
@@ -89,7 +102,6 @@ def _fvg_retests(data, zones, minutes, after_position=None):
 def _build_pois(data, direction, event, minutes, swing_lookback=2):
     if event is None:
         return []
-    post_event = data.reset_index(drop=True).iloc[event["position"] + 1:].copy()
     # FVGs are qualified against the Fibonacci range anchored by the structure.
     structure = detect_latest_bos_mss(
         data.reset_index(drop=True).iloc[:event["position"] + 1],
