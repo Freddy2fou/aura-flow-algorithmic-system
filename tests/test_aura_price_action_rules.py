@@ -183,7 +183,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             pd.Timestamp("2025-01-01 01:00:00"),
         )
 
-    def test_entry_waits_for_two_full_m3_closes_after_breakout(self):
+    def test_entry_is_at_first_m3_close_after_breakout(self):
         pending = {
             "signal": {
                 "signal": "BUY",
@@ -195,31 +195,21 @@ class TestAuraPriceActionRules(unittest.TestCase):
             },
             "elapsed_m3_closes": 0,
         }
-        first = pd.DataFrame([{
+        following_candle = pd.DataFrame([{
             "time": pd.Timestamp("2025-01-01 00:03"),
             "high": 102.0, "low": 100.0, "close": 102.0,
         }])
-        second = pd.DataFrame([{
-            "time": pd.Timestamp("2025-01-01 00:06"),
-            "high": 104.0, "low": 101.0, "close": 103.0,
-        }])
-        first_history = pd.DataFrame([{"close": 102.0}])
-        second_history = pd.DataFrame([{"close": 103.0}])
+        history = pd.DataFrame([{"close": 102.0}])
 
-        result_one = advance_pending_breakout(
-            pending, first, first_history, pd.Timestamp("2025-01-01 00:06")
+        result = advance_pending_breakout(
+            pending, following_candle, history,
+            pd.Timestamp("2025-01-01 00:06")
         )
-        self.assertIsNone(result_one)
-        self.assertEqual(pending["elapsed_m3_closes"], 1)
-
-        result_two = advance_pending_breakout(
-            pending, second, second_history, pd.Timestamp("2025-01-01 00:09")
-        )
-        self.assertEqual(result_two["entry_price"], 103.0)
+        self.assertEqual(result["entry_price"], 102.0)
         self.assertEqual(
-            result_two["entry_timing"], "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+            result["entry_timing"], "IMMEDIATELY_FOLLOWING_M3_CLOSE"
         )
-        self.assertEqual(result_two["structural_target"], 115.0)
+        self.assertEqual(result["structural_target"], 111.0)
         self.assertIsNone(pending["signal"])
 
     def test_pending_entry_is_cancelled_if_stop_is_hit_before_entry(self):
@@ -244,7 +234,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertIsNone(pending["signal"])
         self.assertEqual(pending["elapsed_m3_closes"], 0)
 
-    def test_runner_uses_explicit_second_m3_close_price_and_time(self):
+    def test_runner_uses_immediately_following_m3_close_price_and_time(self):
         data = pd.DataFrame([
             {"time": "2025-01-01 00:02", "open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
             {"time": "2025-01-01 00:03", "open": 101.0, "high": 101.2, "low": 100.8, "close": 101.0},
@@ -257,7 +247,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
                     "signal": "BUY",
                     "entry_price": 100.5,
                     "entry_time": "2025-01-01T00:03:00",
-                    "entry_timing": "SECOND_M3_CLOSE_AFTER_BREAKOUT",
+                    "entry_timing": "IMMEDIATELY_FOLLOWING_M3_CLOSE",
                     "stop_loss": 99.5,
                     "structural_target": 103.5,
                 }
