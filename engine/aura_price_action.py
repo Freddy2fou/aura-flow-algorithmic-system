@@ -143,7 +143,7 @@ def _last_bos_setup(data, direction, left=2, right=2):
     }
 
 
-def _select_h4_context(h4_data, h4_setup):
+def _select_h4_context(h4_data, h4_setup, current_price=None):
     """Classify current H4 location, including a retest followed by a full exit.
 
     Origin-candle zones span the full high-low range. The context is INSIDE
@@ -152,10 +152,14 @@ def _select_h4_context(h4_data, h4_setup):
     frame = h4_data.reset_index(drop=True).copy()
     frame["time"] = pd.to_datetime(frame["time"])
     h4_touch = _first_zone_touch(frame, h4_setup, 240)
-    latest_close = float(frame.iloc[-1]["close"])
+    reference_price = (
+        float(current_price)
+        if current_price is not None
+        else float(frame.iloc[-1]["close"])
+    )
     active_zones = [
         zone for zone in h4_setup["zones"]
-        if float(zone["bottom"]) <= latest_close <= float(zone["top"])
+        if float(zone["bottom"]) <= reference_price <= float(zone["top"])
     ]
     h4_bos_close = (
         pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
@@ -294,7 +298,11 @@ def generate_aura_price_action_signal(timeframes, current_time):
     h4_setup = max(candidates, key=lambda item: pd.to_datetime(item["bos_time"]))
     direction = h4_setup["direction"]
 
-    h4_context = _select_h4_context(h4, h4_setup)
+    # H4 zones are structural, but inside/outside is determined by the
+    # latest completed M3 close, not by a potentially stale H4 close.
+    h4_context = _select_h4_context(
+        h4, h4_setup, current_price=float(m3.iloc[-1]["close"])
+    )
     h4_touch = h4_context["h4_touch"]
     m15_after_h4 = m15[
         pd.to_datetime(m15["time"]) >= h4_context["m15_start_time"]
