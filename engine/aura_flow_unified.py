@@ -402,12 +402,11 @@ def evaluate_aura_flow_context(
         # Keep full M15 history for trend classification, but only accept
         # a BOS whose candle closed after the latest H4 BOS/MSS.
         m15_event, _ = _latest_event(
-            m15, direction=direction,
+            m15, direction=direction, event_type="BOS",
             swing_lookback=swing_lookback,
         )
         if (
             m15_event is None
-            or m15_event["type"] != "BOS"
             or pd.to_datetime(
                 m15.iloc[m15_event["position"]]["close_time"]
             ) <= h4_event_close
