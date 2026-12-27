@@ -87,7 +87,14 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
         broken_pos = int(broken_positions[-1])
         origin_pos = int(origin_positions[-1])
         broken_level = float(frame.iloc[broken_pos]["high"])
-        impulse_extreme = float(frame.iloc[bos_pos:]["high"].max())
+        post_bos_extremes = (
+            np.flatnonzero(swings["swing_high"].to_numpy()[bos_pos + 1:])
+            + bos_pos + 1
+        )
+        if not len(post_bos_extremes):
+            return None
+        impulse_extreme_pos = int(post_bos_extremes[-1])
+        impulse_extreme = float(frame.iloc[impulse_extreme_pos]["high"])
         fib_equilibrium = (
             float(frame.iloc[origin_pos]["low"]) + impulse_extreme
         ) / 2.0
@@ -132,7 +139,14 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
         broken_pos = int(broken_positions[-1])
         origin_pos = int(origin_positions[-1])
         broken_level = float(frame.iloc[broken_pos]["low"])
-        impulse_extreme = float(frame.iloc[bos_pos:]["low"].min())
+        post_bos_extremes = (
+            np.flatnonzero(swings["swing_low"].to_numpy()[bos_pos + 1:])
+            + bos_pos + 1
+        )
+        if not len(post_bos_extremes):
+            return None
+        impulse_extreme_pos = int(post_bos_extremes[-1])
+        impulse_extreme = float(frame.iloc[impulse_extreme_pos]["low"])
         fib_equilibrium = (
             float(frame.iloc[origin_pos]["high"]) + impulse_extreme
         ) / 2.0
@@ -186,6 +200,8 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
         "bos_time": frame.iloc[bos_pos]["time"],
         "broken_level": broken_level,
         "origin_level": origin_level,
+        "impulse_extreme_position": impulse_extreme_pos,
+        "impulse_extreme": impulse_extreme,
         "fib_equilibrium": float(fib_equilibrium),
         "zones": qualified_zones,
     }
