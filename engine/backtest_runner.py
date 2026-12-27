@@ -222,6 +222,10 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                 )
                 required = ("stop_loss", "structural_target")
                 diagnostics = pending_signal.get("diagnostics")
+                if isinstance(diagnostics, dict):
+                    diagnostics = dict(diagnostics)
+                    if pending_signal.get("scenario") is not None:
+                        diagnostics.setdefault("scenario", pending_signal["scenario"])
 
                 valid_signal = (
                     direction in ("BUY", "SELL")
@@ -427,9 +431,9 @@ def add_usd_equivalents(summary):
     return summary
 
 
-def print_backtest_report(results):
+def print_backtest_report(results, strategy_name="AURA FLOW"):
     print("\n================================")
-    print("       AURA FLOW BACKTEST")
+    print(f"       {strategy_name} BACKTEST")
     print("================================")
 
     print("Total des trades :", results["total_trades"])
