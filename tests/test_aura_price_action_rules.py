@@ -149,7 +149,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(touch["position"], 3)
         self.assertEqual(
             [zone["source"] for zone in touch["zones"]],
-            ["BOS_ORIGIN_LOW"],
+            ["BOS_ORIGIN_CANDLE"],
         )
         self.assertEqual(
             touch["close_time"],
