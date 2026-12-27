@@ -819,5 +819,46 @@ class TestTradeManager(unittest.TestCase):
         self.assertEqual(manager.balance, 1000.0)
 
 
+
+    def test_three_consecutive_stop_losses_halt_entries_for_the_rest_of_day(self):
+        manager = TradeManager()
+        for minute in (0, 10, 20):
+            trade = manager.open_trade(
+                "BUY", 100, 99, 104,
+                entry_time=f"2025-01-02T10:{minute:02d}:00"
+            )
+            manager.close_trade(
+                trade, 99, "SL",
+                exit_time=f"2025-01-02T10:{minute:02d}:30"
+            )
+        summary = manager.get_summary()
+        self.assertEqual(summary["consecutive_sl_count"], 3)
+        self.assertTrue(summary["session_halted"])
+        self.assertEqual(summary["session_halt_date"], "2025-01-02")
+        with self.assertRaisesRegex(ValueError, "three consecutive SL"):
+            manager.open_trade("BUY", 100, 99, 104, entry_time="2025-01-02T11:00:00")
+
+    def test_winning_trade_breaks_consecutive_stop_loss_sequence(self):
+        manager = TradeManager()
+        first = manager.open_trade("BUY", 100, 99, 104, entry_time="2025-01-02T10:00:00")
+        manager.close_trade(first, 99, "SL", exit_time="2025-01-02T10:01:00")
+        winner = manager.open_trade("BUY", 100, 99, 104, entry_time="2025-01-02T10:02:00")
+        manager.close_trade(winner, 104, "TP", exit_time="2025-01-02T10:03:00")
+        for minute in (4, 5):
+            trade = manager.open_trade("BUY", 100, 99, 104, entry_time=f"2025-01-02T10:0{minute}:00")
+            manager.close_trade(trade, 99, "SL", exit_time=f"2025-01-02T10:0{minute}:30")
+        self.assertEqual(manager.get_summary()["consecutive_sl_count"], 2)
+        self.assertFalse(manager.get_summary()["session_halted"])
+
+    def test_consecutive_stop_loss_counter_resets_on_new_day(self):
+        manager = TradeManager()
+        for day, minute in (("2025-01-02", "10:00"), ("2025-01-02", "10:10")):
+            trade = manager.open_trade("BUY", 100, 99, 104, entry_time=f"{day}T{minute}:00")
+            manager.close_trade(trade, 99, "SL", exit_time=f"{day}T{minute}:30")
+        next_day = manager.open_trade("BUY", 100, 99, 104, entry_time="2025-01-03T10:00:00")
+        manager.close_trade(next_day, 99, "SL", exit_time="2025-01-03T10:01:00")
+        self.assertEqual(manager.get_summary()["consecutive_sl_count"], 1)
+        self.assertFalse(manager.get_summary()["session_halted"])
+
 if __name__ == "__main__":
     unittest.main()
