@@ -99,14 +99,7 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
             float(frame.iloc[origin_pos]["low"]) + impulse_extreme
         ) / 2.0
         fib_side = "DISCOUNT"
-        opposite = frame.iloc[origin_pos:bos_pos]
-        origin_candidates = opposite.index[
-            opposite["close"].astype(float) < opposite["open"].astype(float)
-        ].tolist()
-        if not origin_candidates:
-            return None
-        origin_candle_pos = int(origin_candidates[-1])
-        origin_candle = frame.iloc[origin_candle_pos]
+        origin_candle = frame.iloc[origin_pos]
         origin_level = float(origin_candle["low"])
         origin_bottom = float(origin_candle["low"])
         origin_top = float(origin_candle["high"])
@@ -119,7 +112,7 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
                 "valid": broken_level <= fib_equilibrium,
             },
             {
-                "source": "BOS_ORIGIN_CANDLE",
+                "source": "BOS_ORIGIN_SWING_CANDLE",
                 "level": origin_level,
                 "bottom": origin_bottom,
                 "top": origin_top,
@@ -151,14 +144,7 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
             float(frame.iloc[origin_pos]["high"]) + impulse_extreme
         ) / 2.0
         fib_side = "PREMIUM"
-        opposite = frame.iloc[origin_pos:bos_pos]
-        origin_candidates = opposite.index[
-            opposite["close"].astype(float) > opposite["open"].astype(float)
-        ].tolist()
-        if not origin_candidates:
-            return None
-        origin_candle_pos = int(origin_candidates[-1])
-        origin_candle = frame.iloc[origin_candle_pos]
+        origin_candle = frame.iloc[origin_pos]
         origin_level = float(origin_candle["high"])
         origin_bottom = float(origin_candle["low"])
         origin_top = float(origin_candle["high"])
@@ -171,7 +157,7 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
                 "valid": broken_level >= fib_equilibrium,
             },
             {
-                "source": "BOS_ORIGIN_CANDLE",
+                "source": "BOS_ORIGIN_SWING_CANDLE",
                 "level": origin_level,
                 "bottom": origin_bottom,
                 "top": origin_top,
@@ -299,9 +285,9 @@ def _line_value(x, y, at_x):
 
 
 def detect_m3_wedge_breakout(data, direction, pivot_count=4):
-    if direction not in ("BULLISH", "BEARISH") or len(data) < 7:
+    if direction not in ("BULLISH", "BEARISH") or len(data) < 5:
         return None
-    frame = data.tail(60).reset_index(drop=True).copy()
+    frame = data.reset_index(drop=True).copy()
     swings = detect_swings(frame, left=2, right=2)
     highs = np.flatnonzero(swings["swing_high"].to_numpy())
     lows = np.flatnonzero(swings["swing_low"].to_numpy())
@@ -327,8 +313,6 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     lower_intercept = np.polyfit(xl, yl, 1)[1]
     apex = (upper_intercept - lower_intercept) / (lower_slope - upper_slope)
     if not np.isfinite(apex) or apex <= len(frame) - 1:
-        return None
-    if apex - (len(frame) - 1) > 60:
         return None
 
     candle = frame.iloc[-1]
