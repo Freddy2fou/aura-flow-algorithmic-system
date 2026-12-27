@@ -258,7 +258,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertAlmostEqual(trade["entry"], 100.5)
         self.assertEqual(trade["entry_time"], "2025-01-01T00:03:00")
         self.assertEqual(
-            trade["entry_timing"], "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+            trade["entry_timing"], "IMMEDIATELY_FOLLOWING_M3_CLOSE"
         )
 
 
