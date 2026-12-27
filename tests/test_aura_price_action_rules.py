@@ -124,7 +124,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         }
 
         inside = _select_h4_context(h4, setup, current_price=100.0)
-        outside = _select_h4_context(h4, setup, current_price=105.0)
+        outside = _select_h4_context(h4, setup, current_price=103.0)
 
         self.assertEqual(inside["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
         self.assertEqual(outside["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
