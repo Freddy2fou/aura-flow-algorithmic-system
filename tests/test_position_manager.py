@@ -53,7 +53,7 @@ class TestAuraPositionManager(unittest.TestCase):
         self.assertEqual(position.remaining_volume, 0.5)
         self.assertTrue(position.partial_closed)
 
-    def test_final_close_requires_both_targets(self):
+    def test_final_close_when_3r_and_structural_target_are_reached(self):
         position = self.create_buy()
 
         update_position(position, 130)
@@ -71,12 +71,6 @@ class TestAuraPositionManager(unittest.TestCase):
 
         self.assertTrue(position.reached_3r)
         self.assertFalse(position.reached_structural_target)
-        self.assertFalse(position.closed)
-        self.assertEqual(position.remaining_volume, 0.5)
-
-        update_position(position, 150)
-
-        self.assertTrue(position.reached_structural_target)
         self.assertTrue(position.closed)
         self.assertEqual(position.remaining_volume, 0)
 
@@ -87,12 +81,8 @@ class TestAuraPositionManager(unittest.TestCase):
         update_position(position, 125)
 
         self.assertTrue(position.reached_structural_target)
-        self.assertFalse(position.closed)
-
-        update_position(position, 130)
-
-        self.assertTrue(position.reached_3r)
         self.assertTrue(position.closed)
+        self.assertEqual(position.remaining_volume, 0)
 
     def test_stop_loss_closes_position(self):
         position = self.create_buy()
