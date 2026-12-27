@@ -18,6 +18,7 @@ from engine.aura_flow_structure import (
 from engine.market_structure import detect_market_structure
 from engine.swings import detect_swings
 from engine.structure_sequence import validate_mss_bos_sequence
+from engine.m15_direct_sweep import detect_m15_direct_sweep
 
 
 VALID_DIRECTIONS = ("BULLISH", "BEARISH")
@@ -324,7 +325,59 @@ def evaluate_aura_flow_context(
                 "h4_zone": h4_poi,
             }
 
-        # Inside H4 zone: latest M15 MSS, or BOS preceded by an MSS
+        # Official inside-zone scenario 1: M15 liquidity sweep/re-entry,
+        # followed by a distinct M1 MSS then BOS. This path does not require
+        # an M15 MSS/BOS before the sweep.
+        direct_sweep = detect_m15_direct_sweep(
+            m15_context,
+            direction,
+            h4_reaction_confirmed=True,
+            after_time=h4_poi["touch_close_time"],
+            swing_lookback=swing_lookback,
+        )
+        if direct_sweep.get("status") == "M15_DIRECT_SWEEP_CONFIRMED":
+            sweep_close = pd.to_datetime(direct_sweep["sweep_close_time"])
+            m1_after_sweep = m1[
+                m1["close_time"] > sweep_close
+            ].copy()
+            if (
+                not all(col in m1_after_sweep.columns for col in ("mss", "bos"))
+                or not validate_mss_bos_sequence(m1_after_sweep, direction)
+            ):
+                return {
+                    "status": "WAIT_FOR_M1_MSS_THEN_BOS",
+                    "direction": direction,
+                    "price_in_h4_zone": True,
+                    "h4_zone": h4_poi,
+                    "m15_sweep": direct_sweep,
+                    "scenario": "H4_M15_ALIGNED_INSIDE_ZONE_M15_SWEEP_M1",
+                }
+            sweep_zone = {
+                "source": "M15_DIRECT_LIQUIDITY_SWEEP",
+                "bottom": min(
+                    float(direct_sweep["swept_level"]),
+                    float(m15_context.iloc[int(direct_sweep["sweep_position"])]["low"]),
+                ),
+                "top": max(
+                    float(direct_sweep["swept_level"]),
+                    float(m15_context.iloc[int(direct_sweep["sweep_position"])]["high"]),
+                ),
+                "touch_close_time": sweep_close,
+                "sweep": direct_sweep,
+            }
+            return {
+                "status": "AURA_FLOW_ENTRY_READY",
+                "direction": direction,
+                "price_in_h4_zone": True,
+                "h4_structure": h4_event,
+                "h4_zone": h4_poi,
+                "m15_structure": direct_sweep,
+                "m15_zone": sweep_zone,
+                "m1_sequence": m1_after_sweep,
+                "scenario": "H4_M15_ALIGNED_INSIDE_ZONE_M15_SWEEP_M1",
+            }
+
+        # Inside H4 zone: second scenario — M15 MSS, or BOS preceded by an MSS
         # in the same direction, both formed after the H4 zone retest.
         m15_event, m15_structure = _latest_event(
             m15_context, direction=direction, swing_lookback=swing_lookback
