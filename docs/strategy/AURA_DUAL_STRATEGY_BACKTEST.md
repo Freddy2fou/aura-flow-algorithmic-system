@@ -84,15 +84,23 @@ Wait for price to return to either saved M15 level.
 - Target: 3R from the actual entry. Existing management remains break-even at
   1R and 50% partial at 2R, with the remainder targeted at 3R.
 
+## H4 origin-candle zone clarification
+
+For a bullish H4 BOS, the origin zone is the complete low-to-high range of the
+last bearish candle immediately before the impulsive move that caused the BOS.
+For a bearish H4 BOS, it is the complete low-to-high range of the last bullish
+candle immediately before the impulsive move that caused the BOS. The broken
+support/resistance remains a separate qualified level. A prior retest followed
+by a complete exit places price back in the outside-H4-zone context; price is
+inside only while it remains within a qualified zone after a retest.
+
 ## Implementation boundaries and assumptions
 
 - The strategy module receives completed candles only.
-- A support/resistance "zone" is represented by its exact structural price
-  level in this implementation (bottom = top = level). No arbitrary zone width
-  has been invented; a candle-range zone would require an explicit width rule.
-- Premium/Discount is split at Fibonacci equilibrium (50%). The user's
-  description specified the correct Premium/Discount side, not a narrower
-  percentage band.
+- Broken support/resistance is represented by its exact structural price
+  level (bottom = top = level). The BOS-origin candle zone uses that candle's
+  complete low-to-high range; no arbitrary width is added.
+- Premium/Discount is split at Fibonacci equilibrium (50%).
 - AURA FLOW and AURA PRICE ACTION each receive a separate TradeManager and
   separate trade ledger. The comparison therefore does not mix positions or
   outcomes between strategies.
