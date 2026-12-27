@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - research/aura-dual-strategy-engine
+      - research/aura-dec27-strategy-fidelity
     paths:
       - engine/aura_flow_strategy.py
       - engine/aura_flow_unified.py
