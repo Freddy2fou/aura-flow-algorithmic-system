@@ -1,0 +1,300 @@
+"""AURA PRICE ACTION — independent H4/M15/M3 continuation strategy.
+
+Only completed candles are supplied. The two Fibonacci-qualified retest levels
+are retained independently at H4 and M15. Entry timing is handled by the
+dedicated backtest launcher: second completed M3 candle after wedge breakout.
+"""
+import numpy as np
+import pandas as pd
+
+from engine.market_structure import detect_market_structure
+from engine.swings import detect_swings
+
+
+def _last_bos_setup(data, direction, left=2, right=2):
+    if data is None or len(data) < left + right + 8:
+        return None
+    frame = data.reset_index(drop=True).copy()
+    structure = detect_market_structure(frame, left, right)
+    events = [
+        (pos, value)
+        for pos, value in enumerate(structure["bos"].tolist())
+        if value in ("BULLISH", "BEARISH")
+    ]
+    if not events or events[-1][1] != direction:
+        return None
+    bos_pos = int(events[-1][0])
+    swings = detect_swings(frame, left, right)
+
+    if direction == "BULLISH":
+        broken_positions = np.flatnonzero(
+            swings["swing_high"].to_numpy()[:bos_pos]
+        )
+        origin_positions = np.flatnonzero(
+            swings["swing_low"].to_numpy()[:bos_pos]
+        )
+        if not len(broken_positions) or not len(origin_positions):
+            return None
+        broken_pos = int(broken_positions[-1])
+        origin_pos = int(origin_positions[-1])
+        broken_level = float(frame.iloc[broken_pos]["high"])
+        origin_level = float(frame.iloc[origin_pos]["low"])
+        impulse_extreme = float(frame.iloc[bos_pos:]["high"].max())
+        fib_equilibrium = (origin_level + impulse_extreme) / 2.0
+        fib_side = "DISCOUNT"
+        candidates = [
+            {
+                "source": "BROKEN_RESISTANCE",
+                "level": broken_level,
+                "valid": broken_level <= fib_equilibrium,
+            },
+            {
+                "source": "BOS_ORIGIN_LOW",
+                "level": origin_level,
+                "valid": origin_level <= fib_equilibrium,
+            },
+        ]
+    else:
+        broken_positions = np.flatnonzero(
+            swings["swing_low"].to_numpy()[:bos_pos]
+        )
+        origin_positions = np.flatnonzero(
+            swings["swing_high"].to_numpy()[:bos_pos]
+        )
+        if not len(broken_positions) or not len(origin_positions):
+            return None
+        broken_pos = int(broken_positions[-1])
+        origin_pos = int(origin_positions[-1])
+        broken_level = float(frame.iloc[broken_pos]["low"])
+        origin_level = float(frame.iloc[origin_pos]["high"])
+        impulse_extreme = float(frame.iloc[bos_pos:]["low"].min())
+        fib_equilibrium = (origin_level + impulse_extreme) / 2.0
+        fib_side = "PREMIUM"
+        candidates = [
+            {
+                "source": "BROKEN_SUPPORT",
+                "level": broken_level,
+                "valid": broken_level >= fib_equilibrium,
+            },
+            {
+                "source": "BOS_ORIGIN_HIGH",
+                "level": origin_level,
+                "valid": origin_level >= fib_equilibrium,
+            },
+        ]
+
+    qualified_zones = [
+        {
+            **zone,
+            "bottom": float(zone["level"]),
+            "top": float(zone["level"]),
+            "fib_side": fib_side,
+            "fib_equilibrium": float(fib_equilibrium),
+        }
+        for zone in candidates
+        if zone["valid"]
+    ]
+    if not qualified_zones:
+        return None
+
+    return {
+        "direction": direction,
+        "bos_position": bos_pos,
+        "bos_time": frame.iloc[bos_pos]["time"],
+        "broken_level": broken_level,
+        "origin_level": origin_level,
+        "fib_equilibrium": float(fib_equilibrium),
+        "zones": qualified_zones,
+    }
+
+
+def _first_zone_touch(data, setup, timeframe_minutes):
+    if setup is None or not setup["zones"]:
+        return None
+    frame = data.reset_index(drop=True).copy()
+    frame["time"] = pd.to_datetime(frame["time"])
+    start = int(setup["bos_position"]) + 1
+    for pos in range(start, len(frame)):
+        row = frame.iloc[pos]
+        touched = [
+            zone for zone in setup["zones"]
+            if float(row["low"]) <= float(zone["level"]) <= float(row["high"])
+        ]
+        if touched:
+            return {
+                "position": pos,
+                "time": row["time"],
+                "close_time": row["time"] + pd.Timedelta(minutes=timeframe_minutes),
+                "zones": touched,
+            }
+    return None
+
+
+def _line_value(x, y, at_x):
+    slope, intercept = np.polyfit(
+        np.asarray(x, dtype=float), np.asarray(y, dtype=float), 1
+    )
+    return float(slope * at_x + intercept), float(slope)
+
+
+def detect_m3_wedge_breakout(data, direction, pivot_count=4):
+    if direction not in ("BULLISH", "BEARISH") or len(data) < 30:
+        return None
+    frame = data.tail(60).reset_index(drop=True).copy()
+    swings = detect_swings(frame, left=2, right=2)
+    highs = np.flatnonzero(swings["swing_high"].to_numpy())
+    lows = np.flatnonzero(swings["swing_low"].to_numpy())
+    if len(highs) < pivot_count or len(lows) < pivot_count:
+        return None
+
+    hi_idx, lo_idx = highs[-pivot_count:], lows[-pivot_count:]
+    xh, yh = hi_idx, frame.iloc[hi_idx]["high"].to_numpy(dtype=float)
+    xl, yl = lo_idx, frame.iloc[lo_idx]["low"].to_numpy(dtype=float)
+    upper_now, upper_slope = _line_value(xh, yh, len(frame) - 1)
+    lower_now, lower_slope = _line_value(xl, yl, len(frame) - 1)
+    upper_previous, _ = _line_value(xh, yh, len(frame) - 2)
+    lower_previous, _ = _line_value(xl, yl, len(frame) - 2)
+
+    if upper_now <= lower_now or upper_slope >= lower_slope:
+        return None
+    upper_intercept = np.polyfit(xh, yh, 1)[1]
+    lower_intercept = np.polyfit(xl, yl, 1)[1]
+    apex = (upper_intercept - lower_intercept) / (lower_slope - upper_slope)
+    if not np.isfinite(apex) or apex <= len(frame) - 1:
+        return None
+    if apex - (len(frame) - 1) > 60:
+        return None
+
+    candle = frame.iloc[-1]
+    previous_close = float(frame.iloc[-2]["close"])
+    if direction == "BULLISH":
+        wedge_type = (
+            "DESCENDING"
+            if upper_slope < 0 and lower_slope < 0
+            else None
+        )
+        breakout = (
+            float(candle["close"]) > upper_now
+            and previous_close <= upper_previous
+        )
+    else:
+        wedge_type = (
+            "ASCENDING"
+            if upper_slope > 0 and lower_slope > 0
+            else None
+        )
+        breakout = (
+            float(candle["close"]) < lower_now
+            and previous_close >= lower_previous
+        )
+    if wedge_type is None or not breakout:
+        return None
+
+    last_swing_low = float(frame.iloc[int(lo_idx[-1])]["low"])
+    last_swing_high = float(frame.iloc[int(hi_idx[-1])]["high"])
+    stop = (
+        last_swing_low - 0.01
+        if direction == "BULLISH"
+        else last_swing_high + 0.01
+    )
+    return {
+        "direction": direction,
+        "wedge_type": wedge_type,
+        "upper_line": upper_now,
+        "lower_line": lower_now,
+        "last_swing_low": last_swing_low,
+        "last_swing_high": last_swing_high,
+        "stop_loss": float(stop),
+        "breakout_time": candle["time"],
+    }
+
+
+def generate_aura_price_action_signal(timeframes, current_time):
+    h4 = timeframes.get("H4")
+    m15 = timeframes.get("M15")
+    m3 = timeframes.get("M3")
+    if any(frame is None or frame.empty for frame in (h4, m15, m3)):
+        return None
+
+    bullish = _last_bos_setup(h4, "BULLISH")
+    bearish = _last_bos_setup(h4, "BEARISH")
+    candidates = [item for item in (bullish, bearish) if item is not None]
+    if not candidates:
+        return None
+    h4_setup = max(candidates, key=lambda item: pd.to_datetime(item["bos_time"]))
+    direction = h4_setup["direction"]
+
+    h4_touch = _first_zone_touch(h4, h4_setup, 240)
+    if h4_touch is not None:
+        m15_after_h4 = m15[
+            pd.to_datetime(m15["time"]) >= h4_touch["close_time"]
+        ].reset_index(drop=True)
+        path = "H4_ZONE_M15_CONFIRMATION"
+    else:
+        h4_bos_close = (
+            pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
+        )
+        m15_after_h4 = m15[
+            pd.to_datetime(m15["time"]) >= h4_bos_close
+        ].reset_index(drop=True)
+        path = "M15_SETUP_OUTSIDE_H4_ZONE"
+
+    m15_setup = _last_bos_setup(m15_after_h4, direction)
+    if m15_setup is None:
+        return None
+    m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15)
+    if m15_touch is None:
+        return None
+
+    m3_after_zone = m3[
+        pd.to_datetime(m3["time"]) >= m15_touch["close_time"]
+    ].reset_index(drop=True)
+    wedge = detect_m3_wedge_breakout(m3_after_zone, direction)
+    if wedge is None:
+        return None
+
+    entry_reference = float(m3_after_zone.iloc[-1]["close"])
+    stop = float(wedge["stop_loss"])
+    if direction == "BULLISH":
+        if not stop < entry_reference:
+            return None
+        side = "BUY"
+    else:
+        if not stop > entry_reference:
+            return None
+        side = "SELL"
+
+    return {
+        "signal": side,
+        "direction": side,
+        "stop_loss": stop,
+        "structural_target": (
+            entry_reference + 3.0 * abs(entry_reference - stop)
+            if side == "BUY"
+            else entry_reference - 3.0 * abs(entry_reference - stop)
+        ),
+        "target_r": 3.0,
+        "scenario": path,
+        "target_timeframe": "H4",
+        "diagnostics": {
+            "strategy": "AURA_PRICE_ACTION",
+            "h4_bias": direction,
+            "m15_direction": direction,
+            "path": path,
+            "h4_bos_time": str(h4_setup["bos_time"]),
+            "h4_fibonacci_equilibrium": h4_setup["fib_equilibrium"],
+            "h4_qualified_zones": h4_setup["zones"],
+            "h4_touched_zones": (
+                h4_touch["zones"] if h4_touch is not None else []
+            ),
+            "m15_bos_time": str(m15_setup["bos_time"]),
+            "m15_fibonacci_equilibrium": m15_setup["fib_equilibrium"],
+            "m15_qualified_zones": m15_setup["zones"],
+            "m15_touched_zones": m15_touch["zones"],
+            "m3_wedge_type": wedge["wedge_type"],
+            "m3_last_swing_low": wedge["last_swing_low"],
+            "m3_last_swing_high": wedge["last_swing_high"],
+            "m3_breakout_time": str(wedge["breakout_time"]),
+            "final_target_r": 3.0,
+        },
+    }
