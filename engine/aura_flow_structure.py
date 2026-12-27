@@ -72,8 +72,10 @@ def detect_latest_bos_mss(data, swing_lookback=2):
         }
 
     broken_pos = broken_candidates[-1]
-    # The origin is the latest opposite swing preceding the broken swing.
-    prior_origins = [pos for pos in origin_candidates if pos < broken_pos]
+    # The origin is the latest opposite swing before the BOS/MSS event:
+    # the last low that drove a bullish break, or the last high that drove
+    # a bearish break. It can occur after the swing level being broken.
+    prior_origins = origin_candidates
     if not prior_origins:
         return {
             "status": "WAIT_FOR_ORIGIN_SWING",
