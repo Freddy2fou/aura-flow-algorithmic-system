@@ -80,6 +80,30 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
     @patch("engine.aura_flow_setup_router.detect_m15_mss_retracement_bos")
     @patch("engine.aura_flow_setup_router.detect_m15_mss_liquidity_setup")
     @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
+    def test_unmapped_continuation_is_diagnostic_only(
+        self, direct, mss_liquidity, continuation, reaction
+    ):
+        reaction.return_value = self.reaction
+        continuation.return_value = {
+            "status": "M15_MSS_RETRACEMENT_BOS_CONFIRMED",
+            "direction": "BEARISH",
+        }
+        mss_liquidity.return_value = {"status": "WAIT_FOR_M15_MSS"}
+        direct.return_value = {"status": "WAIT_FOR_M15_LIQUIDITY_SWEEP"}
+        result = route_aura_flow_setups(
+            pd.DataFrame(), pd.DataFrame(), self.m1,
+            current_time=pd.Timestamp("2025-01-01 10:04"),
+        )
+        self.assertNotEqual(result["status"], "AURA_FLOW_SETUP_CONFIRMED")
+        self.assertEqual(
+            result["setup_states"]["M15_MSS_BOS_FIB_M1"]["routing"],
+            "DIAGNOSTIC_ONLY_UNMAPPED_SCENARIO",
+        )
+
+    @patch("engine.aura_flow_setup_router.detect_h4_m15_reaction")
+    @patch("engine.aura_flow_setup_router.detect_m15_mss_retracement_bos")
+    @patch("engine.aura_flow_setup_router.detect_m15_mss_liquidity_setup")
+    @patch("engine.aura_flow_setup_router.detect_m15_direct_sweep")
     def test_m1_sequence_is_mandatory_after_direct_m15_sweep(
         self, direct, mss_liquidity, continuation, reaction
     ):
