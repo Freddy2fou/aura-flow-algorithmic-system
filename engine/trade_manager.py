@@ -18,6 +18,7 @@ class SimulatedTrade:
     result: str = "PENDING"
     exit_reason: str = ""
     entry_time: str = None
+    entry_timing: str = None
     exit_time: str = None
 
     initial_risk: float = 0.0
@@ -138,8 +139,8 @@ class TradeManager:
 
     def open_trade(
         self, direction, entry, stop_loss, structural_target,
-        entry_time=None, diagnostics=None, risk_amount_override=None,
-        lots=None
+        entry_time=None, entry_timing=None, diagnostics=None,
+        risk_amount_override=None, lots=None
     ):
         if direction not in ("BUY", "SELL"):
             raise ValueError("Invalid direction")
@@ -211,6 +212,7 @@ class TradeManager:
             stop_loss=stop_loss,
             structural_target=structural_target,
             entry_time=entry_time,
+            entry_timing=entry_timing,
             initial_risk=risk,
             balance_before=self.balance,
             risk_amount=risk_amount,
