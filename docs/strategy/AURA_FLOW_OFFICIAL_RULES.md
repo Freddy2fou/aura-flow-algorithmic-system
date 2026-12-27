@@ -28,6 +28,10 @@ AURA FLOW est une seule stratégie directionnelle H4 → M15 → M1. H4 et M15 d
 5. Sur M1, attendre un MSS puis un BOS distinct dans le sens H4/M15.
 6. Entrer uniquement après la confirmation M1 complète.
 
+## Paramètres d'implémentation à rendre visibles
+
+- Le moteur utilise actuellement l'équilibre Fibonacci de 50 % pour séparer Discount et Premium. Cette convention est standard, mais le seuil numérique n'a pas été explicitement formulé dans les instructions du trader.
+
 ## Gestion et fidélité
 
 - Le MSS et le BOS M1 sont deux événements distincts et ordonnés.
