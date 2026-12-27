@@ -1,0 +1,139 @@
+import unittest
+from unittest.mock import patch
+
+import pandas as pd
+
+from engine.aura_flow_unified import (
+    _latest_event,
+    evaluate_aura_flow_context,
+)
+
+
+def _bars(time):
+    return pd.DataFrame({
+        "time": [pd.Timestamp(time)],
+        "high": [101.0],
+        "low": [99.0],
+        "close": [100.0],
+    })
+
+
+def _m1():
+    return pd.DataFrame({
+        "time": [
+            pd.Timestamp("2025-01-01 04:16:00"),
+            pd.Timestamp("2025-01-01 04:17:00"),
+        ],
+        "high": [101.0, 102.0],
+        "low": [99.0, 100.0],
+        "close": [100.5, 101.5],
+        "mss": ["BULLISH", None],
+        "bos": [None, "BULLISH"],
+    })
+
+
+class TestAuraFlowUnifiedRouting(unittest.TestCase):
+    def test_latest_event_rejects_opposite_structure(self):
+        structure = pd.DataFrame({
+            "mss": [None, "BEARISH"],
+            "bos": ["BULLISH", None],
+        })
+        with patch(
+            "engine.aura_flow_unified.detect_market_structure",
+            return_value=structure,
+        ):
+            event, _ = _latest_event(
+                _bars("2025-01-01 00:00:00"), direction="BULLISH"
+            )
+        self.assertIsNone(event)
+
+    def test_inside_h4_requires_m15_structure_then_m1_confirmation(self):
+        h4_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:00:00"),
+        }
+        m15_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:15:00"),
+        }
+        events = [
+            ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+            ({"position": 0, "type": "MSS", "direction": "BULLISH"},
+             pd.DataFrame({"mss": ["BULLISH"]})),
+        ]
+        with patch("engine.aura_flow_unified._latest_event", side_effect=events), \
+             patch("engine.aura_flow_unified._build_pois",
+                   side_effect=[[h4_zone], [m15_zone]]):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"),
+                _bars("2025-01-01 04:00:00"),
+                _m1(),
+                current_price=100.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+        self.assertEqual(result["status"], "AURA_FLOW_ENTRY_READY")
+        self.assertTrue(result["price_in_h4_zone"])
+        self.assertEqual(result["scenario"], "H4_M15_ALIGNED_IN_ZONE")
+
+    def test_inside_h4_rejects_opposed_m15(self):
+        events = [
+            ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+            (None, pd.DataFrame()),
+        ]
+        h4_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:00:00"),
+        }
+        with patch("engine.aura_flow_unified._latest_event", side_effect=events), \
+             patch("engine.aura_flow_unified._build_pois", return_value=[h4_zone]):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"),
+                _bars("2025-01-01 04:00:00"),
+                _m1(),
+                current_price=100.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+        self.assertEqual(result["status"], "WAIT_FOR_M15_MSS_OR_BOS_AFTER_MSS")
+
+    def test_outside_h4_uses_aligned_m15_bos_and_same_m1_confirmation(self):
+        m15_zone = {
+            "bottom": 99.0, "top": 101.0,
+            "touch_close_time": pd.Timestamp("2025-01-01 04:15:00"),
+        }
+        events = [
+            ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+            ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+        ]
+        with patch("engine.aura_flow_unified._latest_event", side_effect=events), \
+             patch("engine.aura_flow_unified._build_pois",
+                   side_effect=[[], [m15_zone]]):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"),
+                _bars("2025-01-01 04:00:00"),
+                _m1(),
+                current_price=100.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+        self.assertEqual(result["status"], "AURA_FLOW_ENTRY_READY")
+        self.assertFalse(result["price_in_h4_zone"])
+        self.assertEqual(result["scenario"], "H4_M15_ALIGNED_OUTSIDE_ZONE")
+
+    def test_outside_h4_rejects_opposed_m15(self):
+        events = [
+            ({"position": 0, "type": "BOS", "direction": "BULLISH"}, pd.DataFrame()),
+            (None, pd.DataFrame()),
+        ]
+        with patch("engine.aura_flow_unified._latest_event", side_effect=events), \
+             patch("engine.aura_flow_unified._build_pois", return_value=[]):
+            result = evaluate_aura_flow_context(
+                _bars("2025-01-01 00:00:00"),
+                _bars("2025-01-01 04:00:00"),
+                _m1(),
+                current_price=105.0,
+                current_time=pd.Timestamp("2025-01-01 05:00:00"),
+            )
+        self.assertEqual(result["status"], "WAIT_FOR_ALIGNED_M15_BOS")
+
+
+if __name__ == "__main__":
+    unittest.main()
