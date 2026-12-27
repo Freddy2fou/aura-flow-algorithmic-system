@@ -1,0 +1,184 @@
+import unittest
+from unittest.mock import patch
+
+import pandas as pd
+
+from engine.aura_price_action import _first_zone_touch, _last_bos_setup
+from engine.backtest_runner import run_backtest
+from run_aura_price_backtest import advance_pending_breakout
+
+
+class TestAuraPriceActionRules(unittest.TestCase):
+    def test_bullish_bos_keeps_both_fibonacci_qualified_support_levels(self):
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=12, freq="4h"),
+            "open": [100.0] * 12,
+            "high": [105.0, 106.0, 107.0, 108.0, 109.0, 110.0,
+                     111.0, 112.0, 130.0, 128.0, 127.0, 126.0],
+            "low": [98.0, 97.0, 96.0, 95.0, 94.0, 93.0,
+                    90.0, 94.0, 100.0, 105.0, 108.0, 110.0],
+            "close": [100.0] * 12,
+        })
+        structure = pd.DataFrame({
+            "bos": [None] * 8 + ["BULLISH"] + [None] * 3
+        })
+        swings = pd.DataFrame({
+            "swing_high": [False, False, False, True] + [False] * 8,
+            "swing_low": [False] * 6 + [True] + [False] * 5,
+        })
+        with patch(
+            "engine.aura_price_action.detect_market_structure",
+            return_value=structure,
+        ), patch(
+            "engine.aura_price_action.detect_swings",
+            return_value=swings,
+        ):
+            setup = _last_bos_setup(frame, "BULLISH")
+
+        self.assertIsNotNone(setup)
+        self.assertEqual(
+            {zone["source"] for zone in setup["zones"]},
+            {"BROKEN_RESISTANCE", "BOS_ORIGIN_LOW"},
+        )
+        self.assertEqual(setup["fib_equilibrium"], 110.0)
+
+    def test_later_opposite_bos_invalidates_old_h4_direction(self):
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=12, freq="4h"),
+            "high": [110.0] * 12,
+            "low": [90.0] * 12,
+            "close": [100.0] * 12,
+        })
+        structure = pd.DataFrame({
+            "bos": [None] * 6 + ["BULLISH"] + [None] * 2
+                   + ["BEARISH"] + [None] * 2
+        })
+        swings = pd.DataFrame({
+            "swing_high": [False, False, True] + [False] * 9,
+            "swing_low": [False, False, False, True] + [False] * 8,
+        })
+        with patch(
+            "engine.aura_price_action.detect_market_structure",
+            return_value=structure,
+        ), patch(
+            "engine.aura_price_action.detect_swings",
+            return_value=swings,
+        ):
+            self.assertIsNone(_last_bos_setup(frame, "BULLISH"))
+
+    def test_zone_touch_can_be_either_of_the_two_saved_levels(self):
+        data = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=5, freq="15min"),
+            "high": [110.0, 108.0, 107.0, 101.0, 106.0],
+            "low": [105.0, 104.0, 103.0, 99.0, 102.0],
+            "close": [108.0, 106.0, 105.0, 100.0, 104.0],
+        })
+        setup = {
+            "bos_position": 1,
+            "zones": [
+                {"source": "BROKEN_RESISTANCE", "level": 105.0},
+                {"source": "BOS_ORIGIN_LOW", "level": 100.0},
+            ],
+        }
+        touch = _first_zone_touch(data, setup, 15)
+        self.assertEqual(touch["position"], 3)
+        self.assertEqual(
+            [zone["source"] for zone in touch["zones"]],
+            ["BOS_ORIGIN_LOW"],
+        )
+        self.assertEqual(
+            touch["close_time"],
+            pd.Timestamp("2025-01-01 01:00:00"),
+        )
+
+    def test_entry_waits_for_two_full_m3_closes_after_breakout(self):
+        pending = {
+            "signal": {
+                "signal": "BUY",
+                "direction": "BUY",
+                "stop_loss": 99.0,
+                "structural_target": 107.0,
+                "_breakout_reference": 101.0,
+                "diagnostics": {"strategy": "AURA_PRICE_ACTION"},
+            },
+            "elapsed_m3_closes": 0,
+        }
+        first = pd.DataFrame([{
+            "time": pd.Timestamp("2025-01-01 00:03"),
+            "high": 102.0, "low": 100.0, "close": 102.0,
+        }])
+        second = pd.DataFrame([{
+            "time": pd.Timestamp("2025-01-01 00:06"),
+            "high": 104.0, "low": 101.0, "close": 103.0,
+        }])
+        first_history = pd.DataFrame([{"close": 102.0}])
+        second_history = pd.DataFrame([{"close": 103.0}])
+
+        result_one = advance_pending_breakout(
+            pending, first, first_history, pd.Timestamp("2025-01-01 00:06")
+        )
+        self.assertIsNone(result_one)
+        self.assertEqual(pending["elapsed_m3_closes"], 1)
+
+        result_two = advance_pending_breakout(
+            pending, second, second_history, pd.Timestamp("2025-01-01 00:09")
+        )
+        self.assertEqual(result_two["entry_price"], 103.0)
+        self.assertEqual(
+            result_two["entry_timing"], "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+        )
+        self.assertEqual(result_two["structural_target"], 115.0)
+        self.assertIsNone(pending["signal"])
+
+    def test_pending_entry_is_cancelled_if_stop_is_hit_before_entry(self):
+        pending = {
+            "signal": {
+                "direction": "BUY", "signal": "BUY",
+                "stop_loss": 99.0, "structural_target": 107.0,
+                "_breakout_reference": 101.0,
+            },
+            "elapsed_m3_closes": 0,
+        }
+        invalidating = pd.DataFrame([{
+            "high": 102.0, "low": 98.9, "close": 100.0,
+        }])
+        result = advance_pending_breakout(
+            pending,
+            invalidating,
+            pd.DataFrame([{"close": 100.0}]),
+            pd.Timestamp("2025-01-01 00:06"),
+        )
+        self.assertIsNone(result)
+        self.assertIsNone(pending["signal"])
+        self.assertEqual(pending["elapsed_m3_closes"], 0)
+
+    def test_runner_uses_explicit_second_m3_close_price_and_time(self):
+        data = pd.DataFrame([
+            {"time": "2025-01-01 00:00", "open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
+            {"time": "2025-01-01 00:01", "open": 101.0, "high": 101.2, "low": 100.8, "close": 101.0},
+            {"time": "2025-01-01 00:02", "open": 101.0, "high": 104.0, "low": 100.9, "close": 103.0},
+        ])
+
+        def signal_function(index, history):
+            if index == 0:
+                return {
+                    "signal": "BUY",
+                    "entry_price": 100.5,
+                    "entry_time": "2025-01-01T00:03:00",
+                    "entry_timing": "SECOND_M3_CLOSE_AFTER_BREAKOUT",
+                    "stop_loss": 99.5,
+                    "structural_target": 103.5,
+                }
+            return None
+
+        results = run_backtest(data, signal_function)
+        trade = results["trades"][0]
+        self.assertAlmostEqual(trade["entry"], 100.5)
+        self.assertEqual(trade["entry_time"], "2025-01-01T00:03:00")
+        self.assertEqual(
+            trade["entry_timing"], "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
