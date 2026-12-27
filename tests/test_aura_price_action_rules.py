@@ -154,9 +154,9 @@ class TestAuraPriceActionRules(unittest.TestCase):
 
     def test_runner_uses_explicit_second_m3_close_price_and_time(self):
         data = pd.DataFrame([
-            {"time": "2025-01-01 00:00", "open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
-            {"time": "2025-01-01 00:01", "open": 101.0, "high": 101.2, "low": 100.8, "close": 101.0},
-            {"time": "2025-01-01 00:02", "open": 101.0, "high": 104.0, "low": 100.9, "close": 103.0},
+            {"time": "2025-01-01 00:04", "open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
+            {"time": "2025-01-01 00:03", "open": 101.0, "high": 101.2, "low": 100.8, "close": 101.0},
+            {"time": "2025-01-01 00:04", "open": 101.0, "high": 104.0, "low": 100.9, "close": 103.0},
         ])
 
         def signal_function(index, history):
