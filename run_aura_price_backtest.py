@@ -35,6 +35,62 @@ def prepare_m3(data):
     return aggregated[valid].dropna().reset_index()
 
 
+def advance_pending_breakout(pending, current_m3, history, decision_close):
+    """Wait for exactly two completed M3 candles after the breakout candle."""
+    signal = pending.get("signal")
+    if signal is None or current_m3 is None or current_m3.empty:
+        return None
+    pending["elapsed_m3_closes"] += 1
+    confirmation = current_m3.iloc[-1]
+    stop = float(signal["stop_loss"])
+    direction = signal["direction"]
+    reference = float(signal["_breakout_reference"])
+    risk_at_breakout = abs(reference - stop)
+    breakout_target = (
+        reference + 3.0 * risk_at_breakout
+        if direction == "BUY"
+        else reference - 3.0 * risk_at_breakout
+    )
+    if direction == "BUY":
+        invalidated = float(confirmation["low"]) <= stop
+        target_reached = float(confirmation["high"]) >= breakout_target
+    else:
+        invalidated = float(confirmation["high"]) >= stop
+        target_reached = float(confirmation["low"]) <= breakout_target
+    if invalidated or target_reached:
+        pending["signal"] = None
+        pending["elapsed_m3_closes"] = 0
+        return None
+    if pending["elapsed_m3_closes"] < 2:
+        return None
+    entry_price = float(history.iloc[-1]["close"])
+    valid_side = entry_price > stop if direction == "BUY" else entry_price < stop
+    if not valid_side:
+        pending["signal"] = None
+        pending["elapsed_m3_closes"] = 0
+        return None
+    risk = abs(entry_price - stop)
+    confirmed = {
+        key: value for key, value in signal.items()
+        if not key.startswith("_")
+    }
+    confirmed["entry_price"] = entry_price
+    confirmed["entry_time"] = pd.to_datetime(decision_close).isoformat()
+    confirmed["entry_timing"] = "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+    confirmed["structural_target"] = (
+        entry_price + 3.0 * risk
+        if direction == "BUY"
+        else entry_price - 3.0 * risk
+    )
+    confirmed["diagnostics"] = dict(confirmed.get("diagnostics") or {})
+    confirmed["diagnostics"]["m3_entry_timing"] = (
+        "BREAKOUT_CLOSE_PLUS_TWO_COMPLETED_M3_CANDLES"
+    )
+    pending["signal"] = None
+    pending["elapsed_m3_closes"] = 0
+    return confirmed
+
+
 def run_price_action_backtest(data, hfm_account_type=None, ledger_path=None):
     validation = validate_market_data(data)
     if not validation["valid"]:
@@ -77,61 +133,9 @@ def run_price_action_backtest(data, hfm_account_type=None, ledger_path=None):
             return None
 
         if pending_breakout["signal"] is not None:
-            signal = pending_breakout["signal"]
-            pending_breakout["elapsed_m3_closes"] += 1
-            confirmation = current_m3.iloc[-1]
-            stop = float(signal["stop_loss"])
-            direction = signal["direction"]
-            reference = float(signal["_breakout_reference"])
-            risk_at_breakout = abs(reference - stop)
-            breakout_target = (
-                reference + 3.0 * risk_at_breakout
-                if direction == "BUY"
-                else reference - 3.0 * risk_at_breakout
+            return advance_pending_breakout(
+                pending_breakout, current_m3, history, decision_close
             )
-            if direction == "BUY":
-                invalidated = float(confirmation["low"]) <= stop
-                target_reached = float(confirmation["high"]) >= breakout_target
-            else:
-                invalidated = float(confirmation["high"]) >= stop
-                target_reached = float(confirmation["low"]) <= breakout_target
-            if invalidated or target_reached:
-                pending_breakout["signal"] = None
-                pending_breakout["elapsed_m3_closes"] = 0
-                return None
-
-            if pending_breakout["elapsed_m3_closes"] < 2:
-                return None
-
-            entry_price = float(history.iloc[-1]["close"])
-            valid_side = (
-                entry_price > stop if direction == "BUY"
-                else entry_price < stop
-            )
-            if not valid_side:
-                pending_breakout["signal"] = None
-                pending_breakout["elapsed_m3_closes"] = 0
-                return None
-            risk = abs(entry_price - stop)
-            confirmed = {
-                key: value for key, value in signal.items()
-                if not key.startswith("_")
-            }
-            confirmed["entry_price"] = entry_price
-            confirmed["entry_time"] = decision_close.isoformat()
-            confirmed["entry_timing"] = "SECOND_M3_CLOSE_AFTER_BREAKOUT"
-            confirmed["structural_target"] = (
-                entry_price + 3.0 * risk
-                if direction == "BUY"
-                else entry_price - 3.0 * risk
-            )
-            confirmed["diagnostics"] = dict(confirmed.get("diagnostics") or {})
-            confirmed["diagnostics"]["m3_entry_timing"] = (
-                "BREAKOUT_CLOSE_PLUS_TWO_COMPLETED_M3_CANDLES"
-            )
-            pending_breakout["signal"] = None
-            pending_breakout["elapsed_m3_closes"] = 0
-            return confirmed
 
         signal = generate_aura_price_action_signal(available, decision_close)
         if signal is None:
