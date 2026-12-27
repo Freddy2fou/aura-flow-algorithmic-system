@@ -102,10 +102,11 @@ def update_position(position, current_price):
     if r_multiple >= 3:
         position.reached_3r = True
 
-    # Sortie finale : +3R ET cible structurelle
+    # Sortie finale : fermer le reliquat dès que 3R OU la cible
+    # structurelle est atteint(e), selon la première éventualité.
     if (
         position.reached_3r
-        and position.reached_structural_target
+        or position.reached_structural_target
     ):
         position.remaining_volume = 0
         position.closed = True
