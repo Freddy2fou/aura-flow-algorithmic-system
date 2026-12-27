@@ -64,6 +64,8 @@ class TestAuraFlowUnifiedStructure(unittest.TestCase):
         self.assertEqual(result["type"], "ORIGIN_LIQUIDITY_REENTRY")
         self.assertEqual(result["zone_bottom"], 99.0)
         self.assertEqual(result["zone_top"], 104.0)
+        self.assertEqual(result["bottom"], 99.0)
+        self.assertEqual(result["top"], 104.0)
 
     def test_bearish_origin_sweep_requires_reentry(self):
         data = pd.DataFrame({
