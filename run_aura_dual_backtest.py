@@ -46,10 +46,17 @@ def main():
         )
     print_backtest_report(flow)
 
-    price_action = run_price_action_backtest(
+    price_action_first_close = run_price_action_backtest(
         data,
         hfm_account_type=account_type,
-        ledger_path=str(results_dir / "aura_price_action_trade_ledger.csv"),
+        ledger_path=str(results_dir / "aura_price_action_first_m3_close_ledger.csv"),
+        entry_closes_after_breakout=1,
+    )
+    price_action_second_close = run_price_action_backtest(
+        data,
+        hfm_account_type=account_type,
+        ledger_path=str(results_dir / "aura_price_action_second_m3_close_ledger.csv"),
+        entry_closes_after_breakout=2,
     )
 
     summary = {
@@ -60,8 +67,12 @@ def main():
             key: value for key, value in flow.items()
             if key != "trades"
         },
-        "aura_price_action": {
-            key: value for key, value in price_action.items()
+        "aura_price_action_first_m3_close": {
+            key: value for key, value in price_action_first_close.items()
+            if key != "trades"
+        },
+        "aura_price_action_second_m3_close": {
+            key: value for key, value in price_action_second_close.items()
             if key != "trades"
         },
     }
@@ -69,7 +80,7 @@ def main():
         json.dumps(summary, indent=2, default=str),
         encoding="utf-8",
     )
-    print("\nLes deux stratégies ont été testées séparément sur le même historique.")
+    print("\nAURA FLOW et les deux timings AURA PRICE ACTION ont été testés séparément sur le même historique.")
     print(f"Résumés et journaux : {results_dir.resolve()}")
     return 0
 
