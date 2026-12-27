@@ -120,7 +120,7 @@ def _build_pois(data, direction, event, minutes, swing_lookback=2):
     )
     zones = [
         zone for zone in zones
-        if int(zone["candle_position"]) > int(event["position"])
+        if int(zone["candle_position"]) >= int(event["position"])
     ]
     for zone in zones:
         zone["source"] = "FVG"
