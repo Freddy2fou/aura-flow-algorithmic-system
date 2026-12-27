@@ -42,7 +42,7 @@ class TestAuraFlowSetupRouter(unittest.TestCase):
         mss_liquidity.return_value = {"status": "WAIT_FOR_M15_MSS"}
         direct.return_value = {
             "status": "M15_DIRECT_SWEEP_CONFIRMED",
-            "sweep_close_time": pd.Timestamp("2025-01-01 10:01"),
+            "sweep_close_time": pd.Timestamp("2025-01-01 10:02"),
         }
         result = route_aura_flow_setups(
             pd.DataFrame(), pd.DataFrame(), self.m1,
