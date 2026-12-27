@@ -44,6 +44,7 @@ class SimulatedTrade:
     scenario: str = None
     price_in_h4_zone: bool = None
     m15_sweep: str = None
+    diagnostics: dict = None
 
 
 def _duration_minutes(entry_time, exit_time):
@@ -221,7 +222,8 @@ class TradeManager:
             m15_direction=(diagnostics or {}).get("m15_direction"),
             scenario=(diagnostics or {}).get("scenario"),
             price_in_h4_zone=(diagnostics or {}).get("price_in_h4_zone"),
-            m15_sweep=(diagnostics or {}).get("m15_sweep")
+            m15_sweep=(diagnostics or {}).get("m15_sweep"),
+            diagnostics=dict(diagnostics) if diagnostics is not None else None
         )
 
         self.trades.append(trade)
