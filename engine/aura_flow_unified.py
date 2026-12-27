@@ -306,11 +306,28 @@ def evaluate_aura_flow_context(
     h4_poi = _select_touching_poi(h4, h4_pois, current_price)
     inside_h4 = h4_poi is not None
 
+    h4_event_close = pd.to_datetime(
+        h4.iloc[h4_event["position"]]["close_time"]
+    )
+
     if inside_h4:
+        # The M15 sequence starts only after the H4 zone retest has closed.
+        # This also prevents a pre-retest MSS from qualifying a later BOS.
+        m15_context = m15[
+            m15["close_time"] > pd.to_datetime(h4_poi["touch_close_time"])
+        ].reset_index(drop=True)
+        if m15_context.empty:
+            return {
+                "status": "WAIT_FOR_M15_STRUCTURE_AFTER_H4_ZONE",
+                "direction": direction,
+                "price_in_h4_zone": True,
+                "h4_zone": h4_poi,
+            }
+
         # Inside H4 zone: latest M15 MSS, or BOS preceded by an MSS
-        # in the same direction. No countertrend M15 path is permitted.
+        # in the same direction, both formed after the H4 zone retest.
         m15_event, m15_structure = _latest_event(
-            m15, direction=direction, swing_lookback=swing_lookback
+            m15_context, direction=direction, swing_lookback=swing_lookback
         )
         if m15_event is None:
             return {
@@ -328,18 +345,20 @@ def evaluate_aura_flow_context(
                     "price_in_h4_zone": True,
                     "h4_zone": h4_poi,
                 }
-        if pd.to_datetime(m15.iloc[m15_event["position"]]["close_time"]) <= pd.to_datetime(h4_poi["touch_close_time"]):
-            return {
-                "status": "WAIT_FOR_M15_STRUCTURE_AFTER_H4_ZONE",
-                "direction": direction,
-                "price_in_h4_zone": True,
-                "h4_zone": h4_poi,
-            }
     else:
-        # Outside H4 zone: H4 remains the only directional authority.
-        # M15's latest BOS must agree with H4; it never creates an independent bias.
+        # Outside H4 zone: only M15 BOS candles closed after the latest H4
+        # BOS/MSS may qualify. H4 remains the sole directional authority.
+        m15_context = m15[
+            m15["close_time"] > h4_event_close
+        ].reset_index(drop=True)
+        if m15_context.empty:
+            return {
+                "status": "WAIT_FOR_ALIGNED_M15_BOS",
+                "direction": direction,
+                "price_in_h4_zone": False,
+            }
         m15_event, _ = _latest_event(
-            m15, direction=direction, event_type="BOS",
+            m15_context, direction=direction, event_type="BOS",
             swing_lookback=swing_lookback,
         )
         if m15_event is None:
@@ -350,7 +369,7 @@ def evaluate_aura_flow_context(
             }
 
     m15_pois = _build_pois(
-        m15, direction, m15_event, 15, swing_lookback
+        m15_context, direction, m15_event, 15, swing_lookback
     )
     m15_poi = _select_touching_poi(m15, m15_pois, current_price)
     if m15_poi is None:
