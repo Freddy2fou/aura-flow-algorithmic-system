@@ -481,6 +481,8 @@ class TradeManager:
             {
                 "trade_number": number,
                 "entry_time": trade.entry_time,
+                "entry_timing": trade.entry_timing,
+                "diagnostics": trade.diagnostics,
                 "exit_time": trade.exit_time,
                 "duration_minutes": _duration_minutes(
                     trade.entry_time, trade.exit_time
