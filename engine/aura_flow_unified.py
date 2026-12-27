@@ -1,0 +1,279 @@
+"""AURA FLOW — unique aligned H4/M15 execution engine.
+
+Two contexts only:
+1) price inside a qualified H4 zone: M15 MSS, or BOS after an MSS;
+2) price outside H4 zone: latest M15 BOS in H4 direction.
+
+Both use the same Fibonacci-qualified FVG / origin-liquidity zones and require
+M1 MSS followed by a distinct M1 BOS in the H4 direction.
+All inputs must be closed candles at the decision timestamp.
+"""
+import pandas as pd
+
+from engine.aura_flow_structure import (
+    detect_directional_fvgs,
+    detect_latest_bos_mss,
+    detect_origin_sweep_reentry,
+)
+from engine.market_structure import detect_market_structure
+from engine.structure_sequence import validate_mss_bos_sequence
+
+
+VALID_DIRECTIONS = ("BULLISH", "BEARISH")
+
+
+def _close_time(data, minutes):
+    frame = data.copy().reset_index(drop=True)
+    if "time" not in frame.columns:
+        raise ValueError("Colonne time manquante.")
+    frame["time"] = pd.to_datetime(frame["time"])
+    frame["close_time"] = frame["time"] + pd.Timedelta(minutes=minutes)
+    return frame
+
+
+def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
+    structure = detect_market_structure(
+        data, left=swing_lookback, right=swing_lookback
+    )
+    events = []
+    for pos in range(len(structure)):
+        for key in ("mss", "bos"):
+            value = structure.iloc[pos][key]
+            if value not in VALID_DIRECTIONS:
+                continue
+            if direction is not None and value != direction:
+                continue
+            if event_type is not None and key.upper() != event_type:
+                continue
+            events.append({
+                "position": pos,
+                "type": key.upper(),
+                "direction": value,
+            })
+    return (events[-1] if events else None), structure
+
+
+def _fvg_retests(data, zones, minutes, after_position=None):
+    frame = _close_time(data, minutes)
+    results = []
+    for zone in zones:
+        start = int(zone.get("candle_position", 0)) + 1
+        if after_position is not None:
+            start = max(start, int(after_position) + 1)
+        touched = None
+        for pos in range(start, len(frame)):
+            row = frame.iloc[pos]
+            if (
+                float(row["low"]) <= float(zone["top"])
+                and float(row["high"]) >= float(zone["bottom"])
+            ):
+                touched = {
+                    **zone,
+                    "touch_position": pos,
+                    "touch_time": row["time"],
+                    "touch_close_time": row["close_time"],
+                    "touch_type": "FVG_RETURN",
+                }
+        if touched is not None:
+            results.append(touched)
+    return results
+
+
+def _build_pois(data, direction, event, minutes, swing_lookback=2):
+    if event is None:
+        return []
+    post_event = data.reset_index(drop=True).iloc[event["position"] + 1:].copy()
+    # FVGs are qualified against the Fibonacci range anchored by the structure.
+    structure = detect_latest_bos_mss(
+        data.reset_index(drop=True).iloc[:event["position"] + 1],
+        swing_lookback=swing_lookback,
+    )
+    if structure.get("status") != "STRUCTURE_CONFIRMED":
+        return []
+    # Ensure the anchor event is the same event used by this timeframe path.
+    if structure.get("direction") != direction:
+        return []
+
+    zones = detect_directional_fvgs(
+        data.reset_index(drop=True),
+        direction,
+        structure["fibonacci"],
+    )
+    zones = [
+        zone for zone in zones
+        if int(zone["candle_position"]) > int(event["position"])
+    ]
+    for zone in zones:
+        zone["source"] = "FVG"
+
+    sweep = detect_origin_sweep_reentry(
+        data.reset_index(drop=True),
+        direction,
+        structure["origin_level"],
+    )
+    if sweep is not None and int(sweep["candle_position"]) > int(event["position"]):
+        sweep["source"] = "ORIGIN_LIQUIDITY"
+        zones.append(sweep)
+
+    # FVG zones need a subsequent return. An origin-liquidity zone is already
+    # created by its sweep and re-entry candle.
+    fvg_touches = _fvg_retests(
+        data, [zone for zone in zones if zone["source"] == "FVG"], minutes,
+        after_position=event["position"],
+    )
+    liquidity_touches = []
+    frame = _close_time(data, minutes)
+    for zone in zones:
+        if zone["source"] != "ORIGIN_LIQUIDITY":
+            continue
+        pos = int(zone["candle_position"])
+        liquidity_touches.append({
+            **zone,
+            "touch_position": pos,
+            "touch_time": frame.iloc[pos]["time"],
+            "touch_close_time": frame.iloc[pos]["close_time"],
+            "touch_type": "ORIGIN_SWEEP_REENTRY",
+        })
+    return fvg_touches + liquidity_touches
+
+
+def _select_touching_poi(data, pois, price):
+    if not pois:
+        return None
+    current = float(price)
+    matching = [
+        poi for poi in pois
+        if float(poi["bottom"]) <= current <= float(poi["top"])
+    ]
+    return matching[-1] if matching else None
+
+
+def evaluate_aura_flow_context(
+    h4_data,
+    m15_data,
+    m1_data,
+    current_price,
+    current_time=None,
+    swing_lookback=2,
+):
+    """Evaluate the sole H4/M15-aligned strategy and return an entry-ready context."""
+    for name, data in (("H4", h4_data), ("M15", m15_data), ("M1", m1_data)):
+        if data is None or data.empty:
+            return {"status": f"WAIT_FOR_{name}_DATA"}
+        if not all(col in data.columns for col in ("high", "low", "close", "time")):
+            raise ValueError(f"Colonnes {name} time/high/low/close manquantes.")
+
+    h4 = _close_time(h4_data, 240)
+    m15 = _close_time(m15_data, 15)
+    m1 = _close_time(m1_data, 1)
+    if current_time is not None:
+        now = pd.to_datetime(current_time)
+        h4 = h4[h4["close_time"] <= now].reset_index(drop=True)
+        m15 = m15[m15["close_time"] <= now].reset_index(drop=True)
+        m1 = m1[m1["close_time"] <= now].reset_index(drop=True)
+    if h4.empty or m15.empty or m1.empty:
+        return {"status": "WAIT_FOR_CLOSED_CANDLES"}
+
+    h4_event, _ = _latest_event(h4, swing_lookback=swing_lookback)
+    if h4_event is None:
+        return {"status": "WAIT_FOR_H4_BOS_MSS"}
+    direction = h4_event["direction"]
+    h4_pois = _build_pois(
+        h4, direction, h4_event, 240, swing_lookback
+    )
+    h4_poi = _select_touching_poi(h4, h4_pois, current_price)
+    inside_h4 = h4_poi is not None
+
+    if inside_h4:
+        # Inside H4 zone: latest M15 MSS, or BOS preceded by an MSS
+        # in the same direction. No countertrend M15 path is permitted.
+        m15_event, m15_structure = _latest_event(
+            m15, direction=direction, swing_lookback=swing_lookback
+        )
+        if m15_event is None:
+            return {
+                "status": "WAIT_FOR_M15_MSS_OR_BOS_AFTER_MSS",
+                "direction": direction,
+                "price_in_h4_zone": True,
+                "h4_zone": h4_poi,
+            }
+        if m15_event["type"] == "BOS":
+            prior_mss = m15_structure.iloc[:m15_event["position"]]["mss"]
+            if not (prior_mss == direction).any():
+                return {
+                    "status": "WAIT_FOR_M15_MSS_OR_BOS_AFTER_MSS",
+                    "direction": direction,
+                    "price_in_h4_zone": True,
+                    "h4_zone": h4_poi,
+                }
+        if pd.to_datetime(m15.iloc[m15_event["position"]]["close_time"]) <= pd.to_datetime(h4_poi["touch_close_time"]):
+            return {
+                "status": "WAIT_FOR_M15_STRUCTURE_AFTER_H4_ZONE",
+                "direction": direction,
+                "price_in_h4_zone": True,
+                "h4_zone": h4_poi,
+            }
+    else:
+        # Outside H4 zone: H4 remains the only directional authority.
+        # M15's latest BOS must agree with H4; it never creates an independent bias.
+        m15_event, _ = _latest_event(
+            m15, direction=direction, event_type="BOS",
+            swing_lookback=swing_lookback,
+        )
+        if m15_event is None:
+            return {
+                "status": "WAIT_FOR_ALIGNED_M15_BOS",
+                "direction": direction,
+                "price_in_h4_zone": False,
+            }
+
+    m15_pois = _build_pois(
+        m15, direction, m15_event, 15, swing_lookback
+    )
+    m15_poi = _select_touching_poi(m15, m15_pois, current_price)
+    if m15_poi is None:
+        return {
+            "status": "WAIT_FOR_M15_ZONE_RETURN",
+            "direction": direction,
+            "price_in_h4_zone": inside_h4,
+            "h4_zone": h4_poi,
+            "m15_event": m15_event,
+            "m15_zones": m15_pois,
+        }
+
+    # M1 must show a distinct MSS then BOS after the M15 POI return/sweep.
+    m1_after = m1[
+        m1["close_time"] > pd.to_datetime(m15_poi["touch_close_time"])
+    ].copy()
+    if m1_after.empty:
+        return {
+            "status": "WAIT_FOR_M1_MSS_THEN_BOS",
+            "direction": direction,
+            "price_in_h4_zone": inside_h4,
+            "h4_zone": h4_poi,
+            "m15_zone": m15_poi,
+        }
+    if not all(col in m1_after.columns for col in ("mss", "bos")):
+        m1_after = detect_market_structure(
+            m1_after, left=swing_lookback, right=swing_lookback
+        )
+    if not validate_mss_bos_sequence(m1_after, direction):
+        return {
+            "status": "WAIT_FOR_M1_MSS_THEN_BOS",
+            "direction": direction,
+            "price_in_h4_zone": inside_h4,
+            "h4_zone": h4_poi,
+            "m15_zone": m15_poi,
+        }
+
+    return {
+        "status": "AURA_FLOW_ENTRY_READY",
+        "direction": direction,
+        "price_in_h4_zone": inside_h4,
+        "h4_structure": h4_event,
+        "h4_zone": h4_poi,
+        "m15_structure": m15_event,
+        "m15_zone": m15_poi,
+        "m1_sequence": m1_after,
+        "scenario": "H4_M15_ALIGNED_IN_ZONE" if inside_h4 else "H4_M15_ALIGNED_OUTSIDE_ZONE",
+    }
