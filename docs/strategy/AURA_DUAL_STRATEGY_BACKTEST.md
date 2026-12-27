@@ -43,6 +43,10 @@ Après un retest H4 suivi d'une sortie complète de la zone, le contexte devient
 
 ## Réserves de mesure
 
+Paramètres techniques visibles dans les rapports : le détecteur M3 PRICE ACTION examine une fenêtre locale de 60 bougies M3; le stop est placé un tick XAUUSD (0,01) au-delà du dernier swing confirmé. Ces paramètres techniques doivent être distingués des règles de configuration fournies par le trader.
+
+
+
 Le niveau exact de Fibonacci utilisé pour séparer Discount et Premium doit rester identifiable dans les paramètres et les rapports. La convention 50 % est celle actuellement codée; elle ne doit pas être présentée comme une précision expressément confirmée si le trader ne l'a pas spécifiée.
 
 Les résultats calculés à partir de données XAUUSD bid OHLC, sans historique ask/bid complet et sans coûts broker vérifiés, sont des résultats bruts avant coûts d'exécution.
