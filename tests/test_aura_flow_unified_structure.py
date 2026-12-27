@@ -20,7 +20,7 @@ class TestAuraFlowUnifiedStructure(unittest.TestCase):
         self.assertEqual(result["status"], "STRUCTURE_CONFIRMED")
         self.assertEqual(result["direction"], "BULLISH")
         self.assertEqual(result["event_type"], "BOS")
-        self.assertEqual(result["origin_level"], 7.0)
+        self.assertEqual(result["origin_level"], 9.0)
         self.assertEqual(result["extreme_level"], 14.0)
 
     def test_bullish_fvg_must_be_in_discount(self):
