@@ -106,14 +106,28 @@ def run_price_action_backtest(data, hfm_account_type=None, ledger_path=None):
     m15_times = pd.to_datetime(m15["time"])
 
     minute_times = pd.to_datetime(data["time"])
-    signal_indices = set(
-        ((minute_times + pd.Timedelta(minutes=1)).dt.minute % 3 == 0)
-        .to_numpy().nonzero()[0].tolist()
-    )
-    pending_breakout = {"signal": None, "elapsed_m3_closes": 0}
+    signal_indices = set()
+    for m3_open_time in m3_times:
+        third_minute = pd.Timestamp(m3_open_time) + pd.Timedelta(minutes=2)
+        minute_index = minute_times.searchsorted(third_minute)
+        if minute_index < len(minute_times) and minute_times.iloc[minute_index] == third_minute:
+            signal_indices.add(int(minute_index))
+    pending_breakout = {
+        "signal": None,
+        "elapsed_m3_closes": 0,
+        "last_decision_close": None,
+    }
 
     def signal_at(index, history):
         decision_close = pd.to_datetime(history.iloc[-1]["time"]) + pd.Timedelta(minutes=1)
+        previous_decision = pending_breakout["last_decision_close"]
+        if (
+            previous_decision is not None
+            and decision_close - previous_decision > pd.Timedelta(minutes=3)
+        ):
+            pending_breakout["signal"] = None
+            pending_breakout["elapsed_m3_closes"] = 0
+        pending_breakout["last_decision_close"] = decision_close
         h4_end = h4_times.searchsorted(
             decision_close - pd.Timedelta(hours=4), side="right"
         )
