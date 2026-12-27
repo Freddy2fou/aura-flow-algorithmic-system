@@ -116,6 +116,14 @@ def generate_aura_flow_signal(index, history, timeframes):
     ]
     price_in_h4_zone = bool(matching_zones)
 
+    # Context eligibility is evaluated before any entry detector.
+    # The exact six-path matrix is A/B/C/D1/D2/D3; never relabel an
+    # aligned B/C context as legacy Scenario A.
+    from engine.variant_rules import eligible_scenarios
+    context_scenarios = eligible_scenarios(
+        h4_bias, h4_bias if price_in_h4_zone else None, price_in_h4_zone
+    ) if price_in_h4_zone else None
+
     # In-zone paths are forbidden when the latest confirmed M15 structure
     # points against H4. A direct-sweep path may proceed without an M15 MSS,
     # but an opposite confirmed MSS must never be ignored.
@@ -203,8 +211,20 @@ def generate_aura_flow_signal(index, history, timeframes):
     if m15_result.get("status") != "M15_CONFIRMED":
         return None
 
-    # Outside an H4 zone (paths A/B/C), M1 must first sweep liquidity in
-    # the intended direction, then print a distinct MSS -> BOS sequence.
+    # Outside the H4 zone, only Scenario A (opposed H4/M15) has an
+    # implemented and documented entry detector in this branch. B and C
+    # are eligible together when aligned, but their exact entry rules have
+    # not yet been connected: block rather than misclassify them as A.
+    scenario_gate = select_scenario(
+        h4_bias=h4_bias,
+        m15_direction=m15_direction,
+        price_in_h4_zone=False
+    )
+    if scenario_gate.get("scenario") != "M15_INDEPENDENT":
+        return None
+
+    # Scenario A: M15 sweep + subsequent M15 MSS, then the currently
+    # specified M1 confirmation path. Do not use this as a proxy for B/C.
     m15_sweep_index = m15_result.get("sweep_index")
     if m15_sweep_index is None:
         return None
@@ -222,15 +242,6 @@ def generate_aura_flow_signal(index, history, timeframes):
         current_close_time,
     )
     if m1_confirmation is None:
-        return None
-
-    # Apply the official no-trade rule before spending effort on M1 confirmation.
-    scenario_gate = select_scenario(
-        h4_bias=h4_bias,
-        m15_direction=m15_direction,
-        price_in_h4_zone=price_in_h4_zone
-    )
-    if scenario_gate["status"] == "NO_TRADE_H4_ZONE":
         return None
 
     # M1 MSS -> BOS remains mandatory. The signal engine validates the sequence
@@ -264,7 +275,7 @@ def generate_aura_flow_signal(index, history, timeframes):
             "m15_direction": m15_direction,
             "m15_status": m15_result.get("status"),
             "setup": "SCENARIO_A",
-            "scenario": result["scenario"],
+            "scenario": "A",
             "price_in_h4_zone": price_in_h4_zone,
             "m15_sweep": m15_result.get("sweep"),
             "m1_sweep": m1_confirmation["sweep"]
