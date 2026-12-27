@@ -17,6 +17,7 @@ import pandas as pd
 _STRUCTURE_CACHE = OrderedDict()
 _TOUCH_CACHE = OrderedDict()
 _CACHE_LIMIT = 2048
+_CACHE_MISS = object()
 
 
 def reset_aura_price_action_cache():
@@ -42,11 +43,10 @@ def _frame_cache_key(data):
 
 
 def _cache_get(cache, key):
-    value = cache.get(key)
-    if value is not None:
+    if key in cache:
         cache.move_to_end(key)
-        return value
-    return None
+        return cache[key]
+    return _CACHE_MISS
 
 
 def _cache_put(cache, key, value):
@@ -60,13 +60,9 @@ from engine.market_structure import detect_market_structure
 from engine.swings import detect_swings
 
 
-def _last_bos_setup(data, direction, left=2, right=2):
+def _compute_last_bos_setup(data, direction, left=2, right=2):
     if data is None or len(data) < left + right + 8:
         return None
-    cache_key = ("structure", _frame_cache_key(data), direction, left, right)
-    cached = _cache_get(_STRUCTURE_CACHE, cache_key)
-    if cached is not None:
-        return cached
     frame = data.reset_index(drop=True).copy()
     structure = detect_market_structure(frame, left, right)
     events = [
@@ -193,7 +189,18 @@ def _last_bos_setup(data, direction, left=2, right=2):
         "fib_equilibrium": float(fib_equilibrium),
         "zones": qualified_zones,
     }
-    return _cache_put(_STRUCTURE_CACHE, cache_key, result)
+    return result
+
+
+def _last_bos_setup(data, direction, left=2, right=2):
+    key = ("structure", _frame_cache_key(data), direction, left, right)
+    cached = _cache_get(_STRUCTURE_CACHE, key)
+    if cached is not _CACHE_MISS:
+        return cached
+    return _cache_put(
+        _STRUCTURE_CACHE, key,
+        _compute_last_bos_setup(data, direction, left, right),
+    )
 
 
 def _select_h4_context(h4_data, h4_setup, current_price=None):
@@ -245,7 +252,7 @@ def _first_zone_touch(data, setup, timeframe_minutes):
         str(setup.get("bos_time")), int(timeframe_minutes), zone_key,
     )
     cached = _cache_get(_TOUCH_CACHE, cache_key)
-    if cached is not None:
+    if cached is not _CACHE_MISS:
         return cached
     frame = data.reset_index(drop=True).copy()
     frame["time"] = pd.to_datetime(frame["time"])
