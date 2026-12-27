@@ -12,11 +12,6 @@ from engine.aura_flow_unified import (
 from engine.signal_engine import generate_signal
 
 
-H4_LOOKBACK = 250
-M15_LOOKBACK = 500
-M1_LOOKBACK = 500
-
-
 def reset_strategy_cache():
     """Clear cached H4/M15 structure and POIs between independent backtests."""
     reset_aura_flow_cache()
@@ -33,9 +28,12 @@ def generate_aura_flow_signal(index, history, timeframes):
     if any(data is None or data.empty for data in (h4_data, m15_data, m1_data)):
         return None
 
-    h4_recent = h4_data.tail(H4_LOOKBACK).copy()
-    m15_recent = m15_data.tail(M15_LOOKBACK).copy()
-    m1_recent = m1_data.tail(M1_LOOKBACK).copy()
+    # Do not impose an unrequested time limit on valid structure or retests.
+    # The supplied timeframe frames already contain only candles available
+    # at the current decision time.
+    h4_recent = h4_data.copy()
+    m15_recent = m15_data.copy()
+    m1_recent = m1_data.copy()
     current_price = float(history.iloc[-1]["close"])
     current_time = (
         pd.to_datetime(history.iloc[-1]["time"]) + pd.Timedelta(minutes=1)
