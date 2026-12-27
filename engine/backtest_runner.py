@@ -85,7 +85,7 @@ def validate_market_data(data):
     return True
 
 
-def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=None, close_before_gap=False):
+def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=None, close_before_gap=False, process_gap_orders=False):
     validate_config()
     validate_market_data(data)
 
@@ -186,13 +186,24 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                     exit_price = float(candle["open"])
                     exit_time = candle["time"]
                     exit_reason = "GAP_EXIT"
-                manager.close_trade(
-                    active_trade,
-                    exit_price,
-                    exit_reason,
-                    exit_reason=exit_reason,
-                    exit_time=exit_time
-                )
+                if process_gap_orders and not close_before_gap:
+                    manager.update_trade(active_trade, candle)
+                    if active_trade.status == "OPEN":
+                        manager.close_trade(
+                            active_trade,
+                            float(candle["open"]),
+                            "GAP_EXIT",
+                            exit_reason="GAP_EXIT",
+                            exit_time=candle["time"]
+                        )
+                else:
+                    manager.close_trade(
+                        active_trade,
+                        exit_price,
+                        exit_reason,
+                        exit_reason=exit_reason,
+                        exit_time=exit_time
+                    )
             active_trade = None
             index += 1
             continue
@@ -222,7 +233,10 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                     rejected_signals += 1
                 else:
                     try:
-                        entry_price = float(candle["open"])
+                        entry_price = float(
+                            pending_signal.get("entry_price", candle["open"])
+                        )
+                        entry_time = pending_signal.get("entry_time") or candle["time"]
                         stop_price = float(pending_signal["stop_loss"])
                         sizing = None
                         if hfm_contract is not None:
@@ -240,7 +254,8 @@ def run_backtest(data, signal_function, signal_indices=None, hfm_account_type=No
                             structural_target=float(
                                 pending_signal["structural_target"]
                             ),
-                            entry_time=candle["time"],
+                            entry_time=entry_time,
+                            entry_timing=pending_signal.get("entry_timing"),
                             diagnostics=diagnostics,
                             risk_amount_override=(
                                 sizing["estimated_stop_loss"]
