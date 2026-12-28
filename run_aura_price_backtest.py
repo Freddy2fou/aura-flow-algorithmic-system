@@ -13,6 +13,7 @@ from engine.backtest_runner import run_backtest, print_backtest_report
 from engine.data_loader import load_market_data
 from engine.data_validation import validate_market_data
 from engine.multi_timeframe import prepare_timeframe
+from engine.price_action_schedule import is_price_action_entry_time
 
 
 def prepare_m3(data):
@@ -142,6 +143,15 @@ def run_price_action_backtest(
             pending_breakout["signal"] = None
             pending_breakout["elapsed_m3_closes"] = 0
         pending_breakout["last_decision_close"] = decision_close
+
+        # The historical schedule is defined on raw HistData fixed UTC-5
+        # timestamps. Cancel pending setups outside the selected windows so
+        # an entry can never be carried into a disallowed day/hour.
+        if not is_price_action_entry_time(decision_close):
+            pending_breakout["signal"] = None
+            pending_breakout["elapsed_m3_closes"] = 0
+            return None
+
         h4_end = h4_times.searchsorted(
             decision_close - pd.Timedelta(hours=4), side="right"
         )
