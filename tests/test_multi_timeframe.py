@@ -87,9 +87,14 @@ class TestMultiTimeframe(unittest.TestCase):
         )
 
         for timeframe in ("H4", "M15", "M1"):
+            # H4/M15 now carry precomputed causal structure columns.
+            # Their OHLC/time values must remain identical to the ordinary
+            # causal-prefix preparation; structure equivalence is tested
+            # separately against detect_market_structure.
+            base_columns = list(expected[timeframe].columns)
             pd.testing.assert_frame_equal(
-                actual[timeframe].reset_index(drop=True),
-                expected[timeframe].reset_index(drop=True)
+                actual[timeframe][base_columns].reset_index(drop=True),
+                expected[timeframe][base_columns].reset_index(drop=True)
             )
 
     def test_m1_structure_resets_at_data_gap(self):
