@@ -93,8 +93,8 @@ Si les données ne permettent pas de conclure, le verdict est « échantillon in
 - Garder séparés le chemin H4-zone puis M15, et le chemin M15 hors zone H4.
 - Tester séparément retest du niveau cassé et retest de l'origine du BOS, sans choisir sur le même échantillon de validation.
 - Journaliser la géométrie du biseau : nombre de pivots confirmés, pente, convergence, largeur, durée, distance au breakout et taille du stop.
-- Étudier le timing d'entrée après breakout comme une expérience pré-enregistrée : entrée à la clôture M3 suivante (règle de référence), puis fenêtres tardives candidates de 3, 5, 7 et 10 bougies M3. Ces fenêtres sont des expériences, pas des règles adoptées.
-- Mesurer la part de mouvements déjà consommée avant l'entrée et vérifier qu'un objectif 3R reste atteignable sans utiliser de données futures.
+- Comparer uniquement les deux timings officiels d'entrée : clôture de la première bougie M3 complète suivant la cassure et clôture de la deuxième bougie M3 complète suivant la cassure. Aucune fenêtre d'entrée après trois bougies ou davantage ne fait partie de la stratégie officielle ni ne sera introduite comme règle de trading.
+- Mesurer la part du mouvement déjà consommée avant chacune de ces deux entrées et vérifier qu'un objectif 3R reste atteignable avec les seules informations disponibles au moment de la décision.
 - Réexaminer les exécutions sur gap et intrabougie avant de tirer des conclusions du précédent backtest négatif.
 
 ## Format de compte rendu obligatoire
