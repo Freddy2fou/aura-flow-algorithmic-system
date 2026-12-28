@@ -185,12 +185,18 @@ def prepare_m1_structure(m1_data):
 
 def prepare_all_timeframes(m1_data):
     m1 = prepare_timeframe(m1_data, "M1")
+    h4 = prepare_timeframe(m1_data, "H4")
+    m15 = prepare_timeframe(m1_data, "M15")
+    # Precompute structure once per timeframe. detect_market_structure only
+    # confirms a pivot after its right-hand candles, so slicing this result at
+    # a decision timestamp is identical to calculating structure on that
+    # closed-candle prefix. This changes computation reuse, not strategy rules.
     return {
-        "H4": prepare_timeframe(m1_data, "H4"),
-        "M15": prepare_timeframe(m1_data, "M15"),
+        "H4": h4,
+        "H4_STRUCTURED": detect_market_structure(h4),
+        "M15": m15,
+        "M15_STRUCTURED": detect_market_structure(m15),
         "M1": m1,
-        # Structure M1 calculée une seule fois sur tout l'historique.
-        # L'algorithme ne confirme un swing qu'après ses bougies de droite.
         "M1_STRUCTURED": prepare_m1_structure(m1)
     }
 
@@ -216,7 +222,9 @@ def prepare_timeframes_at(
         # Les index temporels sont deja tries : searchsorted donne la borne
         # de chaque timeframe en O(log n), sans recopier tout l'historique.
         h4 = prepared_timeframes["H4"]
+        h4_structured = prepared_timeframes.get("H4_STRUCTURED", h4)
         m15 = prepared_timeframes["M15"]
+        m15_structured = prepared_timeframes.get("M15_STRUCTURED", m15)
         m1 = prepared_timeframes["M1"]
         m1_structured = prepared_timeframes.get("M1_STRUCTURED", m1)
 
@@ -234,8 +242,8 @@ def prepare_timeframes_at(
         )
 
         return {
-            "H4": h4.iloc[:h4_end],
-            "M15": m15.iloc[:m15_end],
+            "H4": h4_structured.iloc[:h4_end],
+            "M15": m15_structured.iloc[:m15_end],
             "M1": m1.iloc[:m1_end],
             "M1_STRUCTURED": m1_structured.iloc[:m1_end]
         }
