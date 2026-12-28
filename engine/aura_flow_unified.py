@@ -69,7 +69,11 @@ def _latest_event(data, direction=None, event_type=None, swing_lookback=2):
         event, structure = _EVENT_CACHE[cache_key]
         return (dict(event) if event is not None else None), structure.copy()
 
-    structure = detect_market_structure(
+    # Prepared timeframe frames may already carry causal BOS/MSS columns.
+    # Reuse them instead of rescanning the entire history at every M1 decision.
+    structure = data if all(
+        column in data.columns for column in ("mss", "bos")
+    ) else detect_market_structure(
         data, left=swing_lookback, right=swing_lookback
     )
     events = []
@@ -272,7 +276,9 @@ def _select_touching_poi(data, pois, price):
 
 def _latest_inside_m15_event(data, direction, after_close_time, swing_lookback=2):
     """Return an aligned M15 MSS or a BOS preceded by an aligned MSS."""
-    structure = detect_market_structure(
+    structure = data if all(
+        column in data.columns for column in ("mss", "bos")
+    ) else detect_market_structure(
         data, left=swing_lookback, right=swing_lookback
     )
     events = []
