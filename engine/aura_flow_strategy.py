@@ -22,8 +22,8 @@ def generate_aura_flow_signal(index, history, timeframes):
     if history is None or history.empty or "time" not in history.columns:
         return None
 
-    h4_data = timeframes.get("H4")
-    m15_data = timeframes.get("M15")
+    h4_data = timeframes.get("H4_STRUCTURED", timeframes.get("H4"))
+    m15_data = timeframes.get("M15_STRUCTURED", timeframes.get("M15"))
     m1_data = timeframes.get("M1_STRUCTURED", timeframes.get("M1"))
     if any(data is None or data.empty for data in (h4_data, m15_data, m1_data)):
         return None
