@@ -330,8 +330,9 @@ def _select_h4_context(h4_data, h4_setup, current_price=None):
         zone for zone in h4_setup["zones"]
         if float(zone["bottom"]) <= reference_price <= float(zone["top"])
     ]
-    h4_bos_close = (
-        pd.to_datetime(h4_setup["bos_time"]) + pd.Timedelta(hours=4)
+    h4_structure_close = (
+        pd.to_datetime(h4_setup.get("mss_time") or h4_setup["bos_time"])
+        + pd.Timedelta(hours=4)
     )
 
     if h4_touch is not None and active_zones:
@@ -344,7 +345,7 @@ def _select_h4_context(h4_data, h4_setup, current_price=None):
 
     return {
         "path": "H4_M15_ALIGNED_OUTSIDE_H4_ZONE",
-        "m15_start_time": h4_bos_close,
+        "m15_start_time": h4_structure_close,
         "h4_touch": h4_touch,
         "h4_active_zones": [],
     }
