@@ -183,11 +183,31 @@ class TestAuraPriceActionRules(unittest.TestCase):
             pd.Timestamp("2025-01-01 01:00:00"),
         )
 
+    def test_latest_zone_touch_is_selected_for_m15_retests(self):
+        data = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=6, freq="15min"),
+            "high": [110.0, 108.0, 104.0, 101.0, 106.0, 107.0],
+            "low": [105.0, 104.0, 103.0, 99.0, 102.0, 104.0],
+            "close": [108.0, 106.0, 105.0, 100.0, 104.0, 105.0],
+        })
+        setup = {
+            "bos_position": 1,
+            "zones": [
+                {"source": "BROKEN_RESISTANCE", "level": 105.0,
+                 "bottom": 105.0, "top": 105.0},
+                {"source": "BOS_ORIGIN_SWING_CANDLE", "level": 100.0,
+                 "bottom": 99.0, "top": 101.0},
+            ],
+        }
+        latest_touch = _first_zone_touch(data, setup, 15, latest=True)
+        self.assertEqual(latest_touch["position"], 5)
+        self.assertEqual(latest_touch["close_time"], pd.Timestamp("2025-01-01 01:30:00"))
+
     def test_entry_uses_first_valid_confirmation_and_waits_if_first_fails(self):
         pending = {
             "signal": {
                 "signal": "BUY", "direction": "BUY", "stop_loss": 99.0,
-                "structural_target": 107.0, "_breakout_reference": 101.0,
+                "structural_target": 107.0, "_breakout_reference": 102.0,
                 "_breakout_line": 102.0, "_breakout_line_slope": -0.1,
                 "diagnostics": {"strategy": "AURA_PRICE_ACTION"},
             },
@@ -215,7 +235,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         pending = {
             "signal": {
                 "signal": "BUY", "direction": "BUY", "stop_loss": 99.0,
-                "structural_target": 107.0, "_breakout_reference": 101.0,
+                "structural_target": 107.0, "_breakout_reference": 102.0,
                 "_breakout_line": 102.0, "_breakout_line_slope": -0.1,
             },
             "elapsed_m3_closes": 0,
