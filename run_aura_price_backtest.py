@@ -39,10 +39,8 @@ def prepare_m3(data):
     return aggregated[valid].dropna().reset_index()
 
 
-def advance_pending_breakout(pending, current_m3, history, decision_close, required_closes=2):
-    """Confirm entry after one or two completed M3 candles following breakout."""
-    if required_closes not in (1, 2):
-        raise ValueError("required_closes doit être égal à 1 ou 2.")
+def advance_pending_breakout(pending, current_m3, history, decision_close):
+    """Enter on the first valid post-breakout M3 close; otherwise try the next."""
     signal = pending.get("signal")
     if signal is None or current_m3 is None or current_m3.empty:
         return None
@@ -67,45 +65,55 @@ def advance_pending_breakout(pending, current_m3, history, decision_close, requi
         pending["signal"] = None
         pending["elapsed_m3_closes"] = 0
         return None
-    if pending["elapsed_m3_closes"] < required_closes:
+
+    # A confirmation candle must close beyond the broken wedge trendline.
+    # If the first completed candle does not confirm, allow the next one.
+    line = float(signal["_breakout_line"]) + (
+        float(signal["_breakout_line_slope"]) * pending["elapsed_m3_closes"]
+    )
+    close = float(confirmation["close"])
+    confirmed = close > line if direction == "BUY" else close < line
+    if not confirmed:
+        if pending["elapsed_m3_closes"] >= 2:
+            pending["signal"] = None
+            pending["elapsed_m3_closes"] = 0
         return None
-    entry_price = float(history.iloc[-1]["close"])
+
+    entry_price = close
     valid_side = entry_price > stop if direction == "BUY" else entry_price < stop
     if not valid_side:
         pending["signal"] = None
         pending["elapsed_m3_closes"] = 0
         return None
     risk = abs(entry_price - stop)
-    confirmed = {
+    confirmed_signal = {
         key: value for key, value in signal.items()
         if not key.startswith("_")
     }
-    confirmed["entry_price"] = entry_price
-    confirmed["entry_time"] = pd.to_datetime(decision_close).isoformat()
-    confirmed["entry_timing"] = (
-        "FIRST_M3_CLOSE_AFTER_BREAKOUT"
-        if required_closes == 1 else "SECOND_M3_CLOSE_AFTER_BREAKOUT"
-    )
-    confirmed["structural_target"] = (
-        entry_price + 3.0 * risk
-        if direction == "BUY"
+    confirmed_signal["entry_price"] = entry_price
+    confirmed_signal["entry_time"] = pd.to_datetime(decision_close).isoformat()
+    confirmed_signal["entry_timing"] = "FIRST_VALID_M3_CLOSE_AFTER_BREAKOUT"
+    confirmed_signal["structural_target"] = (
+        entry_price + 3.0 * risk if direction == "BUY"
         else entry_price - 3.0 * risk
     )
-    confirmed["diagnostics"] = dict(confirmed.get("diagnostics") or {})
-    confirmed["diagnostics"]["m3_entry_timing"] = (
-        f"BREAKOUT_CLOSE_PLUS_{required_closes}_COMPLETED_M3_CANDLES"
+    confirmed_signal["diagnostics"] = dict(confirmed_signal.get("diagnostics") or {})
+    confirmed_signal["diagnostics"]["m3_entry_confirmation"] = (
+        "FIRST_VALID_POST_BREAKOUT_M3_CLOSE"
+        if pending["elapsed_m3_closes"] == 1
+        else "SECOND_M3_CLOSE_AFTER_FIRST_FAILED_CONFIRMATION"
+    )
+    confirmed_signal["diagnostics"]["m3_completed_candles_after_breakout"] = (
+        pending["elapsed_m3_closes"]
     )
     pending["signal"] = None
     pending["elapsed_m3_closes"] = 0
-    return confirmed
+    return confirmed_signal
 
 
 def run_price_action_backtest(
     data, hfm_account_type=None, ledger_path=None,
-    entry_closes_after_breakout=2,
 ):
-    if entry_closes_after_breakout not in (1, 2):
-        raise ValueError("entry_closes_after_breakout doit être égal à 1 ou 2.")
     reset_aura_price_action_cache()
     validation = validate_market_data(data)
     if not validation["valid"]:
@@ -173,7 +181,6 @@ def run_price_action_backtest(
         if pending_breakout["signal"] is not None:
             return advance_pending_breakout(
                 pending_breakout, current_m3, history, decision_close,
-                required_closes=entry_closes_after_breakout,
             )
 
         signal = generate_aura_price_action_signal(available, decision_close)
@@ -181,6 +188,8 @@ def run_price_action_backtest(
             return None
         signal = dict(signal)
         signal["_breakout_reference"] = float(current_m3.iloc[-1]["close"])
+        signal["_breakout_line"] = float(signal.pop("_breakout_line"))
+        signal["_breakout_line_slope"] = float(signal.pop("_breakout_line_slope"))
         pending_breakout["signal"] = signal
         pending_breakout["elapsed_m3_closes"] = 0
         return None
@@ -206,10 +215,6 @@ def main():
         description="Backtest AURA PRICE ACTION independently on XAUUSD M1."
     )
     parser.add_argument("file", help="CSV XAUUSD M1")
-    parser.add_argument(
-        "--entry-closes-after-breakout", type=int, choices=(1, 2), default=2,
-        help="Nombre de clôtures M3 complètes après la cassure avant entree.",
-    )
     args = parser.parse_args()
     source = Path(args.file)
     if not source.is_file():
@@ -222,7 +227,6 @@ def main():
             "AURA_PRICE_LEDGER_PATH",
             "results/aura_price_action_trade_ledger.csv"
         ),
-        entry_closes_after_breakout=args.entry_closes_after_breakout,
     )
 
 
