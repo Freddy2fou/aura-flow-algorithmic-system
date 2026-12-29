@@ -85,6 +85,19 @@ def advance_pending_breakout(pending, current_m3, history, decision_close):
         pending["signal"] = None
         pending["elapsed_m3_closes"] = 0
         return None
+
+    # Reject a confirmation that has already travelled too far from the
+    # breakout reference. This prevents a late chase after the M3 break.
+    extension = (
+        (entry_price - reference) / risk_at_breakout
+        if direction == "BUY"
+        else (reference - entry_price) / risk_at_breakout
+    )
+    if extension > 0.5:
+        pending["signal"] = None
+        pending["elapsed_m3_closes"] = 0
+        return None
+
     risk = abs(entry_price - stop)
     confirmed_signal = {
         key: value for key, value in signal.items()
@@ -106,6 +119,8 @@ def advance_pending_breakout(pending, current_m3, history, decision_close):
     confirmed_signal["diagnostics"]["m3_completed_candles_after_breakout"] = (
         pending["elapsed_m3_closes"]
     )
+    confirmed_signal["diagnostics"]["entry_extension_from_breakout_r"] = round(extension, 4)
+    confirmed_signal["diagnostics"]["max_allowed_entry_extension_r"] = 0.5
     pending["signal"] = None
     pending["elapsed_m3_closes"] = 0
     return confirmed_signal
