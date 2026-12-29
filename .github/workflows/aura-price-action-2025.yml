@@ -1,6 +1,6 @@
-name: AURA PRICE ACTION 2025 Backtest
+name: AURA PRICE ACTION 2020 and 2024 Backtest
 
-run-name: AURA PRICE ACTION 2025 — both official M3 entry timings
+run-name: AURA PRICE ACTION — full strategy backtests 2020 and 2024
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: aura-price-action-2025-${{ github.ref }}
+  group: aura-price-action-2020-2024-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,22 +39,25 @@ jobs:
           pip install -r requirements.txt
       - name: Run complete automated tests
         run: python -m unittest discover -s tests -v
-      - name: Download XAUUSD M1 bid history for 2025 UTC
+      - name: Download, validate and backtest full years 2020 and 2024
         run: |
-          npx --yes dukascopy-node -i xauusd -from 2025-01-01 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
-          test -f download/xauusd-m1-bid-2025-01-01-2026-01-01.csv
-      - name: Normalize and validate 2025 dataset
-        run: |
-          mkdir -p download results/2025
-          python - <<'PY'
+          mkdir -p download results
+          for YEAR in 2020 2024; do
+            NEXT_YEAR=$((YEAR + 1))
+            npx --yes dukascopy-node -i xauusd -from ${YEAR}-01-01 -to ${NEXT_YEAR}-01-01 -t m1 -f csv --retries 3 --cache
+            SOURCE="download/xauusd-m1-bid-${YEAR}-01-01-${NEXT_YEAR}-01-01.csv"
+            test -f "$SOURCE"
+            YEAR="$YEAR" SOURCE="$SOURCE" python - <<'PY'
+          import os
           from pathlib import Path
           import pandas as pd
           from engine.data_validation import validate_market_data
-          source = Path("download/xauusd-m1-bid-2025-01-01-2026-01-01.csv")
+          year = os.environ["YEAR"]
+          source = Path(os.environ["SOURCE"])
           raw = pd.read_csv(source)
           utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
           if utc.isna().any():
-              raise SystemExit("Invalid UTC timestamps")
+              raise SystemExit(f"Invalid UTC timestamps for {year}")
           engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
           data = pd.DataFrame({
               "time": engine_time, "open": raw["open"], "high": raw["high"],
@@ -63,29 +66,20 @@ jobs:
           result = validate_market_data(data)
           if not result["valid"]:
               raise SystemExit(str(result))
-          target = Path("download/xauusd-m1-2025-engine-clock.csv")
+          target = Path(f"download/xauusd-m1-{year}-engine-clock.csv")
           data.to_csv(target, index=False)
-          print({
-              "period": "2025", "rows": len(data),
-              "first": str(engine_time.iloc[0]),
-              "last": str(engine_time.iloc[-1]),
-              "validation": result
-          })
+          print({"year": year, "rows": len(data), "first": str(engine_time.iloc[0]),
+                 "last": str(engine_time.iloc[-1]), "validation": result})
           PY
-      - name: Backtest AURA PRICE ACTION — first complete M3 close after breakout
-        run: |
-          python -u run_aura_price_backtest.py download/xauusd-m1-2025-engine-clock.csv --entry-closes-after-breakout 1 2>&1 | tee results/2025/price_action_first_m3_close.log
-          if [ -f results/aura_price_action_trade_ledger.csv ]; then
-            cp results/aura_price_action_trade_ledger.csv results/2025/aura_price_action_first_m3_close_ledger.csv
-          fi
-      - name: Backtest AURA PRICE ACTION — second complete M3 close after breakout
-        run: |
-          AURA_PRICE_LEDGER_PATH=results/2025/aura_price_action_second_m3_close_ledger.csv python -u run_aura_price_backtest.py download/xauusd-m1-2025-engine-clock.csv --entry-closes-after-breakout 2 2>&1 | tee results/2025/price_action_second_m3_close.log
-      - name: Upload PRICE ACTION 2025 reports and ledgers
+            AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_${YEAR}_ledger.csv" \
+              python -u run_aura_price_backtest.py "download/xauusd-m1-${YEAR}-engine-clock.csv" \
+              2>&1 | tee "results/aura_price_action_xauusd_${YEAR}.log"
+          done
+      - name: Upload AURA PRICE ACTION 2020 and 2024 reports and ledgers
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-price-action-xauusd-2025-both-official-timings
+          name: aura-price-action-xauusd-2020-2024-full-strategy
           path: results/2025/
           if-no-files-found: warn
           retention-days: 30
