@@ -359,6 +359,8 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
         "last_swing_high": last_swing_high,
         "stop_loss": float(stop),
         "breakout_time": candle["time"],
+        "breakout_line": float(upper_now if direction == "BULLISH" else lower_now),
+        "breakout_line_slope": float(upper_slope if direction == "BULLISH" else lower_slope),
     }
 
 
@@ -423,6 +425,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
             else entry_reference - 3.0 * abs(entry_reference - stop)
         ),
         "target_r": 3.0,
+        "_breakout_line": float(wedge["breakout_line"]),
+        "_breakout_line_slope": float(wedge["breakout_line_slope"]),
         "scenario": path,
         "target_timeframe": "H4",
         "diagnostics": {
