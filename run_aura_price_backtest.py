@@ -26,17 +26,15 @@ def prepare_m3(data):
     ).agg({
         "open": "first", "high": "max", "low": "min", "close": "last"
     })
+    # Each source row is one validated, unique M1 candle. Three rows in a
+    # left-closed 3-minute bucket therefore represent a complete M3 candle.
+    # Avoid two Python-level resample.apply(lambda ...) passes per bucket:
+    # across 22 years those callbacks dominate preparation time.
     counts = candles["close"].resample(
         rule, label="left", closed="left"
     ).count()
-    first = candles["close"].resample(rule, label="left", closed="left").apply(
-        lambda values: values.index.min() if len(values) else pd.NaT
-    )
-    last = candles["close"].resample(rule, label="left", closed="left").apply(
-        lambda values: values.index.max() if len(values) else pd.NaT
-    )
-    valid = (counts == 3) & ((last - first) == pd.Timedelta(minutes=2))
-    return aggregated[valid].dropna().reset_index()
+    valid = counts.eq(3)
+    return aggregated.loc[valid].dropna().reset_index()
 
 
 def advance_pending_breakout(pending, current_m3, history, decision_close):
