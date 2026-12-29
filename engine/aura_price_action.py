@@ -286,6 +286,7 @@ def _compute_last_bos_mss_setup(data, direction, left=2, right=2):
         "bos_time": frame.iloc[bos_pos]["time"],
         "mss_position": mss_pos,
         "mss_time": frame.iloc[mss_pos]["time"],
+        "premium_discount_boundary": float(fib_equilibrium),
         "fib_equilibrium": float(fib_equilibrium),
         "zones": zones,
     }
@@ -364,7 +365,8 @@ def _first_zone_touch(data, setup, timeframe_minutes, latest=False):
     ) for zone in setup["zones"]))
     cache_key = (
         "touch", _frame_cache_key(data), int(setup["bos_position"]),
-        str(setup.get("bos_time")), int(timeframe_minutes), bool(latest), zone_key,
+        str(setup.get("bos_time")), int(setup.get("mss_position", -1)),
+        int(timeframe_minutes), bool(latest), zone_key,
     )
     cached = _cache_get(_TOUCH_CACHE, cache_key)
     if cached is not _CACHE_MISS:
