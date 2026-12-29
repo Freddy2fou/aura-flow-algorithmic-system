@@ -167,13 +167,11 @@ def run_price_action_backtest(
             pending_breakout["elapsed_m3_closes"] = 0
         pending_breakout["last_decision_close"] = decision_close
 
-        # The historical schedule is defined on raw HistData fixed UTC-5
-        # timestamps. Cancel pending setups outside the selected windows so
-        # an entry can never be carried into a disallowed day/hour.
-        if not is_price_action_entry_time(decision_close):
-            pending_breakout["signal"] = None
-            pending_breakout["elapsed_m3_closes"] = 0
-            return None
+        # Detect formations continuously. The selected schedule restricts
+        # execution only, not structural analysis or breakout detection.
+        # This lets a breakout formed just before an allowed window receive
+        # its first/second M3 confirmation inside that window.
+        entry_window_open = is_price_action_entry_time(decision_close)
 
         h4_end = h4_times.searchsorted(
             decision_close - pd.Timedelta(hours=4), side="right"
@@ -194,9 +192,10 @@ def run_price_action_backtest(
             return None
 
         if pending_breakout["signal"] is not None:
-            return advance_pending_breakout(
+            confirmed = advance_pending_breakout(
                 pending_breakout, current_m3, history, decision_close,
             )
+            return confirmed if confirmed is not None and entry_window_open else None
 
         signal = generate_aura_price_action_signal(available, decision_close)
         if signal is None:
