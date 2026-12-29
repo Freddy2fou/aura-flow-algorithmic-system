@@ -194,6 +194,113 @@ def _compute_last_bos_setup(data, direction, left=2, right=2):
     return result
 
 
+
+def _compute_last_bos_mss_setup(data, direction, left=2, right=2):
+    """Return the two Fibonacci-filtered pre-BOS/pre-MSS reversal levels.
+
+    A bearish setup is bullish BOS -> bearish MSS (two prior swing highs).
+    A bullish setup is bearish BOS -> bullish MSS (two prior swing lows).
+    """
+    if data is None or len(data) < left + right + 10:
+        return None
+    frame = data.reset_index(drop=True).copy()
+    structure = detect_market_structure(frame, left, right)
+    mss_events = [
+        (pos, value)
+        for pos, value in enumerate(structure["mss"].tolist())
+        if value in ("BULLISH", "BEARISH")
+    ]
+    matching = [(pos, value) for pos, value in mss_events if value == direction]
+    if not matching:
+        return None
+    mss_pos = int(matching[-1][0])
+    opposite_bos = "BEARISH" if direction == "BULLISH" else "BULLISH"
+    bos_events = [
+        (pos, value)
+        for pos, value in enumerate(structure["bos"].tolist())
+        if value == opposite_bos and pos < mss_pos
+    ]
+    if not bos_events:
+        return None
+    bos_pos = int(bos_events[-1][0])
+    swings = detect_swings(frame, left, right)
+    if direction == "BEARISH":
+        before_bos = np.flatnonzero(swings["swing_high"].to_numpy()[:bos_pos])
+        between = np.flatnonzero(
+            swings["swing_high"].to_numpy()[bos_pos + 1:mss_pos]
+        ) + bos_pos + 1
+        anchor_lows = np.flatnonzero(swings["swing_low"].to_numpy()[:bos_pos])
+        if not len(before_bos) or not len(between) or not len(anchor_lows):
+            return None
+        first_pos, second_pos = int(before_bos[-1]), int(between[-1])
+        anchor_pos = int(anchor_lows[-1])
+        fib_equilibrium = (
+            float(frame.iloc[anchor_pos]["low"])
+            + float(frame.iloc[second_pos]["high"])
+        ) / 2.0
+        candidates = [
+            ("PRE_BOS_SWING_HIGH", first_pos, float(frame.iloc[first_pos]["high"])),
+            ("PRE_MSS_SWING_HIGH", second_pos, float(frame.iloc[second_pos]["high"])),
+        ]
+        fib_side = "PREMIUM"
+        qualified = [item for item in candidates if item[2] >= fib_equilibrium]
+    else:
+        before_bos = np.flatnonzero(swings["swing_low"].to_numpy()[:bos_pos])
+        between = np.flatnonzero(
+            swings["swing_low"].to_numpy()[bos_pos + 1:mss_pos]
+        ) + bos_pos + 1
+        anchor_highs = np.flatnonzero(swings["swing_high"].to_numpy()[:bos_pos])
+        if not len(before_bos) or not len(between) or not len(anchor_highs):
+            return None
+        first_pos, second_pos = int(before_bos[-1]), int(between[-1])
+        anchor_pos = int(anchor_highs[-1])
+        fib_equilibrium = (
+            float(frame.iloc[anchor_pos]["high"])
+            + float(frame.iloc[second_pos]["low"])
+        ) / 2.0
+        candidates = [
+            ("PRE_BOS_SWING_LOW", first_pos, float(frame.iloc[first_pos]["low"])),
+            ("PRE_MSS_SWING_LOW", second_pos, float(frame.iloc[second_pos]["low"])),
+        ]
+        fib_side = "DISCOUNT"
+        qualified = [item for item in candidates if item[2] <= fib_equilibrium]
+
+    zones = [
+        {
+            "source": source,
+            "level": level,
+            "bottom": level,
+            "top": level,
+            "swing_position": pos,
+            "fib_side": fib_side,
+            "fib_equilibrium": float(fib_equilibrium),
+        }
+        for source, pos, level in qualified
+    ]
+    if not zones:
+        return None
+    return {
+        "setup_type": "BOS_THEN_MSS_REVERSAL",
+        "direction": direction,
+        "bos_position": bos_pos,
+        "bos_time": frame.iloc[bos_pos]["time"],
+        "mss_position": mss_pos,
+        "mss_time": frame.iloc[mss_pos]["time"],
+        "fib_equilibrium": float(fib_equilibrium),
+        "zones": zones,
+    }
+
+
+def _last_bos_mss_setup(data, direction, left=2, right=2):
+    key = ("bos_mss", _frame_cache_key(data), direction, left, right)
+    cached = _cache_get(_STRUCTURE_CACHE, key)
+    if cached is not _CACHE_MISS:
+        return cached
+    return _cache_put(
+        _STRUCTURE_CACHE, key,
+        _compute_last_bos_mss_setup(data, direction, left, right),
+    )
+
 def _last_bos_setup(data, direction, left=2, right=2):
     key = ("structure", _frame_cache_key(data), direction, left, right)
     cached = _cache_get(_STRUCTURE_CACHE, key)
@@ -372,12 +479,20 @@ def generate_aura_price_action_signal(timeframes, current_time):
     if any(frame is None or frame.empty for frame in (h4, m15, m3)):
         return None
 
-    bullish = _last_bos_setup(h4, "BULLISH")
-    bearish = _last_bos_setup(h4, "BEARISH")
-    candidates = [item for item in (bullish, bearish) if item is not None]
-    if not candidates:
+    # Prefer the most recent completed BOS->opposite-MSS reversal when it
+    # exists; otherwise retain the established H4 BOS context. Both paths
+    # share the same H4-zone -> M15-structure -> M3-wedge execution pipeline.
+    h4_candidates = []
+    for side in ("BULLISH", "BEARISH"):
+        reversal = _last_bos_mss_setup(h4, side)
+        continuation = _last_bos_setup(h4, side)
+        if reversal is not None:
+            h4_candidates.append((pd.to_datetime(reversal["mss_time"]), reversal))
+        if continuation is not None:
+            h4_candidates.append((pd.to_datetime(continuation["bos_time"]), continuation))
+    if not h4_candidates:
         return None
-    h4_setup = max(candidates, key=lambda item: pd.to_datetime(item["bos_time"]))
+    h4_setup = max(h4_candidates, key=lambda item: item[0])[1]
     direction = h4_setup["direction"]
 
     # H4 zones are structural, but inside/outside is determined by the
@@ -391,7 +506,13 @@ def generate_aura_price_action_signal(timeframes, current_time):
     ].reset_index(drop=True)
     path = h4_context["path"]
 
-    m15_setup = _last_bos_setup(m15_after_h4, direction)
+    # In an H4 zone, recognize the same BOS->MSS structure on M15.
+    # Keep the BOS-only aligned path as a compatibility route for existing
+    # continuation setups; a completed aligned M15 MSS takes precedence.
+    m15_setup = (
+        _last_bos_mss_setup(m15_after_h4, direction)
+        or _last_bos_setup(m15_after_h4, direction)
+    )
     if m15_setup is None:
         return None
     m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
@@ -440,6 +561,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
                 else "OUTSIDE_H4_ZONE"
             ),
             "h4_bos_time": str(h4_setup["bos_time"]),
+            "h4_structure_type": h4_setup.get("setup_type", "BOS_CONTINUATION"),
+            "h4_mss_time": str(h4_setup["mss_time"]) if h4_setup.get("mss_time") is not None else None,
             "h4_fibonacci_equilibrium": h4_setup["fib_equilibrium"],
             "h4_qualified_zones": h4_setup["zones"],
             "h4_touched_zones": (
@@ -448,6 +571,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
             "h4_active_zones": h4_context["h4_active_zones"],
             "h4_latest_close": float(h4.iloc[-1]["close"]),
             "m15_bos_time": str(m15_setup["bos_time"]),
+            "m15_structure_type": m15_setup.get("setup_type", "BOS_CONTINUATION"),
+            "m15_mss_time": str(m15_setup["mss_time"]) if m15_setup.get("mss_time") is not None else None,
             "m15_fibonacci_equilibrium": m15_setup["fib_equilibrium"],
             "m15_qualified_zones": m15_setup["zones"],
             "m15_touched_zones": m15_touch["zones"],
