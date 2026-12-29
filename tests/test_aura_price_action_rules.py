@@ -183,44 +183,51 @@ class TestAuraPriceActionRules(unittest.TestCase):
             pd.Timestamp("2025-01-01 01:00:00"),
         )
 
-    def test_entry_waits_for_two_full_m3_closes_after_breakout(self):
+    def test_entry_uses_first_valid_confirmation_and_waits_if_first_fails(self):
         pending = {
             "signal": {
-                "signal": "BUY",
-                "direction": "BUY",
-                "stop_loss": 99.0,
-                "structural_target": 107.0,
-                "_breakout_reference": 101.0,
+                "signal": "BUY", "direction": "BUY", "stop_loss": 99.0,
+                "structural_target": 107.0, "_breakout_reference": 101.0,
+                "_breakout_line": 102.0, "_breakout_line_slope": -0.1,
                 "diagnostics": {"strategy": "AURA_PRICE_ACTION"},
             },
             "elapsed_m3_closes": 0,
         }
-        first = pd.DataFrame([{
-            "time": pd.Timestamp("2025-01-01 00:03"),
-            "high": 102.0, "low": 100.0, "close": 102.0,
-        }])
-        second = pd.DataFrame([{
-            "time": pd.Timestamp("2025-01-01 00:06"),
-            "high": 104.0, "low": 101.0, "close": 103.0,
-        }])
-        first_history = pd.DataFrame([{"close": 102.0}])
-        second_history = pd.DataFrame([{"close": 103.0}])
-
+        first = pd.DataFrame([{"time": pd.Timestamp("2025-01-01 00:03"),
+                               "high": 102.2, "low": 100.0, "close": 101.8}])
+        second = pd.DataFrame([{"time": pd.Timestamp("2025-01-01 00:06"),
+                                "high": 103.0, "low": 101.0, "close": 102.5}])
         result_one = advance_pending_breakout(
-            pending, first, first_history, pd.Timestamp("2025-01-01 00:06")
+            pending, first, pd.DataFrame([{"close": 101.8}]),
+            pd.Timestamp("2025-01-01 00:06")
         )
         self.assertIsNone(result_one)
         self.assertEqual(pending["elapsed_m3_closes"], 1)
-
         result_two = advance_pending_breakout(
-            pending, second, second_history, pd.Timestamp("2025-01-01 00:09")
+            pending, second, pd.DataFrame([{"close": 102.5}]),
+            pd.Timestamp("2025-01-01 00:09")
         )
-        self.assertEqual(result_two["entry_price"], 103.0)
-        self.assertEqual(
-            result_two["entry_timing"], "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+        self.assertEqual(result_two["entry_price"], 102.5)
+        self.assertEqual(result_two["entry_timing"], "FIRST_VALID_M3_CLOSE_AFTER_BREAKOUT")
+        self.assertEqual(result_two["diagnostics"]["m3_completed_candles_after_breakout"], 2)
+
+    def test_entry_uses_first_post_breakout_candle_when_valid(self):
+        pending = {
+            "signal": {
+                "signal": "BUY", "direction": "BUY", "stop_loss": 99.0,
+                "structural_target": 107.0, "_breakout_reference": 101.0,
+                "_breakout_line": 102.0, "_breakout_line_slope": -0.1,
+            },
+            "elapsed_m3_closes": 0,
+        }
+        candle = pd.DataFrame([{"time": pd.Timestamp("2025-01-01 00:03"),
+                                "high": 103.0, "low": 101.0, "close": 102.5}])
+        result = advance_pending_breakout(
+            pending, candle, pd.DataFrame([{"close": 102.5}]),
+            pd.Timestamp("2025-01-01 00:06")
         )
-        self.assertEqual(result_two["structural_target"], 115.0)
-        self.assertIsNone(pending["signal"])
+        self.assertEqual(result["entry_price"], 102.5)
+        self.assertEqual(result["diagnostics"]["m3_completed_candles_after_breakout"], 1)
 
     def test_entry_after_first_completed_m3_close_is_officially_supported(self):
         pending = {
