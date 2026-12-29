@@ -90,6 +90,8 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(setup["setup_type"], "BOS_THEN_MSS_REVERSAL")
         self.assertEqual(setup["bos_position"], 6)
         self.assertEqual(setup["mss_position"], 13)
+        self.assertEqual(setup["premium_discount_boundary"], setup["fib_equilibrium"])
+        self.assertTrue(all(zone["fib_side"] == "PREMIUM" for zone in setup["zones"]))
         self.assertEqual(
             {zone["source"] for zone in setup["zones"]},
             {"PRE_BOS_SWING_HIGH", "PRE_MSS_SWING_HIGH"},
@@ -194,7 +196,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(inside["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
         self.assertEqual(outside["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
 
-    def test_h4_outside_zone_path_starts_after_latest_h4_bos_close(self):
+    def test_h4_zone_retest_starts_m15_analysis_even_if_price_has_left_zone(self):
         h4 = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
             "high": [110.0, 106.0, 103.0],
@@ -213,10 +215,10 @@ class TestAuraPriceActionRules(unittest.TestCase):
             ],
         }
         context = _select_h4_context(h4, setup)
-        self.assertEqual(context["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
+        self.assertEqual(context["path"], "H4_ZONE_RETEST_THEN_M15_SETUP")
         self.assertIsNotNone(context["h4_touch"])
         self.assertEqual(
-            context["m15_start_time"], pd.Timestamp("2025-01-01 04:00")
+            context["m15_start_time"], pd.Timestamp("2025-01-01 08:00")
         )
 
     def test_zone_touch_can_be_either_of_the_two_saved_levels(self):
