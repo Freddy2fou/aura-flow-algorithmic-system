@@ -1,8 +1,8 @@
-name: AURA PRICE ACTION 2013-2025 Backtest
+name: AURA PRICE ACTION 2005-2025 Backtest
 
 # Entry-lag guard: use the latest M15 retest and reject M3 confirmation extensions above 0.5R.
 
-run-name: AURA PRICE ACTION — continuous full backtest 2013 to 2025
+run-name: AURA PRICE ACTION — continuous full backtest 2005 to 2025
 
 on:
   workflow_dispatch:
@@ -20,12 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: aura-price-action-2013-2025-${{ github.ref }}
+  group: aura-price-action-2005-2025-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  price-action-2013-2025:
-    name: AURA PRICE ACTION — 2013 to 2025 (continuous)
+  price-action-2005-2025:
+    name: AURA PRICE ACTION — 2005 to 2025 (continuous)
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -42,11 +42,11 @@ jobs:
           pip install -r requirements.txt
       - name: Run complete automated tests
         run: python -m unittest discover -s tests -v
-      - name: Download and prepare continuous XAUUSD history from 2013 through 2025
+      - name: Download and prepare continuous XAUUSD history from 2005 through 2025
         run: |
           mkdir -p download results
-          npx --yes dukascopy-node -i xauusd -from 2013-01-01 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
-          SOURCE="download/xauusd-m1-bid-2013-01-01-2026-01-01.csv"
+          npx --yes dukascopy-node -i xauusd -from 2005-01-01 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
+          SOURCE="download/xauusd-m1-bid-2005-01-01-2026-01-01.csv"
           test -f "$SOURCE"
           SOURCE="$SOURCE" python - <<'PY'
           import os
@@ -57,40 +57,40 @@ jobs:
           raw = pd.read_csv(source)
           utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
           if utc.isna().any():
-              raise SystemExit("Invalid UTC timestamps in 2013-2025 history")
+              raise SystemExit("Invalid UTC timestamps in 2005-2025 history")
           engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
           data = pd.DataFrame({
               "time": engine_time, "open": raw["open"], "high": raw["high"],
               "low": raw["low"], "close": raw["close"]
           })
           data = data.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
-          if data.empty or data["time"].iloc[0] > pd.Timestamp("2013-01-02"):
-              raise SystemExit(f"History does not start in 2013: {data['time'].iloc[0] if len(data) else 'empty'}")
+          if data.empty or data["time"].iloc[0] > pd.Timestamp("2005-01-02"):
+              raise SystemExit(f"History does not start in 2005: {data['time'].iloc[0] if len(data) else 'empty'}")
           if data["time"].iloc[-1] < pd.Timestamp("2025-12-30"):
               raise SystemExit(f"History does not cover end of 2025: {data['time'].iloc[-1] if len(data) else 'empty'}")
           result = validate_market_data(data)
           if not result["valid"]:
               raise SystemExit(str(result))
-          target = Path("download/xauusd-m1-2013-2025-engine-clock.csv")
+          target = Path("download/xauusd-m1-2005-2025-engine-clock.csv")
           data.to_csv(target, index=False)
           print({
-              "period": "2013-01-01 through 2025-12-31",
+              "period": "2005-01-01 through 2025-12-31",
               "rows": len(data),
               "first": str(data["time"].iloc[0]),
               "last": str(data["time"].iloc[-1]),
               "validation": result
           })
           PY
-      - name: Run ONE continuous AURA PRICE ACTION backtest for 2013-2025
+      - name: Run ONE continuous AURA PRICE ACTION backtest for 2005-2025
         run: |
-          AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2019_2025_continuous_ledger.csv" \
-            python -u run_aura_price_backtest.py "download/xauusd-m1-2013-2025-engine-clock.csv" \
-            2>&1 | tee "results/aura_price_action_xauusd_2019_2025_continuous.log"
-      - name: Upload continuous 2013-2025 report and ledger
+          AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2005_2025_continuous_ledger.csv" \
+            python -u run_aura_price_backtest.py "download/xauusd-m1-2005-2025-engine-clock.csv" \
+            2>&1 | tee "results/aura_price_action_xauusd_2005_2025_continuous.log"
+      - name: Upload continuous 2005-2025 report and ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-price-action-xauusd-2013-2025-continuous
+          name: aura-price-action-xauusd-2005-2025-continuous
           path: results/
           if-no-files-found: warn
           retention-days: 30
