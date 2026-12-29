@@ -4,6 +4,7 @@ Implements the user's H4/M15 structural model without choosing an entry path:
 latest BOS/MSS -> origin swing -> post-break extreme -> directional Fibonacci.
 Only closed candles may be supplied by callers.
 """
+import numpy as np
 import pandas as pd
 
 from engine.market_structure import detect_market_structure
@@ -24,30 +25,50 @@ def _validate_ohlc(data, timeframe):
 
 
 def detect_latest_bos_mss(data, swing_lookback=2):
-    """Return the most recent confirmed BOS or MSS and its broken swing."""
+    """Return the most recent confirmed BOS or MSS and its broken swing.
+
+    When callers provide a precomputed structure frame, reuse its causal
+    BOS/MSS and swing columns. Recomputing the same 25k+ candle history at
+    every M1 decision was the dominant backtest bottleneck.
+    """
     if not _validate_ohlc(data, "OHLC"):
         return {"status": "WAIT_FOR_STRUCTURE"}
     if swing_lookback < 1:
         raise ValueError("swing_lookback doit être positif.")
 
     frame = data.reset_index(drop=True).copy()
-    structure = detect_market_structure(
-        frame, left=swing_lookback, right=swing_lookback
+    has_events = all(column in frame.columns for column in ("bos", "mss"))
+    if has_events:
+        structure = frame
+    else:
+        structure = detect_market_structure(
+            frame, left=swing_lookback, right=swing_lookback
+        )
+
+    has_swings = all(
+        column in structure.columns for column in ("swing_high", "swing_low")
     )
-    swings = detect_swings(
-        frame, left=swing_lookback, right=swing_lookback
+    swings = (
+        structure if has_swings else
+        detect_swings(frame, left=swing_lookback, right=swing_lookback)
     )
 
+    # Vectorized event lookup preserves the old ordering: at the same candle,
+    # MSS follows BOS and is therefore considered the latest event.
     events = []
-    for pos in range(len(frame)):
-        for event_name in ("bos", "mss"):
-            direction = structure.iloc[pos][event_name]
-            if direction in VALID_DIRECTIONS:
-                events.append((pos, event_name.upper(), direction))
+    for event_name in ("bos", "mss"):
+        positions = np.flatnonzero(
+            structure[event_name].isin(VALID_DIRECTIONS).to_numpy()
+        )
+        if len(positions):
+            pos = int(positions[-1])
+            events.append((pos, event_name.upper(), structure.iloc[pos][event_name]))
     if not events:
         return {"status": "WAIT_FOR_STRUCTURE"}
+    event_pos, event_type, direction = max(
+        events, key=lambda event: (event[0], event[1] == "MSS")
+    )
 
-    event_pos, event_type, direction = events[-1]
     if direction == "BULLISH":
         broken_column, origin_column = "swing_high", "swing_low"
         broken_price_column, origin_price_column = "high", "low"
@@ -55,15 +76,13 @@ def detect_latest_bos_mss(data, swing_lookback=2):
         broken_column, origin_column = "swing_low", "swing_high"
         broken_price_column, origin_price_column = "low", "high"
 
-    broken_candidates = [
-        pos for pos in range(event_pos)
-        if bool(swings.iloc[pos][broken_column])
-    ]
-    origin_candidates = [
-        pos for pos in range(event_pos)
-        if bool(swings.iloc[pos][origin_column])
-    ]
-    if not broken_candidates or not origin_candidates:
+    broken_positions = np.flatnonzero(
+        swings[broken_column].to_numpy(dtype=bool)[:event_pos]
+    )
+    origin_positions = np.flatnonzero(
+        swings[origin_column].to_numpy(dtype=bool)[:event_pos]
+    )
+    if not len(broken_positions) or not len(origin_positions):
         return {
             "status": "WAIT_FOR_STRUCTURE_ANCHORS",
             "event_position": event_pos,
@@ -71,19 +90,8 @@ def detect_latest_bos_mss(data, swing_lookback=2):
             "direction": direction,
         }
 
-    broken_pos = broken_candidates[-1]
-    # The origin is the latest opposite swing before the BOS/MSS event:
-    # the last low that drove a bullish break, or the last high that drove
-    # a bearish break. It can occur after the swing level being broken.
-    prior_origins = origin_candidates
-    if not prior_origins:
-        return {
-            "status": "WAIT_FOR_ORIGIN_SWING",
-            "event_position": event_pos,
-            "event_type": event_type,
-            "direction": direction,
-        }
-    origin_pos = prior_origins[-1]
+    broken_pos = int(broken_positions[-1])
+    origin_pos = int(origin_positions[-1])
 
     post_break = frame.iloc[event_pos:]
     if direction == "BULLISH":
@@ -127,8 +135,8 @@ def detect_latest_bos_mss(data, swing_lookback=2):
 def detect_directional_fvgs(data, direction, fibonacci):
     """Return only FVGs on the directional side of Fibonacci equilibrium.
 
-    A bullish FVG is retained when its midpoint is in Discount; a bearish
-    FVG is retained when its midpoint is in Premium.
+    A bullish FVG is retained when its midpoint is in Discount; a bearish FVG
+    is retained when its midpoint is in Premium.
     """
     if direction not in VALID_DIRECTIONS:
         raise ValueError("Direction invalide.")
@@ -181,23 +189,28 @@ def detect_origin_sweep_reentry(data, direction, origin_level):
         return None
     level = float(origin_level)
     frame = data.reset_index(drop=True)
-    for pos in range(len(frame) - 1, -1, -1):
-        row = frame.iloc[pos]
-        swept_and_reentered = (
-            float(row["low"]) < level and float(row["close"]) > level
-            if direction == "BULLISH"
-            else float(row["high"]) > level and float(row["close"]) < level
+    if direction == "BULLISH":
+        positions = np.flatnonzero(
+            (frame["low"].to_numpy(dtype=float) < level)
+            & (frame["close"].to_numpy(dtype=float) > level)
         )
-        if swept_and_reentered:
-            return {
-                "type": "ORIGIN_LIQUIDITY_REENTRY",
-                "direction": direction,
-                "origin_level": level,
-                "zone_bottom": min(level, float(row["low"])),
-                "zone_top": max(level, float(row["high"])),
-                "bottom": min(level, float(row["low"])),
-                "top": max(level, float(row["high"])),
-                "candle_position": pos,
-                "close": float(row["close"]),
-            }
-    return None
+    else:
+        positions = np.flatnonzero(
+            (frame["high"].to_numpy(dtype=float) > level)
+            & (frame["close"].to_numpy(dtype=float) < level)
+        )
+    if not len(positions):
+        return None
+    pos = int(positions[-1])
+    row = frame.iloc[pos]
+    return {
+        "type": "ORIGIN_LIQUIDITY_REENTRY",
+        "direction": direction,
+        "origin_level": level,
+        "zone_bottom": min(level, float(row["low"])),
+        "zone_top": max(level, float(row["high"])),
+        "bottom": min(level, float(row["low"])),
+        "top": max(level, float(row["high"])),
+        "candle_position": pos,
+        "close": float(row["close"]),
+    }
