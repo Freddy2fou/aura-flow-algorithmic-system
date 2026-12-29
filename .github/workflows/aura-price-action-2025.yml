@@ -2,7 +2,7 @@ name: AURA PRICE ACTION 2013-2025 Backtest
 
 # Entry-lag guard: use the latest M15 retest and reject M3 confirmation extensions above 0.5R.
 
-run-name: AURA PRICE ACTION — continuous full backtest 2019 to 2025
+run-name: AURA PRICE ACTION — continuous full backtest 2013 to 2025
 
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   price-action-2013-2025:
-    name: AURA PRICE ACTION — 2019 to 2025 (continuous)
+    name: AURA PRICE ACTION — 2013 to 2025 (continuous)
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -65,7 +65,7 @@ jobs:
           })
           data = data.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
           if data.empty or data["time"].iloc[0] > pd.Timestamp("2013-01-02"):
-              raise SystemExit(f"History does not start in 2019: {data['time'].iloc[0] if len(data) else 'empty'}")
+              raise SystemExit(f"History does not start in 2013: {data['time'].iloc[0] if len(data) else 'empty'}")
           if data["time"].iloc[-1] < pd.Timestamp("2025-12-30"):
               raise SystemExit(f"History does not cover end of 2025: {data['time'].iloc[-1] if len(data) else 'empty'}")
           result = validate_market_data(data)
