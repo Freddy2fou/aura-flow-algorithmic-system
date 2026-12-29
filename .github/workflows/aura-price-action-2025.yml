@@ -46,7 +46,7 @@ jobs:
         run: |
           mkdir -p download results
           npx --yes dukascopy-node -i xauusd -from 2003-05-05 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
-          SOURCE="download/xauusd-m1-bid-2003-05-05-2026-01-01.csv"
+          SOURCE="download/xauusd-m1-bid-2003-05-05T00-01-2026-01-01.csv"
           test -f "$SOURCE"
           SOURCE="$SOURCE" python - <<'PY'
           import os
