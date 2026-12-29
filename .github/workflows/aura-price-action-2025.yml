@@ -11,6 +11,7 @@ on:
       - engine/aura_price_action.py
       - engine/backtest_runner.py
       - run_aura_price_backtest.py
+      - engine/price_action_schedule.py
       - .github/workflows/aura-price-action-2025.yml
 
 permissions:
