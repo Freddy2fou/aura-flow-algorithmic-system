@@ -243,7 +243,7 @@ def _select_h4_context(h4_data, h4_setup, current_price=None):
     }
 
 
-def _first_zone_touch(data, setup, timeframe_minutes):
+def _first_zone_touch(data, setup, timeframe_minutes, latest=False):
     if setup is None or not setup["zones"]:
         return None
     zone_key = tuple(sorted((
@@ -251,7 +251,7 @@ def _first_zone_touch(data, setup, timeframe_minutes):
     ) for zone in setup["zones"]))
     cache_key = (
         "touch", _frame_cache_key(data), int(setup["bos_position"]),
-        str(setup.get("bos_time")), int(timeframe_minutes), zone_key,
+        str(setup.get("bos_time")), int(timeframe_minutes), bool(latest), zone_key,
     )
     cached = _cache_get(_TOUCH_CACHE, cache_key)
     if cached is not _CACHE_MISS:
@@ -259,7 +259,8 @@ def _first_zone_touch(data, setup, timeframe_minutes):
     frame = data.reset_index(drop=True).copy()
     frame["time"] = pd.to_datetime(frame["time"])
     start = int(setup["bos_position"]) + 1
-    for pos in range(start, len(frame)):
+    positions = range(len(frame) - 1, start - 1, -1) if latest else range(start, len(frame))
+    for pos in positions:
         row = frame.iloc[pos]
         touched = [
             zone for zone in setup["zones"]
@@ -393,7 +394,7 @@ def generate_aura_price_action_signal(timeframes, current_time):
     m15_setup = _last_bos_setup(m15_after_h4, direction)
     if m15_setup is None:
         return None
-    m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15)
+    m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
     if m15_touch is None:
         return None
 
