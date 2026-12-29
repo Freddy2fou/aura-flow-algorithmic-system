@@ -335,18 +335,23 @@ def _select_h4_context(h4_data, h4_setup, current_price=None):
         + pd.Timedelta(hours=4)
     )
 
-    if h4_touch is not None and active_zones:
+    if h4_touch is not None:
         return {
-            "path": "H4_M15_ALIGNED_INSIDE_H4_ZONE",
+            "path": (
+                "H4_M15_ALIGNED_INSIDE_H4_ZONE"
+                if active_zones else "H4_ZONE_RETEST_THEN_M15_SETUP"
+            ),
+            # M15 structure must be evaluated after the H4-zone retest.
+            # Price may leave the H4 zone after the MSS and before the M15 retest.
             "m15_start_time": h4_touch["close_time"],
             "h4_touch": h4_touch,
             "h4_active_zones": active_zones,
         }
 
     return {
-        "path": "H4_M15_ALIGNED_OUTSIDE_H4_ZONE",
+        "path": "NO_H4_ZONE_RETEST",
         "m15_start_time": h4_structure_close,
-        "h4_touch": h4_touch,
+        "h4_touch": None,
         "h4_active_zones": [],
     }
 
@@ -510,8 +515,20 @@ def generate_aura_price_action_signal(timeframes, current_time):
     # M15 must itself show the aligned BOS->opposite-MSS sequence inside
     # the active H4 context. A BOS-only M15 setup is not enough for this entry.
     m15_setup = _last_bos_mss_setup(m15_after_h4, direction)
-    if m15_setup is None:
+    if m15_setup is None or h4_touch is None:
         return None
+
+    # The M15 MSS itself must form while price is interacting with the
+    # H4 zone that was retested; it is not enough to find an MSS elsewhere.
+    mss_bar = m15_after_h4.iloc[int(m15_setup["mss_position"])]
+    mss_in_h4_zone = any(
+        float(mss_bar["low"]) <= float(zone["top"])
+        and float(mss_bar["high"]) >= float(zone["bottom"])
+        for zone in h4_touch["zones"]
+    )
+    if not mss_in_h4_zone:
+        return None
+
     m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
     if m15_touch is None:
         return None
@@ -560,6 +577,7 @@ def generate_aura_price_action_signal(timeframes, current_time):
             "h4_bos_time": str(h4_setup["bos_time"]),
             "h4_structure_type": h4_setup.get("setup_type", "BOS_CONTINUATION"),
             "h4_mss_time": str(h4_setup["mss_time"]) if h4_setup.get("mss_time") is not None else None,
+            "h4_premium_discount_boundary": h4_setup["fib_equilibrium"],
             "h4_fibonacci_equilibrium": h4_setup["fib_equilibrium"],
             "h4_qualified_zones": h4_setup["zones"],
             "h4_touched_zones": (
@@ -570,6 +588,7 @@ def generate_aura_price_action_signal(timeframes, current_time):
             "m15_bos_time": str(m15_setup["bos_time"]),
             "m15_structure_type": m15_setup.get("setup_type", "BOS_CONTINUATION"),
             "m15_mss_time": str(m15_setup["mss_time"]) if m15_setup.get("mss_time") is not None else None,
+            "m15_premium_discount_boundary": m15_setup["fib_equilibrium"],
             "m15_fibonacci_equilibrium": m15_setup["fib_equilibrium"],
             "m15_qualified_zones": m15_setup["zones"],
             "m15_touched_zones": m15_touch["zones"],
