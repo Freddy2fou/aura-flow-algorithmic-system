@@ -365,7 +365,7 @@ def _first_zone_touch(data, setup, timeframe_minutes, latest=False):
         return cached
     frame = data.reset_index(drop=True).copy()
     frame["time"] = pd.to_datetime(frame["time"])
-    start = int(setup["bos_position"]) + 1
+    start = int(setup.get("mss_position", setup["bos_position"])) + 1
     positions = range(len(frame) - 1, start - 1, -1) if latest else range(start, len(frame))
     for pos in positions:
         row = frame.iloc[pos]
