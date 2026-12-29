@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: aura-price-action-2003-2025-${{ github.ref }}
+  group: aura-price-action-2005-2025-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -65,7 +65,7 @@ jobs:
           })
           data = data.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
           if data.empty or data["time"].iloc[0] > pd.Timestamp("2003-05-06"):
-              raise SystemExit(f"History does not start in 2005: {data['time'].iloc[0] if len(data) else 'empty'}")
+              raise SystemExit(f"History does not start in 2003: {data['time'].iloc[0] if len(data) else 'empty'}")
           if data["time"].iloc[-1] < pd.Timestamp("2025-12-30"):
               raise SystemExit(f"History does not cover end of 2025: {data['time'].iloc[-1] if len(data) else 'empty'}")
           result = validate_market_data(data)
