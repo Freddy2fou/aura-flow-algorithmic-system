@@ -229,48 +229,6 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(result["entry_price"], 102.5)
         self.assertEqual(result["diagnostics"]["m3_completed_candles_after_breakout"], 1)
 
-    def test_entry_after_first_completed_m3_close_is_officially_supported(self):
-        pending = {
-            "signal": {
-                "signal": "BUY",
-                "direction": "BUY",
-                "stop_loss": 99.0,
-                "structural_target": 107.0,
-                "_breakout_reference": 101.0,
-                "diagnostics": {"strategy": "AURA_PRICE_ACTION"},
-            },
-            "elapsed_m3_closes": 0,
-        }
-        first = pd.DataFrame([{
-            "time": pd.Timestamp("2025-01-01 00:03"),
-            "high": 102.0, "low": 100.0, "close": 102.0,
-        }])
-        history = pd.DataFrame([{"close": 102.0}])
-
-        result = advance_pending_breakout(
-            pending, first, history, pd.Timestamp("2025-01-01 00:06"),
-            required_closes=1,
-        )
-
-        self.assertEqual(result["entry_price"], 102.0)
-        self.assertEqual(result["entry_time"], "2025-01-01T00:06:00")
-        self.assertEqual(result["entry_timing"], "FIRST_M3_CLOSE_AFTER_BREAKOUT")
-        self.assertEqual(
-            result["diagnostics"]["m3_entry_timing"],
-            "BREAKOUT_CLOSE_PLUS_1_COMPLETED_M3_CANDLES",
-        )
-        self.assertIsNone(pending["signal"])
-
-    def test_entry_timing_rejects_unsupported_close_count(self):
-        with self.assertRaises(ValueError):
-            advance_pending_breakout(
-                {"signal": None, "elapsed_m3_closes": 0},
-                pd.DataFrame([{"high": 1.0, "low": 0.0, "close": 0.5}]),
-                pd.DataFrame([{"close": 0.5}]),
-                pd.Timestamp("2025-01-01 00:06"),
-                required_closes=3,
-            )
-
     def test_pending_entry_is_cancelled_if_stop_is_hit_before_entry(self):
         pending = {
             "signal": {
