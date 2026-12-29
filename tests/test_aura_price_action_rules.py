@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from engine.aura_price_action import (
-    _first_zone_touch, _last_bos_setup, _select_h4_context,
+    _first_zone_touch, _last_bos_setup, _last_bos_mss_setup, _select_h4_context,
     reset_aura_price_action_cache, detect_m3_wedge_breakout,
 )
 from engine.backtest_runner import run_backtest
@@ -52,6 +52,69 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual((origin_zone["bottom"], origin_zone["top"]), (90.0, 111.0))
         self.assertEqual(setup["fib_equilibrium"], 108.5)
         self.assertEqual(setup["impulse_extreme_position"], 10)
+
+
+    def test_bearish_mss_setup_keeps_pre_bos_and_pre_mss_highs(self):
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=16, freq="4h"),
+            "open": [100.0] * 16,
+            "high": [104.0, 105.0, 106.0, 110.0, 105.0, 104.0,
+                     108.0, 112.0, 115.0, 120.0, 116.0, 113.0,
+                     111.0, 108.0, 106.0, 104.0],
+            "low": [99.0, 98.0, 97.0, 96.0, 90.0, 94.0,
+                    100.0, 103.0, 105.0, 107.0, 106.0, 104.0,
+                    102.0, 100.0, 98.0, 96.0],
+            "close": [100.0] * 16,
+        })
+        bos = [None] * 16
+        mss = [None] * 16
+        bos[6] = "BULLISH"
+        mss[13] = "BEARISH"
+        structure = pd.DataFrame({"bos": bos, "mss": mss})
+        swings = pd.DataFrame({
+            "swing_high": [False, False, False, True, False, False,
+                           False, False, False, True, False, False,
+                           False, False, False, False],
+            "swing_low": [False, False, False, False, True] + [False] * 11,
+        })
+        with patch(
+            "engine.aura_price_action.detect_market_structure",
+            return_value=structure,
+        ), patch(
+            "engine.aura_price_action.detect_swings",
+            return_value=swings,
+        ):
+            setup = _last_bos_mss_setup(frame, "BEARISH")
+
+        self.assertIsNotNone(setup)
+        self.assertEqual(setup["setup_type"], "BOS_THEN_MSS_REVERSAL")
+        self.assertEqual(setup["bos_position"], 6)
+        self.assertEqual(setup["mss_position"], 13)
+        self.assertEqual(
+            {zone["source"] for zone in setup["zones"]},
+            {"PRE_BOS_SWING_HIGH", "PRE_MSS_SWING_HIGH"},
+        )
+        self.assertEqual(
+            {zone["level"] for zone in setup["zones"]},
+            {110.0, 120.0},
+        )
+
+    def test_mss_zone_retest_must_happen_after_mss(self):
+        data = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=5, freq="15min"),
+            "high": [111.0, 112.0, 113.0, 114.0, 115.0],
+            "low": [109.0, 110.0, 111.0, 112.0, 113.0],
+            "close": [110.0, 111.0, 112.0, 113.0, 114.0],
+        })
+        setup = {
+            "bos_position": 0,
+            "mss_position": 2,
+            "zones": [{
+                "source": "PRE_MSS_SWING_HIGH",
+                "level": 110.0, "bottom": 110.0, "top": 110.0,
+            }],
+        }
+        self.assertIsNone(_first_zone_touch(data, setup, 15))
 
     def test_later_opposite_bos_invalidates_old_h4_direction(self):
         frame = pd.DataFrame({
