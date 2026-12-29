@@ -1,6 +1,9 @@
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
+
+from engine.market_structure import detect_market_structure
 
 from engine.aura_flow_structure import (
     detect_directional_fvgs,
@@ -22,6 +25,30 @@ class TestAuraFlowUnifiedStructure(unittest.TestCase):
         self.assertEqual(result["event_type"], "BOS")
         self.assertEqual(result["origin_level"], 9.0)
         self.assertEqual(result["extreme_level"], 14.0)
+
+    def test_precomputed_structure_is_reused_without_rescanning(self):
+        data = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=8, freq="15min"),
+            "high":  [10, 12, 11, 13, 12, 14, 13, 14],
+            "low":   [8, 9, 7, 10, 9, 11, 10, 12],
+            "close": [9, 11, 10, 12, 11, 14, 12, 13],
+        })
+        precomputed = detect_market_structure(data, left=1, right=1)
+        expected = detect_latest_bos_mss(data, swing_lookback=1)
+        with patch(
+            "engine.aura_flow_structure.detect_market_structure",
+            side_effect=AssertionError("precomputed structure was rescanned"),
+        ), patch(
+            "engine.aura_flow_structure.detect_swings",
+            side_effect=AssertionError("precomputed swings were rescanned"),
+        ):
+            actual = detect_latest_bos_mss(precomputed, swing_lookback=1)
+        for key in (
+            "status", "direction", "event_type", "event_position",
+            "broken_position", "origin_position", "origin_level",
+            "extreme_position", "extreme_level",
+        ):
+            self.assertEqual(actual.get(key), expected.get(key), key)
 
     def test_bullish_fvg_must_be_in_discount(self):
         data = pd.DataFrame({
