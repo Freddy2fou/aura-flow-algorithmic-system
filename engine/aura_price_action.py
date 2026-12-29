@@ -507,13 +507,9 @@ def generate_aura_price_action_signal(timeframes, current_time):
     ].reset_index(drop=True)
     path = h4_context["path"]
 
-    # In an H4 zone, recognize the same BOS->MSS structure on M15.
-    # Keep the BOS-only aligned path as a compatibility route for existing
-    # continuation setups; a completed aligned M15 MSS takes precedence.
-    m15_setup = (
-        _last_bos_mss_setup(m15_after_h4, direction)
-        or _last_bos_setup(m15_after_h4, direction)
-    )
+    # M15 must itself show the aligned BOS->opposite-MSS sequence inside
+    # the active H4 context. A BOS-only M15 setup is not enough for this entry.
+    m15_setup = _last_bos_mss_setup(m15_after_h4, direction)
     if m15_setup is None:
         return None
     m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
