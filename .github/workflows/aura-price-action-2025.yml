@@ -1,6 +1,6 @@
-name: AURA PRICE ACTION 2020 and 2024 Backtest
+name: AURA PRICE ACTION 2020-2024 Backtest
 
-run-name: AURA PRICE ACTION — parallel full strategy backtests 2020 and 2024
+run-name: AURA PRICE ACTION — continuous full backtest 2020 to 2024
 
 on:
   workflow_dispatch:
@@ -22,14 +22,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  price-action:
-    name: AURA PRICE ACTION ${{ matrix.year }}
+  price-action-2020-2024:
+    name: AURA PRICE ACTION — 2020 to 2024 (continuous)
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        year: [2020, 2024]
+    timeout-minutes: 240
     env:
       AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
       AURA_FLOW_INITIAL_BALANCE: "100000"
@@ -44,47 +40,55 @@ jobs:
           pip install -r requirements.txt
       - name: Run complete automated tests
         run: python -m unittest discover -s tests -v
-      - name: Download, validate and backtest full year ${{ matrix.year }}
-        env:
-          YEAR: ${{ matrix.year }}
+      - name: Download and prepare continuous XAUUSD history from 2020 through 2024
         run: |
           mkdir -p download results
-          NEXT_YEAR=$((YEAR + 1))
-          npx --yes dukascopy-node -i xauusd -from ${YEAR}-01-01 -to ${NEXT_YEAR}-01-01 -t m1 -f csv --retries 3 --cache
-          SOURCE="download/xauusd-m1-bid-${YEAR}-01-01-${NEXT_YEAR}-01-01.csv"
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2025-01-01 -t m1 -f csv --retries 3 --cache
+          SOURCE="download/xauusd-m1-bid-2020-01-01-2025-01-01.csv"
           test -f "$SOURCE"
-          YEAR="$YEAR" SOURCE="$SOURCE" python - <<'PY'
+          SOURCE="$SOURCE" python - <<'PY'
           import os
           from pathlib import Path
           import pandas as pd
           from engine.data_validation import validate_market_data
-          year = os.environ["YEAR"]
           source = Path(os.environ["SOURCE"])
           raw = pd.read_csv(source)
           utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
           if utc.isna().any():
-              raise SystemExit(f"Invalid UTC timestamps for {year}")
+              raise SystemExit("Invalid UTC timestamps in 2020-2024 history")
           engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
           data = pd.DataFrame({
               "time": engine_time, "open": raw["open"], "high": raw["high"],
               "low": raw["low"], "close": raw["close"]
           })
+          data = data.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
+          if data.empty or data["time"].iloc[0] > pd.Timestamp("2020-01-02"):
+              raise SystemExit(f"History does not start in 2020: {data['time'].iloc[0] if len(data) else 'empty'}")
+          if data["time"].iloc[-1] < pd.Timestamp("2024-12-30"):
+              raise SystemExit(f"History does not cover end of 2024: {data['time'].iloc[-1] if len(data) else 'empty'}")
           result = validate_market_data(data)
           if not result["valid"]:
               raise SystemExit(str(result))
-          target = Path(f"download/xauusd-m1-{year}-engine-clock.csv")
+          target = Path("download/xauusd-m1-2020-2024-engine-clock.csv")
           data.to_csv(target, index=False)
-          print({"year": year, "rows": len(data), "first": str(engine_time.iloc[0]),
-                 "last": str(engine_time.iloc[-1]), "validation": result})
+          print({
+              "period": "2020-01-01 through 2024-12-31",
+              "rows": len(data),
+              "first": str(data["time"].iloc[0]),
+              "last": str(data["time"].iloc[-1]),
+              "validation": result
+          })
           PY
-          AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_${YEAR}_ledger.csv" \
-            python -u run_aura_price_backtest.py "download/xauusd-m1-${YEAR}-engine-clock.csv" \
-            2>&1 | tee "results/aura_price_action_xauusd_${YEAR}.log"
-      - name: Upload AURA PRICE ACTION ${{ matrix.year }} report and ledger
+      - name: Run ONE continuous AURA PRICE ACTION backtest for 2020-2024
+        run: |
+          AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2020_2024_continuous_ledger.csv" \
+            python -u run_aura_price_backtest.py "download/xauusd-m1-2020-2024-engine-clock.csv" \
+            2>&1 | tee "results/aura_price_action_xauusd_2020_2024_continuous.log"
+      - name: Upload continuous 2020-2024 report and ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-price-action-xauusd-${{ matrix.year }}-full-strategy
+          name: aura-price-action-xauusd-2020-2024-continuous
           path: results/
           if-no-files-found: warn
           retention-days: 30
