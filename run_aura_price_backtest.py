@@ -141,6 +141,12 @@ def run_price_action_backtest(
     m3_times = pd.to_datetime(m3["time"])
     h4_times = pd.to_datetime(h4["time"])
     m15_times = pd.to_datetime(m15["time"])
+    # Reuse immutable NumPy clocks at every M3 decision instead of converting
+    # the complete M15/M3 time columns hundreds of thousands of times.
+    time_arrays = {
+        "M15": m15_times.to_numpy(dtype="datetime64[ns]", copy=False),
+        "M3": m3_times.to_numpy(dtype="datetime64[ns]", copy=False),
+    }
 
     minute_times = pd.to_datetime(data["time"])
     # Vectorized M3-close -> M1-row mapping. The previous Python loop
@@ -198,7 +204,7 @@ def run_price_action_backtest(
             )
             return confirmed if confirmed is not None and entry_window_open else None
 
-        signal = generate_aura_price_action_signal(available, decision_close)
+        signal = generate_aura_price_action_signal(available, decision_close, time_arrays=time_arrays)
         if signal is None:
             return None
         signal = dict(signal)
