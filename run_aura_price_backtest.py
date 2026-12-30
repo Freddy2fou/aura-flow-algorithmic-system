@@ -3,6 +3,7 @@ import argparse
 import os
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from engine.aura_price_action import (
@@ -142,12 +143,14 @@ def run_price_action_backtest(
     m15_times = pd.to_datetime(m15["time"])
 
     minute_times = pd.to_datetime(data["time"])
-    signal_indices = set()
-    for m3_open_time in m3_times:
-        third_minute = pd.Timestamp(m3_open_time) + pd.Timedelta(minutes=2)
-        minute_index = minute_times.searchsorted(third_minute)
-        if minute_index < len(minute_times) and minute_times.iloc[minute_index] == third_minute:
-            signal_indices.add(int(minute_index))
+    # Vectorized M3-close -> M1-row mapping. The previous Python loop
+    # iterated over every M3 candle in the 22-year history.
+    third_minutes = m3_times.to_numpy(dtype="datetime64[ns]") + np.timedelta64(2, "m")
+    minute_values = minute_times.to_numpy(dtype="datetime64[ns]")
+    minute_indices = np.searchsorted(minute_values, third_minutes, side="left")
+    valid_indices = minute_indices < len(minute_values)
+    valid_indices &= minute_values[np.minimum(minute_indices, len(minute_values) - 1)] == third_minutes
+    signal_indices = set(minute_indices[valid_indices].astype(np.int64).tolist())
     pending_breakout = {
         "signal": None,
         "elapsed_m3_closes": 0,
