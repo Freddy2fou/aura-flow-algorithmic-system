@@ -681,6 +681,8 @@ def generate_aura_price_action_signal(timeframes, current_time):
         side="left",
     ))
     m15_after_h4 = m15.iloc[m15_start:].reset_index(drop=True)
+    if m15_after_h4.empty:
+        return None
     path = h4_context["path"]
 
     # M15 must itself show the aligned BOS->opposite-MSS sequence inside
