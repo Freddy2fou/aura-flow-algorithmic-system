@@ -90,7 +90,9 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(setup["setup_type"], "BOS_THEN_MSS_REVERSAL")
         self.assertEqual(setup["bos_position"], 6)
         self.assertEqual(setup["mss_position"], 13)
-        self.assertEqual(setup["premium_discount_boundary"], setup["fib_equilibrium"])
+        # Fibonacci is anchored to the BOS impulse (last structural low
+        # before BOS -> old high broken by BOS), not the later pre-MSS high.
+        self.assertEqual(setup["premium_discount_boundary"], 100.0)
         self.assertTrue(all(zone["fib_side"] == "PREMIUM" for zone in setup["zones"]))
         self.assertEqual(
             {zone["source"] for zone in setup["zones"]},
@@ -100,6 +102,48 @@ class TestAuraPriceActionRules(unittest.TestCase):
             {zone["level"] for zone in setup["zones"]},
             {110.0, 120.0},
         )
+
+    def test_bullish_mss_setup_uses_bos_impulse_for_discount_boundary(self):
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=16, freq="4h"),
+            "open": [100.0] * 16,
+            "high": [110.0, 108.0, 106.0, 105.0, 104.0, 103.0,
+                     102.0, 100.0, 98.0, 96.0, 94.0, 92.0,
+                     90.0, 92.0, 94.0, 96.0],
+            "low": [96.0, 95.0, 94.0, 93.0, 90.0, 94.0,
+                    88.0, 86.0, 84.0, 82.0, 80.0, 78.0,
+                    76.0, 78.0, 80.0, 82.0],
+            "close": [100.0] * 16,
+        })
+        bos = [None] * 16
+        mss = [None] * 16
+        bos[6] = "BEARISH"
+        mss[13] = "BULLISH"
+        structure = pd.DataFrame({"bos": bos, "mss": mss})
+        swings = pd.DataFrame({
+            "swing_low": [False, False, False, True, False, False,
+                          False, False, False, True, False, False,
+                          False, False, False, False],
+            "swing_high": [False, False, False, False, True] + [False] * 11,
+        })
+        with patch(
+            "engine.aura_price_action.detect_market_structure",
+            return_value=structure,
+        ), patch(
+            "engine.aura_price_action.detect_swings",
+            return_value=swings,
+        ):
+            setup = _last_bos_mss_setup(frame, "BULLISH")
+
+        self.assertIsNotNone(setup)
+        # BOS leg: old broken low 93 -> last structural high 104;
+        # both pre-BOS and pre-MSS support candidates are in Discount.
+        self.assertEqual(setup["premium_discount_boundary"], 98.5)
+        self.assertEqual(
+            {zone["source"] for zone in setup["zones"]},
+            {"PRE_BOS_SWING_LOW", "PRE_MSS_SWING_LOW"},
+        )
+        self.assertTrue(all(zone["fib_side"] == "DISCOUNT" for zone in setup["zones"]))
 
     def test_mss_zone_retest_must_happen_after_mss(self):
         data = pd.DataFrame({
