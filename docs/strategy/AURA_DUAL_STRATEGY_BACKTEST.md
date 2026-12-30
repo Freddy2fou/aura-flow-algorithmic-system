@@ -1,13 +1,14 @@
 # AURA PRICE ACTION — règles officielles du moteur
 
-AURA PRICE ACTION est une seule stratégie H4 → M15 → M3. H4 et M15 doivent être alignés. Les décisions utilisent uniquement des bougies clôturées.
+AURA PRICE ACTION est une seule stratégie H4 → M15 → M3. H4 et M15 doivent être alignés. Les décisions utilisent uniquement des bougies clôturées. Les mêmes règles d'ancrage structurel Fibonacci s'appliquent séparément à H4 et à M15.
 
 ## Structure H4 et zones
 
 1. Identifier le dernier BOS H4 : il fixe la direction.
 2. Repérer la résistance devenue support (BUY) ou le support devenu résistance (SELL).
-3. Repérer le dernier swing low qui a créé le BOS haussier, ou le dernier swing high qui a créé le BOS baissier.
-4. Appliquer Fibonacci à ces deux niveaux et ne conserver que ceux qui se trouvent du bon côté de la zone Discount/Premium.
+3. Repérer le dernier swing low structurel avant l'impulsion qui a créé le BOS haussier, ou le dernier swing high structurel avant l'impulsion qui a créé le BOS baissier.
+4. Pour un BOS haussier, mesurer l'impulsion entre ce swing low et l'ancien swing high cassé par le BOS; pour un BOS baissier, entre ce swing high et l'ancien swing low cassé.
+5. Utiliser le niveau 50 % de cette impulsion comme frontière Premium/Discount, puis qualifier séparément les niveaux structurels candidats. Ne pas remplacer l'ancrage BOS par un sommet/creux formé plus tard avant le MSS.
 
 ## Contexte dans la zone H4
 
