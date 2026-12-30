@@ -2,6 +2,7 @@ name: AURA PRICE ACTION 2003-2025 Backtest
 
 # Premium/Discount MSS path: run the full validated 2003-2025 AURA PRICE ACTION suite on this exact strategy revision.
 # Final test correction: keep the single continuous run on the exact tested revision.
+# Fresh rerun requested after confirming all prior runs are cancelled.
 # Entry-lag guard: use the latest M15 retest and reject M3 confirmation extensions above 0.5R.
 
 run-name: AURA PRICE ACTION — continuous full backtest 2003 to 2025
