@@ -1,4 +1,4 @@
-# Re-run on the optimized incremental AURA PRICE ACTION engine.
+# Re-run on the optimized incremental AURA PRICE ACTION engine; CI UTC schedule tests corrected.
 name: AURA PRICE ACTION 2003-2025 Backtest
 
 # Premium/Discount MSS path: run the full validated 2003-2025 AURA PRICE ACTION suite on this exact strategy revision.
