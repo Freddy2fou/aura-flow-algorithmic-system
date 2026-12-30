@@ -1,4 +1,4 @@
-# Re-run on the optimized incremental AURA PRICE ACTION engine.
+# Re-run on the optimized incremental AURA PRICE ACTION engine; CI UTC schedule tests corrected.
 name: AURA DUAL STRATEGY — FLOW + PRICE ACTION
 run-name: AURA strategy fidelity backtests
 
