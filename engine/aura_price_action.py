@@ -371,26 +371,38 @@ def _first_zone_touch(data, setup, timeframe_minutes, latest=False):
     cached = _cache_get(_TOUCH_CACHE, cache_key)
     if cached is not _CACHE_MISS:
         return cached
-    frame = data.reset_index(drop=True).copy()
-    frame["time"] = pd.to_datetime(frame["time"])
+    # Use contiguous NumPy arrays and vectorized overlap masks instead of
+    # allocating a pandas Series for every historical candle.
     start = int(setup.get("mss_position", setup["bos_position"])) + 1
-    positions = range(len(frame) - 1, start - 1, -1) if latest else range(start, len(frame))
-    for pos in positions:
-        row = frame.iloc[pos]
-        touched = [
-            zone for zone in setup["zones"]
-            if float(row["low"]) <= float(zone["top"])
-            and float(row["high"]) >= float(zone["bottom"])
-        ]
-        if touched:
-            result = {
-                "position": pos,
-                "time": row["time"],
-                "close_time": row["time"] + pd.Timedelta(minutes=timeframe_minutes),
-                "zones": touched,
-            }
-            return _cache_put(_TOUCH_CACHE, cache_key, result)
-    return _cache_put(_TOUCH_CACHE, cache_key, None)
+    lows = data["low"].to_numpy(dtype=float, copy=False)
+    highs = data["high"].to_numpy(dtype=float, copy=False)
+    if start >= len(data):
+        return _cache_put(_TOUCH_CACHE, cache_key, None)
+    touched_mask = np.zeros(len(data) - start, dtype=bool)
+    zone_masks = []
+    for zone in setup["zones"]:
+        mask = (
+            (lows[start:] <= float(zone["top"]))
+            & (highs[start:] >= float(zone["bottom"]))
+        )
+        zone_masks.append(mask)
+        touched_mask |= mask
+    hits = np.flatnonzero(touched_mask)
+    if not len(hits):
+        return _cache_put(_TOUCH_CACHE, cache_key, None)
+    pos = start + (int(hits[-1]) if latest else int(hits[0]))
+    touched = [
+        zone for zone, mask in zip(setup["zones"], zone_masks)
+        if bool(mask[pos - start])
+    ]
+    timestamp = pd.Timestamp(data["time"].iloc[pos])
+    result = {
+        "position": pos,
+        "time": timestamp,
+        "close_time": timestamp + pd.Timedelta(minutes=timeframe_minutes),
+        "zones": touched,
+    }
+    return _cache_put(_TOUCH_CACHE, cache_key, result)
 
 
 def _line_value(x, y, at_x):
@@ -509,9 +521,15 @@ def generate_aura_price_action_signal(timeframes, current_time):
         h4, h4_setup, current_price=float(m3.iloc[-1]["close"])
     )
     h4_touch = h4_context["h4_touch"]
-    m15_after_h4 = m15[
-        pd.to_datetime(m15["time"]) >= h4_context["m15_start_time"]
-    ].reset_index(drop=True)
+    # Time arrays are sorted; binary search avoids a full-frame boolean
+    # scan and allocation at every M3 decision.
+    m15_time_values = pd.to_datetime(m15["time"]).to_numpy(dtype="datetime64[ns]")
+    m15_start = int(np.searchsorted(
+        m15_time_values,
+        np.datetime64(pd.Timestamp(h4_context["m15_start_time"])),
+        side="left",
+    ))
+    m15_after_h4 = m15.iloc[m15_start:].reset_index(drop=True)
     path = h4_context["path"]
 
     # M15 must itself show the aligned BOS->opposite-MSS sequence inside
@@ -535,9 +553,13 @@ def generate_aura_price_action_signal(timeframes, current_time):
     if m15_touch is None:
         return None
 
-    m3_after_zone = m3[
-        pd.to_datetime(m3["time"]) >= m15_touch["close_time"]
-    ].reset_index(drop=True)
+    m3_time_values = pd.to_datetime(m3["time"]).to_numpy(dtype="datetime64[ns]")
+    m3_start = int(np.searchsorted(
+        m3_time_values,
+        np.datetime64(pd.Timestamp(m15_touch["close_time"])),
+        side="left",
+    ))
+    m3_after_zone = m3.iloc[m3_start:].reset_index(drop=True)
     wedge = detect_m3_wedge_breakout(m3_after_zone, direction)
     if wedge is None:
         return None
