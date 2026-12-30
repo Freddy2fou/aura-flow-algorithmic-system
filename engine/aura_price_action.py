@@ -232,14 +232,17 @@ def _compute_last_bos_mss_setup(data, direction, left=2, right=2):
         anchor_lows = np.flatnonzero(swings["swing_low"].to_numpy()[:bos_pos])
         if not len(before_bos) or not len(between) or not len(anchor_lows):
             return None
+        # The Fibonacci impulse is the BOS leg: last confirmed structural
+        # low before the bullish BOS -> the old swing high broken by that BOS.
+        # The two resistance candidates (old broken high and new pre-MSS high)
+        # are then independently checked against that Premium boundary.
         first_pos, second_pos = int(before_bos[-1]), int(between[-1])
         anchor_pos = int(anchor_lows[-1])
-        fib_equilibrium = (
-            float(frame.iloc[anchor_pos]["low"])
-            + float(frame.iloc[second_pos]["high"])
-        ) / 2.0
+        broken_bos_level = float(frame.iloc[first_pos]["high"])
+        fib_anchor_price = float(frame.iloc[anchor_pos]["low"])
+        fib_equilibrium = (fib_anchor_price + broken_bos_level) / 2.0
         candidates = [
-            ("PRE_BOS_SWING_HIGH", first_pos, float(frame.iloc[first_pos]["high"])),
+            ("PRE_BOS_SWING_HIGH", first_pos, broken_bos_level),
             ("PRE_MSS_SWING_HIGH", second_pos, float(frame.iloc[second_pos]["high"])),
         ]
         fib_side = "PREMIUM"
@@ -252,14 +255,16 @@ def _compute_last_bos_mss_setup(data, direction, left=2, right=2):
         anchor_highs = np.flatnonzero(swings["swing_high"].to_numpy()[:bos_pos])
         if not len(before_bos) or not len(between) or not len(anchor_highs):
             return None
+        # Mirror image: last confirmed structural high before the bearish BOS
+        # -> the old swing low broken by that BOS. Both support candidates are
+        # independently checked against the resulting Discount boundary.
         first_pos, second_pos = int(before_bos[-1]), int(between[-1])
         anchor_pos = int(anchor_highs[-1])
-        fib_equilibrium = (
-            float(frame.iloc[anchor_pos]["high"])
-            + float(frame.iloc[second_pos]["low"])
-        ) / 2.0
+        broken_bos_level = float(frame.iloc[first_pos]["low"])
+        fib_anchor_price = float(frame.iloc[anchor_pos]["high"])
+        fib_equilibrium = (broken_bos_level + fib_anchor_price) / 2.0
         candidates = [
-            ("PRE_BOS_SWING_LOW", first_pos, float(frame.iloc[first_pos]["low"])),
+            ("PRE_BOS_SWING_LOW", first_pos, broken_bos_level),
             ("PRE_MSS_SWING_LOW", second_pos, float(frame.iloc[second_pos]["low"])),
         ]
         fib_side = "DISCOUNT"
