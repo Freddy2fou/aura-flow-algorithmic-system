@@ -470,8 +470,9 @@ def _select_h4_context(h4_data, h4_setup, current_price=None):
     Origin-candle zones span the full high-low range. The context is INSIDE
     only while the latest completed H4 close remains within a qualified zone.
     """
-    frame = h4_data.reset_index(drop=True).copy()
-    frame["time"] = pd.to_datetime(frame["time"])
+    # Prepared H4 candles are immutable; avoid copying/reparsing the full
+    # history on every completed M3 decision.
+    frame = h4_data
     h4_touch = _first_zone_touch(frame, h4_setup, 240)
     reference_price = (
         float(current_price)
@@ -643,7 +644,7 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     }
 
 
-def generate_aura_price_action_signal(timeframes, current_time):
+def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None):
     h4 = timeframes.get("H4")
     m15 = timeframes.get("M15")
     m3 = timeframes.get("M3")
@@ -674,13 +675,16 @@ def generate_aura_price_action_signal(timeframes, current_time):
     h4_touch = h4_context["h4_touch"]
     # Time arrays are sorted; binary search avoids a full-frame boolean
     # scan and allocation at every M3 decision.
-    m15_time_values = pd.to_datetime(m15["time"]).to_numpy(dtype="datetime64[ns]")
+    m15_time_values = (
+        time_arrays["M15"] if time_arrays is not None
+        else pd.to_datetime(m15["time"]).to_numpy(dtype="datetime64[ns]")
+    )
     m15_start = int(np.searchsorted(
         m15_time_values,
         np.datetime64(pd.Timestamp(h4_context["m15_start_time"])),
         side="left",
     ))
-    m15_after_h4 = m15.iloc[m15_start:].reset_index(drop=True)
+    m15_after_h4 = m15.iloc[m15_start:]
     if m15_after_h4.empty:
         return None
     path = h4_context["path"]
@@ -715,13 +719,16 @@ def generate_aura_price_action_signal(timeframes, current_time):
     if m15_touch is None:
         return None
 
-    m3_time_values = pd.to_datetime(m3["time"]).to_numpy(dtype="datetime64[ns]")
+    m3_time_values = (
+        time_arrays["M3"] if time_arrays is not None
+        else pd.to_datetime(m3["time"]).to_numpy(dtype="datetime64[ns]")
+    )
     m3_start = int(np.searchsorted(
         m3_time_values,
         np.datetime64(pd.Timestamp(m15_touch["close_time"])),
         side="left",
     ))
-    m3_after_zone = m3.iloc[m3_start:].reset_index(drop=True)
+    m3_after_zone = m3.iloc[m3_start:]
     wedge = detect_m3_wedge_breakout(m3_after_zone, direction)
     if wedge is None:
         return None
