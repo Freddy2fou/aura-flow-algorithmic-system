@@ -91,6 +91,8 @@ class _IncrementalStructureTracker:
             self.closes.append(float(row.close))
             i = len(self.closes) - 1
             center = i - self.right
+            confirmed_high = False
+            confirmed_low = False
             if center >= self.left:
                 left = center - self.left
                 right = center + self.right + 1
@@ -98,18 +100,23 @@ class _IncrementalStructureTracker:
                 low_window = self.lows[left:right]
                 center_high = self.highs[center]
                 center_low = self.lows[center]
-                if (center_high > max(high_window[:self.left])
-                        and center_high > max(high_window[self.left + 1:])):
+                confirmed_high = (
+                    center_high > max(high_window[:self.left])
+                    and center_high > max(high_window[self.left + 1:])
+                )
+                confirmed_low = (
+                    center_low < min(low_window[:self.left])
+                    and center_low < min(low_window[self.left + 1:])
+                )
+                if confirmed_high:
                     self.swing_highs.append(center)
-                if (center_low < min(low_window[:self.left])
-                        and center_low < min(low_window[self.left + 1:])):
+                if confirmed_low:
                     self.swing_lows.append(center)
 
-            if center >= 0:
-                if center in self.swing_highs:
-                    self.last_high = self.highs[center]
-                if center in self.swing_lows:
-                    self.last_low = self.lows[center]
+            if confirmed_high:
+                self.last_high = self.highs[center]
+            if confirmed_low:
+                self.last_low = self.lows[center]
 
             bullish_break = self.last_high is not None and self.closes[i] > self.last_high
             bearish_break = self.last_low is not None and self.closes[i] < self.last_low
@@ -151,6 +158,8 @@ class _IncrementalStructureTracker:
             if min(before_bos, anchor) < 0 or between < 0:
                 return None
             first_pos, second_pos = self.swing_highs[before_bos], self.swing_highs[between]
+            if second_pos <= bos_pos:
+                return None
             anchor_pos = self.swing_lows[anchor]
             broken_level = self.highs[first_pos]
             anchor_price = self.lows[anchor_pos]
@@ -168,6 +177,8 @@ class _IncrementalStructureTracker:
             if min(before_bos, anchor) < 0 or between < 0:
                 return None
             first_pos, second_pos = self.swing_lows[before_bos], self.swing_lows[between]
+            if second_pos <= bos_pos:
+                return None
             anchor_pos = self.swing_highs[anchor]
             broken_level = self.lows[first_pos]
             anchor_price = self.highs[anchor_pos]
