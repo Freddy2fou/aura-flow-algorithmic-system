@@ -5,6 +5,7 @@ are retained independently at H4 and M15. Both H4/M15-aligned contexts are
 implemented: H4-zone retest and continuation while outside H4 zones. Entry timing is handled by the
 dedicated backtest launcher: second completed M3 candle after wedge breakout.
 """
+from bisect import bisect_left
 from collections import OrderedDict
 
 import numpy as np
@@ -19,6 +20,7 @@ from engine.swings import detect_swings
 # at every M3 close. The cache is bounded and reset at each backtest.
 _STRUCTURE_CACHE = OrderedDict()
 _TOUCH_CACHE = OrderedDict()
+_M15_TRACKERS = OrderedDict()
 _CACHE_LIMIT = 2048
 _CACHE_MISS = object()
 
@@ -26,6 +28,7 @@ _CACHE_MISS = object()
 def reset_aura_price_action_cache():
     _STRUCTURE_CACHE.clear()
     _TOUCH_CACHE.clear()
+    _M15_TRACKERS.clear()
 
 
 def _frame_cache_key(data):
@@ -58,6 +61,138 @@ def _cache_put(cache, key, value):
     while len(cache) > _CACHE_LIMIT:
         cache.popitem(last=False)
     return value
+
+
+
+class _IncrementalStructureTracker:
+    """Incremental equivalent of detect_market_structure for an expanding M15 slice."""
+
+    def __init__(self, left=2, right=2):
+        self.left = left
+        self.right = right
+        self.times, self.highs, self.lows, self.closes = [], [], [], []
+        self.swing_highs, self.swing_lows = [], []
+        self.bos = {"BULLISH": [], "BEARISH": []}
+        self.mss = {"BULLISH": [], "BEARISH": []}
+        self.last_high = None
+        self.last_low = None
+        self.trend = None
+
+    def update(self, data):
+        start = len(self.closes)
+        if len(data) < start:
+            raise ValueError("M15 incremental tracker received a shorter history")
+        if start and str(data.iloc[start - 1]["time"]) != str(self.times[-1]):
+            raise ValueError("M15 incremental tracker history changed")
+        for row in data.iloc[start:].itertuples(index=False):
+            self.times.append(row.time)
+            self.highs.append(float(row.high))
+            self.lows.append(float(row.low))
+            self.closes.append(float(row.close))
+            i = len(self.closes) - 1
+            center = i - self.right
+            if center >= self.left:
+                left = center - self.left
+                right = center + self.right + 1
+                high_window = self.highs[left:right]
+                low_window = self.lows[left:right]
+                center_high = self.highs[center]
+                center_low = self.lows[center]
+                if (center_high > max(high_window[:self.left])
+                        and center_high > max(high_window[self.left + 1:])):
+                    self.swing_highs.append(center)
+                if (center_low < min(low_window[:self.left])
+                        and center_low < min(low_window[self.left + 1:])):
+                    self.swing_lows.append(center)
+
+            if center >= 0:
+                if center in self.swing_highs:
+                    self.last_high = self.highs[center]
+                if center in self.swing_lows:
+                    self.last_low = self.lows[center]
+
+            bullish_break = self.last_high is not None and self.closes[i] > self.last_high
+            bearish_break = self.last_low is not None and self.closes[i] < self.last_low
+            if bullish_break:
+                if self.trend == "BEARISH":
+                    self.mss["BULLISH"].append(i)
+                    self.trend = "BULLISH"
+                elif self.trend is None or self.trend == "BULLISH":
+                    self.bos["BULLISH"].append(i)
+                    self.trend = "BULLISH"
+                self.last_high = None
+            elif bearish_break:
+                if self.trend == "BULLISH":
+                    self.mss["BEARISH"].append(i)
+                    self.trend = "BEARISH"
+                elif self.trend is None or self.trend == "BEARISH":
+                    self.bos["BEARISH"].append(i)
+                    self.trend = "BEARISH"
+                self.last_low = None
+
+    def setup(self, direction):
+        if len(self.closes) < self.left + self.right + 10:
+            return None
+        matching_mss = self.mss[direction]
+        if not matching_mss:
+            return None
+        mss_pos = matching_mss[-1]
+        opposite_bos = "BEARISH" if direction == "BULLISH" else "BULLISH"
+        bos_events = self.bos[opposite_bos]
+        bos_index = bisect_left(bos_events, mss_pos) - 1
+        if bos_index < 0:
+            return None
+        bos_pos = bos_events[bos_index]
+
+        if direction == "BEARISH":
+            before_bos = bisect_left(self.swing_highs, bos_pos) - 1
+            between = bisect_left(self.swing_highs, mss_pos) - 1
+            anchor = bisect_left(self.swing_lows, bos_pos) - 1
+            if min(before_bos, anchor) < 0 or between < 0:
+                return None
+            first_pos, second_pos = self.swing_highs[before_bos], self.swing_highs[between]
+            anchor_pos = self.swing_lows[anchor]
+            broken_level = self.highs[first_pos]
+            anchor_price = self.lows[anchor_pos]
+            fib = (anchor_price + broken_level) / 2.0
+            candidates = [
+                ("PRE_BOS_SWING_HIGH", first_pos, broken_level),
+                ("PRE_MSS_SWING_HIGH", second_pos, self.highs[second_pos]),
+            ]
+            fib_side = "PREMIUM"
+            qualified = [x for x in candidates if x[2] >= fib]
+        else:
+            before_bos = bisect_left(self.swing_lows, bos_pos) - 1
+            between = bisect_left(self.swing_lows, mss_pos) - 1
+            anchor = bisect_left(self.swing_highs, bos_pos) - 1
+            if min(before_bos, anchor) < 0 or between < 0:
+                return None
+            first_pos, second_pos = self.swing_lows[before_bos], self.swing_lows[between]
+            anchor_pos = self.swing_highs[anchor]
+            broken_level = self.lows[first_pos]
+            anchor_price = self.highs[anchor_pos]
+            fib = (broken_level + anchor_price) / 2.0
+            candidates = [
+                ("PRE_BOS_SWING_LOW", first_pos, broken_level),
+                ("PRE_MSS_SWING_LOW", second_pos, self.lows[second_pos]),
+            ]
+            fib_side = "DISCOUNT"
+            qualified = [x for x in candidates if x[2] <= fib]
+
+        zones = [
+            {"source": source, "level": level, "bottom": level, "top": level,
+             "swing_position": pos, "fib_side": fib_side, "fib_equilibrium": float(fib)}
+            for source, pos, level in qualified
+        ]
+        if not zones:
+            return None
+        return {
+            "setup_type": "BOS_THEN_MSS_REVERSAL", "direction": direction,
+            "bos_position": bos_pos, "bos_time": self.times[bos_pos],
+            "mss_position": mss_pos, "mss_time": self.times[mss_pos],
+            "premium_discount_boundary": float(fib), "fib_equilibrium": float(fib),
+            "zones": zones,
+        }
 
 
 def _compute_last_bos_setup(data, direction, left=2, right=2):
@@ -539,7 +674,16 @@ def generate_aura_price_action_signal(timeframes, current_time):
 
     # M15 must itself show the aligned BOS->opposite-MSS sequence inside
     # the active H4 context. A BOS-only M15 setup is not enough for this entry.
-    m15_setup = _last_bos_mss_setup(m15_after_h4, direction)
+    tracker_key = str(pd.Timestamp(m15_after_h4.iloc[0]["time"]))
+    tracker = _M15_TRACKERS.get(tracker_key)
+    if tracker is None:
+        tracker = _IncrementalStructureTracker(left=2, right=2)
+        _M15_TRACKERS[tracker_key] = tracker
+    _M15_TRACKERS.move_to_end(tracker_key)
+    tracker.update(m15_after_h4)
+    while len(_M15_TRACKERS) > 128:
+        _M15_TRACKERS.popitem(last=False)
+    m15_setup = tracker.setup(direction)
     if m15_setup is None or h4_touch is None:
         return None
 
