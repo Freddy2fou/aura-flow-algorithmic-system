@@ -624,6 +624,20 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     }
 
 
+def _m15_mss_h4_zone_matches(m15_data, m15_setup, h4_zones):
+    """Return qualified H4 zones overlapped by the M15 MSS candle."""
+    if m15_setup is None or not h4_zones:
+        return []
+    mss_position = int(m15_setup["mss_position"])
+    if mss_position < 0 or mss_position >= len(m15_data):
+        return []
+    mss_bar = m15_data.iloc[mss_position]
+    return [
+        zone for zone in h4_zones
+        if float(mss_bar["low"]) <= float(zone["top"])
+        and float(mss_bar["high"]) >= float(zone["bottom"])
+    ]
+
 def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None):
     h4 = timeframes.get("H4")
     m15 = timeframes.get("M15")
@@ -682,14 +696,9 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
     while len(_M15_TRACKERS) > 128:
         _M15_TRACKERS.popitem(last=False)
     inside_setup = tracker.setup(direction)
-    inside_h4_zones = []
-    if inside_setup is not None:
-        mss_bar = m15_after_h4.iloc[int(inside_setup["mss_position"])]
-        inside_h4_zones = [
-            zone for zone in h4_setup["zones"]
-            if float(mss_bar["low"]) <= float(zone["top"])
-            and float(mss_bar["high"]) >= float(zone["bottom"])
-        ]
+    inside_h4_zones = _m15_mss_h4_zone_matches(
+        m15_after_h4, inside_setup, h4_setup["zones"]
+    )
 
     if inside_setup is not None and inside_h4_zones:
         m15_setup = inside_setup
