@@ -214,6 +214,27 @@ class TestAuraPriceActionRules(unittest.TestCase):
             ["BROKEN_RESISTANCE"],
         )
 
+    def test_current_h4_zone_price_selects_inside_even_without_completed_h4_touch(self):
+        h4 = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
+            "high": [110.0, 111.0, 112.0],
+            "low": [108.0, 109.0, 110.0],
+            "close": [109.0, 110.0, 111.0],
+        })
+        setup = {
+            "direction": "BULLISH",
+            "bos_position": 0,
+            "bos_time": pd.Timestamp("2025-01-01 00:00"),
+            "zones": [{
+                "source": "BOS_ORIGIN_SWING_CANDLE",
+                "level": 100.0, "bottom": 99.0, "top": 101.0,
+            }],
+        }
+        context = _select_h4_context(h4, setup, current_price=100.0)
+        self.assertEqual(context["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
+        self.assertEqual(context["h4_active_zones"], setup["zones"])
+        self.assertIsNone(context["h4_touch"])
+
     def test_h4_context_uses_current_price_not_stale_h4_close(self):
         h4 = pd.DataFrame({
             "time": pd.date_range("2025-01-01", periods=3, freq="4h"),
