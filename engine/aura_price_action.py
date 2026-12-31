@@ -754,7 +754,7 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
         "_breakout_line": float(wedge["breakout_line"]),
         "_breakout_line_slope": float(wedge["breakout_line_slope"]),
         "scenario": path,
-        "price_in_h4_zone": bool(inside_h4_zones),
+        "price_in_h4_zone": bool(h4_context["h4_active_zones"]),
         "target_timeframe": "H4",
         "diagnostics": {
             "strategy": "AURA_PRICE_ACTION",
@@ -765,7 +765,8 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
                 "INSIDE_H4_ZONE" if inside_h4_zones
                 else "OUTSIDE_H4_ZONE"
             ),
-            "price_in_h4_zone": bool(inside_h4_zones),
+            "price_in_h4_zone": bool(h4_context["h4_active_zones"]),
+            "m15_mss_in_h4_zone": bool(inside_h4_zones),
             "h4_bos_time": str(h4_setup["bos_time"]),
             "h4_structure_type": h4_setup.get("setup_type", "BOS_CONTINUATION"),
             "h4_mss_time": str(h4_setup["mss_time"]) if h4_setup.get("mss_time") is not None else None,
@@ -775,7 +776,8 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
             "h4_touched_zones": (
                 h4_touch["zones"] if h4_touch is not None else []
             ),
-            "h4_active_zones": inside_h4_zones,
+            "h4_active_zones": h4_context["h4_active_zones"],
+            "h4_mss_qualified_zones": inside_h4_zones,
             "h4_latest_close": float(h4.iloc[-1]["close"]),
             "m15_bos_time": str(m15_setup["bos_time"]),
             "m15_structure_type": m15_setup.get("setup_type", "BOS_CONTINUATION"),
