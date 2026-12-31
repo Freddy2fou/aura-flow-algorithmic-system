@@ -24,6 +24,8 @@ GROUPS = (
     "direction",
     "exit_reason",
     "month",
+    "weekday_ci",
+    "hour_ci",
 )
 
 
@@ -66,7 +68,12 @@ def load_ledger(path):
     data["scenario"] = data["scenario"].fillna("UNKNOWN")
     data["direction"] = data["direction"].fillna("UNKNOWN")
     data["exit_reason"] = data["exit_reason"].fillna("UNKNOWN")
-    data["month"] = data["entry_time"].dt.strftime("%Y-%m")
+    # Backtest engine timestamps use the fixed UTC-5 clock. Convert to
+    # Côte d'Ivoire UTC (+5h) for the weekday/hour performance breakdown.
+    data["entry_time_ci"] = data["entry_time"] + pd.Timedelta(hours=5)
+    data["month"] = data["entry_time_ci"].dt.strftime("%Y-%m")
+    data["weekday_ci"] = data["entry_time_ci"].dt.day_name()
+    data["hour_ci"] = data["entry_time_ci"].dt.hour
     return data
 
 
