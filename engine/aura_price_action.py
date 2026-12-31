@@ -753,7 +753,7 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
         "_breakout_line": float(wedge["breakout_line"]),
         "_breakout_line_slope": float(wedge["breakout_line_slope"]),
         "scenario": path,
-        "price_in_h4_zone": bool(h4_context["h4_active_zones"]),
+        "price_in_h4_zone": bool(inside_h4_zones),
         "target_timeframe": "H4",
         "diagnostics": {
             "strategy": "AURA_PRICE_ACTION",
