@@ -1,9 +1,9 @@
 """AURA PRICE ACTION — independent H4/M15/M3 continuation strategy.
 
 Only completed candles are supplied. Fibonacci-qualified structural levels
-are retained independently at H4 and M15. The INSIDE branch requires the M15
-MSS candle to overlap a qualified H4 zone; price may leave that zone before the
-M15 retest and M3 wedge breakout. Otherwise the OUTSIDE branch uses M15 BOS.
+are retained independently at H4 and M15. The H4 reaction to a qualified zone selects the M15 reversal branch; the M15
+MSS candle itself does not need to overlap the H4 zone. Without an H4 reaction,
+the OUTSIDE branch uses M15 BOS.
 M3 entry is executed at the close of the candle that breaks the wedge.
 """
 from bisect import bisect_left
@@ -756,11 +756,14 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
             "m15_direction": direction,
             "path": path,
             "h4_context": (
-                "INSIDE_H4_ZONE" if inside_h4_zones
-                else "OUTSIDE_H4_ZONE"
+                "H4_REACTION_CONFIRMED" if h4_touch is not None
+                else "NO_H4_REACTION"
             ),
             "price_in_h4_zone": bool(h4_context["h4_active_zones"]),
-            "m15_mss_in_h4_zone": bool(inside_h4_zones),
+            "m15_reversal_after_h4_reaction": bool(
+                h4_touch is not None
+                and m15_setup.get("setup_type") == "BOS_THEN_MSS_REVERSAL"
+            ),
             "h4_bos_time": str(h4_setup["bos_time"]),
             "h4_structure_type": h4_setup.get("setup_type", "BOS_CONTINUATION"),
             "h4_mss_time": str(h4_setup["mss_time"]) if h4_setup.get("mss_time") is not None else None,
