@@ -1,14 +1,12 @@
 name: AURA PRICE ACTION 2023-2026 Backtest
 
-run-name: AURA PRICE ACTION — continuous full backtest 2023 to 2026-12-31
+run-name: AURA PRICE ACTION — automatic full backtest 2023 to 2026-12-31
 
 on:
   workflow_dispatch:
   push:
     branches:
       - research/aura-dec27-strategy-fidelity
-    paths:
-      - .github/workflows/aura-price-action-2023-2026.yml
 
 permissions:
   contents: read
