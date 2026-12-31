@@ -3,7 +3,7 @@ name: AURA PRICE ACTION 2003-2025 Backtest
 
 # Premium/Discount MSS path: run the full validated 2003-2025 AURA PRICE ACTION suite on this exact strategy revision.
 # Final test correction: keep the single continuous run on the exact tested revision.
-# Fresh rerun requested after confirming all prior runs are cancelled.
+# The XAUUSD M1 source begins in May 2003; 2001-2002 are not available at this resolution from this provider.
 # Entry-lag guard: use the latest M15 retest and reject M3 confirmation extensions above 0.5R.
 
 run-name: AURA PRICE ACTION — corrected engine, continuous 2003 to 2025
@@ -90,6 +90,20 @@ jobs:
           AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2003_2025_continuous_ledger.csv" \
             python -u run_aura_price_backtest.py "download/xauusd-m1-2003-2025-engine-clock.csv" \
             2>&1 | tee "results/aura_price_action_xauusd_2003_2025_continuous.log"
+      - name: Enforce minimum of 100 real closed trades
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          path = "results/aura_price_action_xauusd_2003_2025_continuous_ledger.csv"
+          ledger = pd.read_csv(path)
+          closed = ledger[ledger["status"] == "CLOSED"]
+          count = len(closed)
+          print(f"Closed trades: {count}")
+          if count < 100:
+              raise SystemExit(
+                  f"Backtest sample too small: {count} closed trades; minimum required is 100."
+              )
+          PY
       - name: Analyse les performances par jour et heure de Côte d'Ivoire
         run: |
           python -u analyze_strategy_performance.py \
