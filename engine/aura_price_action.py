@@ -165,10 +165,9 @@ class _IncrementalStructureTracker:
             broken_level = self.highs[first_pos]
             anchor_price = self.lows[anchor_pos]
             fib = (anchor_price + broken_level) / 2.0
-            candidates = [
-                ("PRE_BOS_SWING_HIGH", first_pos, broken_level),
-                ("PRE_MSS_SWING_HIGH", second_pos, self.highs[second_pos]),
-            ]
+            # M15 resistance is the level broken by the last bullish BOS
+            # preceding the bearish MSS; do not add the later pre-MSS swing.
+            candidates = [("PRE_BOS_SWING_HIGH", first_pos, broken_level)]
             fib_side = "PREMIUM"
             qualified = [x for x in candidates if x[2] >= fib]
         else:
@@ -184,10 +183,9 @@ class _IncrementalStructureTracker:
             broken_level = self.lows[first_pos]
             anchor_price = self.highs[anchor_pos]
             fib = (broken_level + anchor_price) / 2.0
-            candidates = [
-                ("PRE_BOS_SWING_LOW", first_pos, broken_level),
-                ("PRE_MSS_SWING_LOW", second_pos, self.lows[second_pos]),
-            ]
+            # M15 support is the level broken by the last bearish BOS
+            # preceding the bullish MSS; do not add the later pre-MSS swing.
+            candidates = [("PRE_BOS_SWING_LOW", first_pos, broken_level)]
             fib_side = "DISCOUNT"
             qualified = [x for x in candidates if x[2] <= fib]
 
