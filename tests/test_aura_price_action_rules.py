@@ -5,6 +5,7 @@ import pandas as pd
 
 from engine.aura_price_action import (
     _first_zone_touch, _last_bos_setup, _last_bos_mss_setup, _select_h4_context,
+    _m15_mss_h4_zone_matches,
     reset_aura_price_action_cache, detect_m3_wedge_breakout,
 )
 from engine.backtest_runner import run_backtest
@@ -205,9 +206,9 @@ class TestAuraPriceActionRules(unittest.TestCase):
             ],
         }
         context = _select_h4_context(h4, setup)
-        self.assertEqual(context["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
+        self.assertEqual(context["path"], "H4_CONTEXT_PENDING_M15_CLASSIFICATION")
         self.assertEqual(
-            context["m15_start_time"], pd.Timestamp("2025-01-01 12:00")
+            context["m15_start_time"], pd.Timestamp("2025-01-01 04:00")
         )
         self.assertEqual(
             [zone["source"] for zone in context["h4_touch"]["zones"]],
@@ -231,9 +232,27 @@ class TestAuraPriceActionRules(unittest.TestCase):
             }],
         }
         context = _select_h4_context(h4, setup, current_price=100.0)
-        self.assertEqual(context["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
+        self.assertEqual(context["path"], "H4_CONTEXT_PENDING_M15_CLASSIFICATION")
         self.assertEqual(context["h4_active_zones"], setup["zones"])
-        self.assertIsNone(context["h4_touch"])
+        self.assertIsNotNone(context["h4_touch"])
+
+    def test_m15_mss_in_h4_zone_remains_inside_after_price_leaves_zone(self):
+        m15 = pd.DataFrame([{
+            "time": pd.Timestamp("2025-01-01 08:00"),
+            "high": 101.5, "low": 99.5, "close": 100.5,
+        }])
+        setup = {"mss_position": 0}
+        zones = [{"source": "BOS_ORIGIN_SWING_CANDLE", "bottom": 99.0, "top": 101.0}]
+        self.assertEqual(_m15_mss_h4_zone_matches(m15, setup, zones), zones)
+
+    def test_m15_mss_outside_h4_zone_does_not_qualify_inside_branch(self):
+        m15 = pd.DataFrame([{
+            "time": pd.Timestamp("2025-01-01 08:00"),
+            "high": 104.0, "low": 102.0, "close": 103.0,
+        }])
+        setup = {"mss_position": 0}
+        zones = [{"source": "BOS_ORIGIN_SWING_CANDLE", "bottom": 99.0, "top": 101.0}]
+        self.assertEqual(_m15_mss_h4_zone_matches(m15, setup, zones), [])
 
     def test_h4_context_uses_current_price_not_stale_h4_close(self):
         h4 = pd.DataFrame({
@@ -257,9 +276,9 @@ class TestAuraPriceActionRules(unittest.TestCase):
         inside = _select_h4_context(h4, setup, current_price=100.0)
         outside = _select_h4_context(h4, setup, current_price=103.0)
 
-        self.assertEqual(inside["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
-        self.assertEqual(outside["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
-        self.assertIsNone(outside["h4_touch"])
+        self.assertEqual(inside["path"], "H4_CONTEXT_PENDING_M15_CLASSIFICATION")
+        self.assertEqual(outside["path"], "H4_CONTEXT_PENDING_M15_CLASSIFICATION")
+        self.assertIsNotNone(outside["h4_touch"])
         self.assertEqual(outside["m15_start_time"], pd.Timestamp("2025-01-01 04:00"))
 
     def test_h4_zone_retest_starts_m15_analysis_even_if_price_has_left_zone(self):
@@ -281,7 +300,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
             ],
         }
         context = _select_h4_context(h4, setup)
-        self.assertEqual(context["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
+        self.assertEqual(context["path"], "H4_CONTEXT_PENDING_M15_CLASSIFICATION")
         self.assertIsNone(context["h4_touch"])
         self.assertEqual(
             context["m15_start_time"], pd.Timestamp("2025-01-01 04:00")
