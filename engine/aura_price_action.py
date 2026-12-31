@@ -1,9 +1,9 @@
 """AURA PRICE ACTION — independent H4/M15/M3 continuation strategy.
 
-Only completed candles are supplied. The two Fibonacci-qualified retest levels
-are retained independently at H4 and M15. Both H4/M15-aligned contexts are
-implemented: H4-zone retest and continuation while outside H4 zones. Entry timing is handled by the
-dedicated backtest launcher: second completed M3 candle after wedge breakout.
+Only completed candles are supplied. Fibonacci-qualified structural levels
+are retained independently at H4 and M15. The H4 branch is selected from the
+current M3 close: INSIDE a qualified H4 zone or OUTSIDE all qualified H4 zones.
+M3 entry is executed at the close of the candle that breaks the wedge.
 """
 from bisect import bisect_left
 from collections import OrderedDict
