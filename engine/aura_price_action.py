@@ -689,33 +689,40 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
         return None
     path = h4_context["path"]
 
-    # M15 must itself show the aligned BOS->opposite-MSS sequence inside
-    # the active H4 context. A BOS-only M15 setup is not enough for this entry.
-    tracker_key = str(pd.Timestamp(m15_after_h4.iloc[0]["time"]))
-    tracker = _M15_TRACKERS.get(tracker_key)
-    if tracker is None:
-        tracker = _IncrementalStructureTracker(left=2, right=2)
-        _M15_TRACKERS[tracker_key] = tracker
-    _M15_TRACKERS.move_to_end(tracker_key)
-    tracker.update(m15_after_h4)
-    while len(_M15_TRACKERS) > 128:
-        _M15_TRACKERS.popitem(last=False)
-    m15_setup = tracker.setup(direction)
-    if m15_setup is None or h4_touch is None:
-        return None
+    if h4_touch is None:
+        # OUTSIDE H4 ZONE: use the latest M15 BOS in the H4 direction and
+        # its own Fibonacci-qualified structural retest zones.
+        m15_setup = _last_bos_setup(m15_after_h4, direction)
+        if m15_setup is None:
+            return None
+        path = "H4_M15_ALIGNED_OUTSIDE_H4_ZONE"
+        m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
+    else:
+        # INSIDE H4 ZONE: require an aligned M15 BOS -> opposite MSS sequence
+        # formed while price is interacting with the retested H4 zone.
+        tracker_key = str(pd.Timestamp(m15_after_h4.iloc[0]["time"]))
+        tracker = _M15_TRACKERS.get(tracker_key)
+        if tracker is None:
+            tracker = _IncrementalStructureTracker(left=2, right=2)
+            _M15_TRACKERS[tracker_key] = tracker
+        _M15_TRACKERS.move_to_end(tracker_key)
+        tracker.update(m15_after_h4)
+        while len(_M15_TRACKERS) > 128:
+            _M15_TRACKERS.popitem(last=False)
+        m15_setup = tracker.setup(direction)
+        if m15_setup is None:
+            return None
+        mss_bar = m15_after_h4.iloc[int(m15_setup["mss_position"])]
+        mss_in_h4_zone = any(
+            float(mss_bar["low"]) <= float(zone["top"])
+            and float(mss_bar["high"]) >= float(zone["bottom"])
+            for zone in h4_touch["zones"]
+        )
+        if not mss_in_h4_zone:
+            return None
+        path = "H4_M15_ALIGNED_INSIDE_H4_ZONE"
+        m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
 
-    # The M15 MSS itself must form while price is interacting with the
-    # H4 zone that was retested; it is not enough to find an MSS elsewhere.
-    mss_bar = m15_after_h4.iloc[int(m15_setup["mss_position"])]
-    mss_in_h4_zone = any(
-        float(mss_bar["low"]) <= float(zone["top"])
-        and float(mss_bar["high"]) >= float(zone["bottom"])
-        for zone in h4_touch["zones"]
-    )
-    if not mss_in_h4_zone:
-        return None
-
-    m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
     if m15_touch is None:
         return None
 
@@ -757,6 +764,7 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
         "_breakout_line": float(wedge["breakout_line"]),
         "_breakout_line_slope": float(wedge["breakout_line_slope"]),
         "scenario": path,
+        "price_in_h4_zone": bool(h4_context["h4_active_zones"]),
         "target_timeframe": "H4",
         "diagnostics": {
             "strategy": "AURA_PRICE_ACTION",
