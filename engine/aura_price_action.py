@@ -688,7 +688,7 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
         return None
     path = h4_context["path"]
 
-    if h4_touch is None:
+    if not h4_context["h4_active_zones"]:
         # OUTSIDE H4 ZONE: use the latest M15 BOS in the H4 direction and
         # its own Fibonacci-qualified structural retest zones.
         m15_setup = _last_bos_setup(m15_after_h4, direction)
