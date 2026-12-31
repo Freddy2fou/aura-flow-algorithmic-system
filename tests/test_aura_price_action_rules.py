@@ -5,7 +5,7 @@ import pandas as pd
 
 from engine.aura_price_action import (
     _first_zone_touch, _last_bos_setup, _last_bos_mss_setup, _select_h4_context,
-    _m15_mss_h4_zone_matches,
+    _select_m15_setup_branch,
     reset_aura_price_action_cache, detect_m3_wedge_breakout,
 )
 from engine.backtest_runner import run_backtest
@@ -236,23 +236,26 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(context["h4_active_zones"], setup["zones"])
         self.assertIsNone(context["h4_touch"])
 
-    def test_m15_mss_in_h4_zone_remains_inside_after_price_leaves_zone(self):
-        m15 = pd.DataFrame([{
-            "time": pd.Timestamp("2025-01-01 08:00"),
-            "high": 101.5, "low": 99.5, "close": 100.5,
-        }])
-        setup = {"mss_position": 0}
-        zones = [{"source": "BOS_ORIGIN_SWING_CANDLE", "bottom": 99.0, "top": 101.0}]
-        self.assertEqual(_m15_mss_h4_zone_matches(m15, setup, zones), zones)
+    def test_m15_reversal_after_h4_reaction_does_not_require_candle_overlap(self):
+        reversal = {"setup_type": "BOS_THEN_MSS_REVERSAL"}
+        continuation = {"setup_type": "BOS_CONTINUATION"}
+        h4_reaction = {"time": pd.Timestamp("2025-01-01 04:00")}
+        selected, path, reaction = _select_m15_setup_branch(
+            h4_reaction, reversal, continuation
+        )
+        self.assertIs(selected, reversal)
+        self.assertEqual(path, "H4_M15_ALIGNED_INSIDE_H4_ZONE")
+        self.assertIs(reaction, h4_reaction)
 
-    def test_m15_mss_outside_h4_zone_does_not_qualify_inside_branch(self):
-        m15 = pd.DataFrame([{
-            "time": pd.Timestamp("2025-01-01 08:00"),
-            "high": 104.0, "low": 102.0, "close": 103.0,
-        }])
-        setup = {"mss_position": 0}
-        zones = [{"source": "BOS_ORIGIN_SWING_CANDLE", "bottom": 99.0, "top": 101.0}]
-        self.assertEqual(_m15_mss_h4_zone_matches(m15, setup, zones), [])
+    def test_without_h4_reaction_use_m15_bos_continuation_branch(self):
+        reversal = {"setup_type": "BOS_THEN_MSS_REVERSAL"}
+        continuation = {"setup_type": "BOS_CONTINUATION"}
+        selected, path, reaction = _select_m15_setup_branch(
+            None, reversal, continuation
+        )
+        self.assertIs(selected, continuation)
+        self.assertEqual(path, "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
+        self.assertIsNone(reaction)
 
     def test_h4_context_uses_current_price_not_stale_h4_close(self):
         h4 = pd.DataFrame({
