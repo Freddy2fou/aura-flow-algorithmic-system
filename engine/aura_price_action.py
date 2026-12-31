@@ -465,46 +465,27 @@ def _last_bos_setup(data, direction, left=2, right=2):
 
 
 def _select_h4_context(h4_data, h4_setup, current_price=None):
-    """Select the H4 branch from price location at the current M3 decision.
-
-    A historical H4-zone touch must not keep a later, already-exited price
-    classified as INSIDE. Only a current overlap with a qualified H4 zone
-    activates the inside-zone branch.
-    """
+    """Prepare H4 zones and the M15 start point after the latest H4 structure."""
     frame = h4_data
     reference_price = (
         float(current_price)
         if current_price is not None
         else float(frame.iloc[-1]["close"])
     )
-    active_zones = [
+    current_price_zones = [
         zone for zone in h4_setup["zones"]
         if float(zone["bottom"]) <= reference_price <= float(zone["top"])
     ]
+    h4_touch = _first_zone_touch(frame, h4_setup, 240, latest=True)
     h4_structure_close = (
         pd.to_datetime(h4_setup.get("mss_time") or h4_setup["bos_time"])
         + pd.Timedelta(hours=4)
     )
-
-    if active_zones:
-        active_setup = dict(h4_setup)
-        active_setup["zones"] = active_zones
-        h4_touch = _first_zone_touch(frame, active_setup, 240, latest=True)
-        return {
-            "path": "H4_M15_ALIGNED_INSIDE_H4_ZONE",
-            "m15_start_time": (
-                h4_touch["close_time"] if h4_touch is not None
-                else h4_structure_close
-            ),
-            "h4_touch": h4_touch,
-            "h4_active_zones": active_zones,
-        }
-
     return {
-        "path": "H4_M15_ALIGNED_OUTSIDE_H4_ZONE",
+        "path": "H4_CONTEXT_PENDING_M15_CLASSIFICATION",
         "m15_start_time": h4_structure_close,
-        "h4_touch": None,
-        "h4_active_zones": [],
+        "h4_touch": h4_touch,
+        "h4_active_zones": current_price_zones,
     }
 
 
@@ -688,7 +669,33 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
         return None
     path = h4_context["path"]
 
-    if not h4_context["h4_active_zones"]:
+    # First look for the inside-zone setup: an aligned M15 BOS -> opposite
+    # MSS whose MSS candle overlaps a qualified H4 zone. Price may leave the
+    # H4 zone after that MSS and before the M15 retest / M3 wedge entry.
+    tracker_key = str(pd.Timestamp(m15_after_h4.iloc[0]["time"]))
+    tracker = _M15_TRACKERS.get(tracker_key)
+    if tracker is None:
+        tracker = _IncrementalStructureTracker(left=2, right=2)
+        _M15_TRACKERS[tracker_key] = tracker
+    _M15_TRACKERS.move_to_end(tracker_key)
+    tracker.update(m15_after_h4)
+    while len(_M15_TRACKERS) > 128:
+        _M15_TRACKERS.popitem(last=False)
+    inside_setup = tracker.setup(direction)
+    inside_h4_zones = []
+    if inside_setup is not None:
+        mss_bar = m15_after_h4.iloc[int(inside_setup["mss_position"])]
+        inside_h4_zones = [
+            zone for zone in h4_setup["zones"]
+            if float(mss_bar["low"]) <= float(zone["top"])
+            and float(mss_bar["high"]) >= float(zone["bottom"])
+        ]
+
+    if inside_setup is not None and inside_h4_zones:
+        m15_setup = inside_setup
+        path = "H4_M15_ALIGNED_INSIDE_H4_ZONE"
+        m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
+    else:
         # OUTSIDE H4 ZONE: use the latest M15 BOS in the H4 direction and
         # its own Fibonacci-qualified structural retest zones.
         m15_setup = _last_bos_setup(m15_after_h4, direction)
@@ -696,32 +703,6 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
             return None
         path = "H4_M15_ALIGNED_OUTSIDE_H4_ZONE"
         m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
-    else:
-        # INSIDE H4 ZONE: require an aligned M15 BOS -> opposite MSS sequence
-        # formed while price is interacting with the retested H4 zone.
-        tracker_key = str(pd.Timestamp(m15_after_h4.iloc[0]["time"]))
-        tracker = _M15_TRACKERS.get(tracker_key)
-        if tracker is None:
-            tracker = _IncrementalStructureTracker(left=2, right=2)
-            _M15_TRACKERS[tracker_key] = tracker
-        _M15_TRACKERS.move_to_end(tracker_key)
-        tracker.update(m15_after_h4)
-        while len(_M15_TRACKERS) > 128:
-            _M15_TRACKERS.popitem(last=False)
-        m15_setup = tracker.setup(direction)
-        if m15_setup is None:
-            return None
-        mss_bar = m15_after_h4.iloc[int(m15_setup["mss_position"])]
-        mss_in_h4_zone = any(
-            float(mss_bar["low"]) <= float(zone["top"])
-            and float(mss_bar["high"]) >= float(zone["bottom"])
-            for zone in h4_context["h4_active_zones"]
-        )
-        if not mss_in_h4_zone:
-            return None
-        path = "H4_M15_ALIGNED_INSIDE_H4_ZONE"
-        m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
-
     if m15_touch is None:
         return None
 
@@ -771,10 +752,10 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
             "m15_direction": direction,
             "path": path,
             "h4_context": (
-                "INSIDE_H4_ZONE" if h4_context["h4_active_zones"]
+                "INSIDE_H4_ZONE" if inside_h4_zones
                 else "OUTSIDE_H4_ZONE"
             ),
-            "price_in_h4_zone": bool(h4_context["h4_active_zones"]),
+            "price_in_h4_zone": bool(inside_h4_zones),
             "h4_bos_time": str(h4_setup["bos_time"]),
             "h4_structure_type": h4_setup.get("setup_type", "BOS_CONTINUATION"),
             "h4_mss_time": str(h4_setup["mss_time"]) if h4_setup.get("mss_time") is not None else None,
@@ -784,7 +765,7 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
             "h4_touched_zones": (
                 h4_touch["zones"] if h4_touch is not None else []
             ),
-            "h4_active_zones": h4_context["h4_active_zones"],
+            "h4_active_zones": inside_h4_zones,
             "h4_latest_close": float(h4.iloc[-1]["close"]),
             "m15_bos_time": str(m15_setup["bos_time"]),
             "m15_structure_type": m15_setup.get("setup_type", "BOS_CONTINUATION"),
