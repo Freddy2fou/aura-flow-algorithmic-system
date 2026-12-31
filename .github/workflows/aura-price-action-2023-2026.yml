@@ -1,0 +1,114 @@
+name: AURA PRICE ACTION 2023-2026 Backtest
+
+run-name: AURA PRICE ACTION — continuous full backtest 2023 to 2026-12-31
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/aura-dec27-strategy-fidelity
+    paths:
+      - .github/workflows/aura-price-action-2023-2026.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aura-price-action-2023-2026-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  price-action-2023-2026:
+    name: AURA PRICE ACTION — 2023 to 2026-12-31 (continuous)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      AURA_FLOW_HFM_ACCOUNT_TYPE: "CENT"
+      AURA_FLOW_INITIAL_BALANCE: "100000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run complete automated tests
+        run: python -m unittest discover -s tests -v
+      - name: Download and prepare continuous XAUUSD M1 history from 2023 through 2026-12-31
+        run: |
+          mkdir -p download results
+          npx --yes dukascopy-node -i xauusd -from 2023-01-01 -to 2027-01-01 -t m1 -f csv --retries 3 --cache
+          SOURCE="$(find download -maxdepth 1 -type f -name 'xauusd-m1-bid-2023-01-01*2027-01-01.csv' -print -quit)"
+          if [ -z "$SOURCE" ]; then
+            echo "Dukascopy download completed but the expected XAUUSD M1 CSV was not found."
+            find download -maxdepth 1 -type f -print
+            exit 1
+          fi
+          echo "Using downloaded history: $SOURCE"
+          SOURCE="$SOURCE" python - <<'PY'
+          import os
+          from pathlib import Path
+          import pandas as pd
+          from engine.data_validation import validate_market_data
+          source = Path(os.environ["SOURCE"])
+          raw = pd.read_csv(source)
+          utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
+          if utc.isna().any():
+              raise SystemExit("Invalid UTC timestamps in 2023-2026 history")
+          engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
+          data = pd.DataFrame({
+              "time": engine_time, "open": raw["open"], "high": raw["high"],
+              "low": raw["low"], "close": raw["close"]
+          })
+          data = data.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
+          if data.empty or data["time"].iloc[0] > pd.Timestamp("2023-01-02"):
+              raise SystemExit(f"History starts too late: {data['time'].iloc[0] if len(data) else 'empty'}")
+          if data["time"].iloc[-1] < pd.Timestamp("2026-12-30"):
+              raise SystemExit(f"History does not cover through 2026-12-31: {data['time'].iloc[-1] if len(data) else 'empty'}")
+          result = validate_market_data(data)
+          if not result["valid"]:
+              raise SystemExit(str(result))
+          target = Path("download/xauusd-m1-2023-2026-engine-clock.csv")
+          data.to_csv(target, index=False)
+          print({
+              "requested_period_utc": "2023-01-01 through 2026-12-31 inclusive",
+              "rows": len(data),
+              "first_engine_clock": str(data["time"].iloc[0]),
+              "last_engine_clock": str(data["time"].iloc[-1]),
+              "validation": result
+          })
+          PY
+      - name: Run ONE continuous AURA PRICE ACTION backtest for 2023-2026
+        run: |
+          AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2023_2026_continuous_ledger.csv" \
+            python -u run_aura_price_backtest.py "download/xauusd-m1-2023-2026-engine-clock.csv" \
+            2>&1 | tee "results/aura_price_action_xauusd_2023_2026_continuous.log"
+      - name: Enforce minimum of 100 real closed trades
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          path = "results/aura_price_action_xauusd_2023_2026_continuous_ledger.csv"
+          ledger = pd.read_csv(path)
+          closed = ledger[ledger["status"] == "CLOSED"]
+          count = len(closed)
+          print(f"Closed trades: {count}")
+          if count < 100:
+              raise SystemExit(
+                  f"Backtest sample too small: {count} closed trades; minimum required is 100."
+              )
+          PY
+      - name: Analyse performances by day and hour in Côte d'Ivoire time
+        run: |
+          python -u analyze_strategy_performance.py \
+            --input AURA_PRICE_ACTION results/aura_price_action_xauusd_2023_2026_continuous_ledger.csv \
+            --output results/aura_price_action_2023_2026_performance_by_day_hour_ci.csv
+      - name: Upload continuous 2023-2026 report and ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-price-action-xauusd-2023-2026-continuous
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
