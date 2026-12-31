@@ -16,6 +16,9 @@ REQUIRED_COLUMNS = {
     "risk_amount", "execution_costs", "exit_reason"
 }
 
+MINIMUM_SAMPLE_TRADES = 100
+
+
 GROUPS = (
     "scenario",
     "h4_alignment",
@@ -88,6 +91,8 @@ def _metrics(frame, experiment, dimension, value):
         "dimension": dimension,
         "value": str(value),
         "trades": int(len(frame)),
+        "minimum_sample_trades": MINIMUM_SAMPLE_TRADES,
+        "sample_adequate": bool(len(frame) >= MINIMUM_SAMPLE_TRADES),
         "wins": int((net > 0).sum()),
         "losses": int((net < 0).sum()),
         "breakeven": int((net == 0).sum()),
@@ -123,6 +128,9 @@ def main():
     print(f"Analyse stratégique enregistrée : {args.output}")
     if not result.empty:
         print(result[result["dimension"] == "ALL"].to_string(index=False))
+        small = result[(result["dimension"] != "ALL") & (~result["sample_adequate"])]
+        if not small.empty:
+            print(f"Attention : {len(small)} segments ont moins de {MINIMUM_SAMPLE_TRADES} trades ; ne pas les interpréter comme statistiquement suffisants.")
     else:
         print("Aucun trade clôturé à analyser.")
 
