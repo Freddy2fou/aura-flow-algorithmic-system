@@ -14,7 +14,6 @@ from engine.backtest_runner import run_backtest, print_backtest_report
 from engine.data_loader import load_market_data
 from engine.data_validation import validate_market_data
 from engine.multi_timeframe import prepare_timeframe
-from engine.price_action_schedule import is_price_action_entry_time
 
 
 def prepare_m3(data):
@@ -72,8 +71,6 @@ def run_price_action_backtest(
     signal_indices = set(minute_indices[valid_indices].astype(np.int64).tolist())
     def signal_at(index, history):
         decision_close = pd.to_datetime(history.iloc[-1]["time"]) + pd.Timedelta(minutes=1)
-        entry_window_open = is_price_action_entry_time(decision_close)
-
         h4_end = h4_times.searchsorted(
             decision_close - pd.Timedelta(hours=4), side="right"
         )
@@ -97,7 +94,7 @@ def run_price_action_backtest(
         signal = generate_aura_price_action_signal(
             available, decision_close, time_arrays=time_arrays
         )
-        if signal is None or not entry_window_open:
+        if signal is None:
             return None
 
         confirmed_signal = dict(signal)
