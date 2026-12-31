@@ -640,6 +640,46 @@ def _select_m15_setup_branch(h4_reaction, m15_reversal_setup, m15_continuation_s
     )
 
 
+def _latest_h4_setup(data, left=2, right=2):
+    """Use only the chronologically latest H4 BOS or MSS as directional bias.
+
+    An older MSS must never remain active after a newer opposite BOS/MSS.
+    """
+    if data is None or len(data) < left + right + 10:
+        return None
+    key = ("latest_h4_event", _frame_cache_key(data), left, right)
+    cached = _cache_get(_STRUCTURE_CACHE, key)
+    if cached is not _CACHE_MISS:
+        return cached
+
+    structure = detect_market_structure(data.reset_index(drop=True), left, right)
+    events = []
+    for position, row in structure.iterrows():
+        for event_name in ("bos", "mss"):
+            direction = row.get(event_name)
+            if direction in ("BULLISH", "BEARISH"):
+                events.append((int(position), event_name, direction))
+    if not events:
+        return _cache_put(_STRUCTURE_CACHE, key, None)
+
+    position, event_name, direction = events[-1]
+    setup = (
+        _last_bos_mss_setup(data, direction, left, right)
+        if event_name == "mss"
+        else _last_bos_setup(data, direction, left, right)
+    )
+    if setup is None:
+        return _cache_put(_STRUCTURE_CACHE, key, None)
+
+    expected_time = pd.Timestamp(data.iloc[position]["time"])
+    actual_time = pd.Timestamp(
+        setup["mss_time"] if event_name == "mss" else setup["bos_time"]
+    )
+    if actual_time != expected_time:
+        return _cache_put(_STRUCTURE_CACHE, key, None)
+    return _cache_put(_STRUCTURE_CACHE, key, setup)
+
+
 def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None):
     h4 = timeframes.get("H4")
     m15 = timeframes.get("M15")
@@ -647,20 +687,11 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
     if any(frame is None or frame.empty for frame in (h4, m15, m3)):
         return None
 
-    # Prefer the most recent completed BOS->opposite-MSS reversal when it
-    # exists; otherwise retain the established H4 BOS context. Both paths
-    # share the same H4-zone -> M15-structure -> M3-wedge execution pipeline.
-    h4_candidates = []
-    for side in ("BULLISH", "BEARISH"):
-        reversal = _last_bos_mss_setup(h4, side)
-        continuation = _last_bos_setup(h4, side)
-        if reversal is not None:
-            h4_candidates.append((pd.to_datetime(reversal["mss_time"]), reversal))
-        if continuation is not None:
-            h4_candidates.append((pd.to_datetime(continuation["bos_time"]), continuation))
-    if not h4_candidates:
+    # Direction comes from the single latest completed H4 structure event.
+    # Never fall back to an older MSS after a newer opposite BOS/MSS.
+    h4_setup = _latest_h4_setup(h4)
+    if h4_setup is None:
         return None
-    h4_setup = max(h4_candidates, key=lambda item: item[0])[1]
     direction = h4_setup["direction"]
 
     # H4 zones are structural, but inside/outside is determined by the
@@ -775,6 +806,7 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
             ),
             "h4_active_zones": h4_context["h4_active_zones"],
             "h4_reaction_confirmed": h4_touch is not None,
+            "m15_sweep": "NOT_REQUIRED",
             "h4_latest_close": float(h4.iloc[-1]["close"]),
             "m15_bos_time": str(m15_setup["bos_time"]),
             "m15_structure_type": m15_setup.get("setup_type", "BOS_CONTINUATION"),
