@@ -1,8 +1,9 @@
 """AURA PRICE ACTION — independent H4/M15/M3 continuation strategy.
 
 Only completed candles are supplied. Fibonacci-qualified structural levels
-are retained independently at H4 and M15. The H4 branch is selected from the
-current M3 close: INSIDE a qualified H4 zone or OUTSIDE all qualified H4 zones.
+are retained independently at H4 and M15. The INSIDE branch requires the M15
+MSS candle to overlap a qualified H4 zone; price may leave that zone before the
+M15 retest and M3 wedge breakout. Otherwise the OUTSIDE branch uses M15 BOS.
 M3 entry is executed at the close of the candle that breaks the wedge.
 """
 from bisect import bisect_left
