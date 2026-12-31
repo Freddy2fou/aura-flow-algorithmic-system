@@ -157,27 +157,8 @@ def run_price_action_backtest(
     valid_indices = minute_indices < len(minute_values)
     valid_indices &= minute_values[np.minimum(minute_indices, len(minute_values) - 1)] == third_minutes
     signal_indices = set(minute_indices[valid_indices].astype(np.int64).tolist())
-    pending_breakout = {
-        "signal": None,
-        "elapsed_m3_closes": 0,
-        "last_decision_close": None,
-    }
-
     def signal_at(index, history):
         decision_close = pd.to_datetime(history.iloc[-1]["time"]) + pd.Timedelta(minutes=1)
-        previous_decision = pending_breakout["last_decision_close"]
-        if (
-            previous_decision is not None
-            and decision_close - previous_decision > pd.Timedelta(minutes=3)
-        ):
-            pending_breakout["signal"] = None
-            pending_breakout["elapsed_m3_closes"] = 0
-        pending_breakout["last_decision_close"] = decision_close
-
-        # Detect formations continuously. The selected schedule restricts
-        # execution only, not structural analysis or breakout detection.
-        # This lets a breakout formed just before an allowed window receive
-        # its first/second M3 confirmation inside that window.
         entry_window_open = is_price_action_entry_time(decision_close)
 
         h4_end = h4_times.searchsorted(
@@ -198,22 +179,28 @@ def run_price_action_backtest(
         if current_m3.empty:
             return None
 
-        if pending_breakout["signal"] is not None:
-            confirmed = advance_pending_breakout(
-                pending_breakout, current_m3, history, decision_close,
-            )
-            return confirmed if confirmed is not None and entry_window_open else None
-
-        signal = generate_aura_price_action_signal(available, decision_close, time_arrays=time_arrays)
-        if signal is None:
+        # The M3 candle that closes beyond the wedge trendline is the
+        # confirmation. Do not add an extra one- or two-candle waiting rule.
+        signal = generate_aura_price_action_signal(
+            available, decision_close, time_arrays=time_arrays
+        )
+        if signal is None or not entry_window_open:
             return None
-        signal = dict(signal)
-        signal["_breakout_reference"] = float(current_m3.iloc[-1]["close"])
-        signal["_breakout_line"] = float(signal.pop("_breakout_line"))
-        signal["_breakout_line_slope"] = float(signal.pop("_breakout_line_slope"))
-        pending_breakout["signal"] = signal
-        pending_breakout["elapsed_m3_closes"] = 0
-        return None
+
+        confirmed_signal = dict(signal)
+        entry_price = float(current_m3.iloc[-1]["close"])
+        confirmed_signal["entry_price"] = entry_price
+        confirmed_signal["entry_time"] = decision_close.isoformat()
+        confirmed_signal["entry_timing"] = "M3_WEDGE_BREAKOUT_CLOSE"
+        diagnostics = dict(confirmed_signal.get("diagnostics") or {})
+        diagnostics["m3_entry_confirmation"] = "WEDGE_BREAKOUT_CANDLE_CLOSE"
+        diagnostics["m3_completed_candles_after_breakout"] = 0
+        diagnostics["entry_extension_from_breakout_r"] = 0.0
+        diagnostics["max_allowed_entry_extension_r"] = 0.5
+        confirmed_signal["diagnostics"] = diagnostics
+        confirmed_signal.pop("_breakout_line", None)
+        confirmed_signal.pop("_breakout_line_slope", None)
+        return confirmed_signal
 
     results = run_backtest(
         data,
