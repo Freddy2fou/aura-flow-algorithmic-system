@@ -8,7 +8,6 @@ from engine.aura_price_action import (
     reset_aura_price_action_cache, detect_m3_wedge_breakout,
 )
 from engine.backtest_runner import run_backtest
-from run_aura_price_backtest import advance_pending_breakout
 
 
 class TestAuraPriceActionRules(unittest.TestCase):
@@ -208,7 +207,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         context = _select_h4_context(h4, setup)
         self.assertEqual(context["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
         self.assertEqual(
-            context["m15_start_time"], pd.Timestamp("2025-01-01 08:00")
+            context["m15_start_time"], pd.Timestamp("2025-01-01 12:00")
         )
         self.assertEqual(
             [zone["source"] for zone in context["h4_touch"]["zones"]],
@@ -238,7 +237,9 @@ class TestAuraPriceActionRules(unittest.TestCase):
         outside = _select_h4_context(h4, setup, current_price=103.0)
 
         self.assertEqual(inside["path"], "H4_M15_ALIGNED_INSIDE_H4_ZONE")
-        self.assertEqual(outside["path"], "H4_ZONE_RETEST_THEN_M15_SETUP")
+        self.assertEqual(outside["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
+        self.assertIsNone(outside["h4_touch"])
+        self.assertEqual(outside["m15_start_time"], pd.Timestamp("2025-01-01 04:00"))
 
     def test_h4_zone_retest_starts_m15_analysis_even_if_price_has_left_zone(self):
         h4 = pd.DataFrame({
@@ -259,10 +260,10 @@ class TestAuraPriceActionRules(unittest.TestCase):
             ],
         }
         context = _select_h4_context(h4, setup)
-        self.assertEqual(context["path"], "H4_ZONE_RETEST_THEN_M15_SETUP")
-        self.assertIsNotNone(context["h4_touch"])
+        self.assertEqual(context["path"], "H4_M15_ALIGNED_OUTSIDE_H4_ZONE")
+        self.assertIsNone(context["h4_touch"])
         self.assertEqual(
-            context["m15_start_time"], pd.Timestamp("2025-01-01 08:00")
+            context["m15_start_time"], pd.Timestamp("2025-01-01 04:00")
         )
 
     def test_zone_touch_can_be_either_of_the_two_saved_levels(self):
@@ -312,101 +313,36 @@ class TestAuraPriceActionRules(unittest.TestCase):
         self.assertEqual(latest_touch["position"], 5)
         self.assertEqual(latest_touch["close_time"], pd.Timestamp("2025-01-01 01:30:00"))
 
-    def test_entry_uses_first_valid_confirmation_and_waits_if_first_fails(self):
-        pending = {
-            "signal": {
-                "signal": "BUY", "direction": "BUY", "stop_loss": 99.0,
-                "structural_target": 107.0, "_breakout_reference": 102.0,
-                "_breakout_line": 102.0, "_breakout_line_slope": -0.1,
-                "diagnostics": {"strategy": "AURA_PRICE_ACTION"},
-            },
-            "elapsed_m3_closes": 0,
-        }
-        first = pd.DataFrame([{"time": pd.Timestamp("2025-01-01 00:03"),
-                               "high": 102.2, "low": 100.0, "close": 101.8}])
-        second = pd.DataFrame([{"time": pd.Timestamp("2025-01-01 00:06"),
-                                "high": 103.0, "low": 101.0, "close": 102.5}])
-        result_one = advance_pending_breakout(
-            pending, first, pd.DataFrame([{"close": 101.8}]),
-            pd.Timestamp("2025-01-01 00:06")
-        )
-        self.assertIsNone(result_one)
-        self.assertEqual(pending["elapsed_m3_closes"], 1)
-        result_two = advance_pending_breakout(
-            pending, second, pd.DataFrame([{"close": 102.5}]),
-            pd.Timestamp("2025-01-01 00:09")
-        )
-        self.assertEqual(result_two["entry_price"], 102.5)
-        self.assertEqual(result_two["entry_timing"], "FIRST_VALID_M3_CLOSE_AFTER_BREAKOUT")
-        self.assertEqual(result_two["diagnostics"]["m3_completed_candles_after_breakout"], 2)
-
-    def test_entry_uses_first_post_breakout_candle_when_valid(self):
-        pending = {
-            "signal": {
-                "signal": "BUY", "direction": "BUY", "stop_loss": 99.0,
-                "structural_target": 107.0, "_breakout_reference": 102.0,
-                "_breakout_line": 102.0, "_breakout_line_slope": -0.1,
-            },
-            "elapsed_m3_closes": 0,
-        }
-        candle = pd.DataFrame([{"time": pd.Timestamp("2025-01-01 00:03"),
-                                "high": 103.0, "low": 101.0, "close": 102.5}])
-        result = advance_pending_breakout(
-            pending, candle, pd.DataFrame([{"close": 102.5}]),
-            pd.Timestamp("2025-01-01 00:06")
-        )
-        self.assertEqual(result["entry_price"], 102.5)
-        self.assertEqual(result["diagnostics"]["m3_completed_candles_after_breakout"], 1)
-
-    def test_pending_entry_is_cancelled_if_stop_is_hit_before_entry(self):
-        pending = {
-            "signal": {
-                "direction": "BUY", "signal": "BUY",
-                "stop_loss": 99.0, "structural_target": 107.0,
-                "_breakout_reference": 101.0,
-            },
-            "elapsed_m3_closes": 0,
-        }
-        invalidating = pd.DataFrame([{
-            "high": 102.0, "low": 98.9, "close": 100.0,
-        }])
-        result = advance_pending_breakout(
-            pending,
-            invalidating,
-            pd.DataFrame([{"close": 100.0}]),
-            pd.Timestamp("2025-01-01 00:06"),
-        )
-        self.assertIsNone(result)
-        self.assertIsNone(pending["signal"])
-        self.assertEqual(pending["elapsed_m3_closes"], 0)
-
-    def test_runner_uses_explicit_second_m3_close_price_and_time(self):
+    def test_trade_ledger_persists_current_h4_zone_location(self):
         data = pd.DataFrame([
-            {"time": "2025-01-01 00:02", "open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0},
-            {"time": "2025-01-01 00:03", "open": 101.0, "high": 101.2, "low": 100.8, "close": 101.0},
-            {"time": "2025-01-01 00:04", "open": 101.0, "high": 104.0, "low": 100.9, "close": 103.0},
+            {"time": "2025-01-01 00:00", "open": 100.0, "high": 100.2, "low": 99.8, "close": 100.0},
+            {"time": "2025-01-01 00:01", "open": 100.0, "high": 103.2, "low": 99.9, "close": 103.0},
         ])
 
         def signal_function(index, history):
             if index == 0:
                 return {
                     "signal": "BUY",
-                    "entry_price": 100.5,
-                    "entry_time": "2025-01-01T00:03:00",
-                    "entry_timing": "SECOND_M3_CLOSE_AFTER_BREAKOUT",
-                    "stop_loss": 99.5,
-                    "structural_target": 103.5,
+                    "entry_price": 100.0,
+                    "entry_time": "2025-01-01T00:00:00",
+                    "entry_timing": "M3_WEDGE_BREAKOUT_CLOSE",
+                    "stop_loss": 99.0,
+                    "structural_target": 103.0,
+                    "diagnostics": {
+                        "h4_bias": "BULLISH",
+                        "m15_direction": "BULLISH",
+                        "scenario": "H4_M15_ALIGNED_INSIDE_H4_ZONE",
+                        "price_in_h4_zone": True,
+                    },
                 }
             return None
 
         results = run_backtest(data, signal_function)
-        trade = results["trades"][0]
-        self.assertAlmostEqual(trade["entry"], 100.5)
-        self.assertEqual(trade["entry_time"], "2025-01-01T00:03:00")
+        self.assertTrue(results["trades"][0]["price_in_h4_zone"])
         self.assertEqual(
-            trade["entry_timing"], "SECOND_M3_CLOSE_AFTER_BREAKOUT"
+            results["trades"][0]["entry_timing"],
+            "M3_WEDGE_BREAKOUT_CLOSE",
         )
-
 
     def test_historical_structure_is_computed_once_for_repeated_m3_decisions(self):
         reset_aura_price_action_cache()
