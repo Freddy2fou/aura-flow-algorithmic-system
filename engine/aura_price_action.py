@@ -625,19 +625,22 @@ def detect_m3_wedge_breakout(data, direction, pivot_count=4):
     }
 
 
-def _m15_mss_h4_zone_matches(m15_data, m15_setup, h4_zones):
-    """Return qualified H4 zones overlapped by the M15 MSS candle."""
-    if m15_setup is None or not h4_zones:
-        return []
-    mss_position = int(m15_setup["mss_position"])
-    if mss_position < 0 or mss_position >= len(m15_data):
-        return []
-    mss_bar = m15_data.iloc[mss_position]
-    return [
-        zone for zone in h4_zones
-        if float(mss_bar["low"]) <= float(zone["top"])
-        and float(mss_bar["high"]) >= float(zone["bottom"])
-    ]
+def _select_m15_setup_branch(h4_reaction, m15_reversal_setup, m15_continuation_setup):
+    """Choose the M15 path from H4 reaction, not candle overlap with H4 zone."""
+    if h4_reaction is not None and m15_reversal_setup is not None:
+        return (
+            m15_reversal_setup,
+            "H4_M15_ALIGNED_INSIDE_H4_ZONE",
+            h4_reaction,
+        )
+    if m15_continuation_setup is None:
+        return None, None, None
+    return (
+        m15_continuation_setup,
+        "H4_M15_ALIGNED_OUTSIDE_H4_ZONE",
+        None,
+    )
+
 
 def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None):
     h4 = timeframes.get("H4")
@@ -684,9 +687,9 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
         return None
     path = h4_context["path"]
 
-    # First look for the inside-zone setup: an aligned M15 BOS -> opposite
-    # MSS whose MSS candle overlaps a qualified H4 zone. Price may leave the
-    # H4 zone after that MSS and before the M15 retest / M3 wedge entry.
+    # M15 reversal is valid after the H4 has reacted to its qualified zone.
+    # The M15 MSS candle does NOT need to overlap the H4 zone: H4 reaction
+    # may already have pushed price away before the M15 structure confirms.
     tracker_key = str(pd.Timestamp(m15_after_h4.iloc[0]["time"]))
     tracker = _M15_TRACKERS.get(tracker_key)
     if tracker is None:
@@ -696,23 +699,16 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
     tracker.update(m15_after_h4)
     while len(_M15_TRACKERS) > 128:
         _M15_TRACKERS.popitem(last=False)
-    inside_setup = tracker.setup(direction)
-    inside_h4_zones = _m15_mss_h4_zone_matches(
-        m15_after_h4, inside_setup, h4_setup["zones"]
+    m15_reversal_setup = tracker.setup(direction)
+    m15_continuation_setup = _last_bos_setup(m15_after_h4, direction)
+    m15_setup, path, _ = _select_m15_setup_branch(
+        h4_touch, m15_reversal_setup, m15_continuation_setup
     )
-
-    if inside_setup is not None and inside_h4_zones:
-        m15_setup = inside_setup
-        path = "H4_M15_ALIGNED_INSIDE_H4_ZONE"
-        m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
-    else:
-        # OUTSIDE H4 ZONE: use the latest M15 BOS in the H4 direction and
-        # its own Fibonacci-qualified structural retest zones.
-        m15_setup = _last_bos_setup(m15_after_h4, direction)
-        if m15_setup is None:
-            return None
-        path = "H4_M15_ALIGNED_OUTSIDE_H4_ZONE"
-        m15_touch = _first_zone_touch(m15_after_h4, m15_setup, 15, latest=True)
+    if m15_setup is None:
+        return None
+    m15_touch = _first_zone_touch(
+        m15_after_h4, m15_setup, 15, latest=True
+    )
     if m15_touch is None:
         return None
 
@@ -777,7 +773,7 @@ def generate_aura_price_action_signal(timeframes, current_time, time_arrays=None
                 h4_touch["zones"] if h4_touch is not None else []
             ),
             "h4_active_zones": h4_context["h4_active_zones"],
-            "h4_mss_qualified_zones": inside_h4_zones,
+            "h4_reaction_confirmed": h4_touch is not None,
             "h4_latest_close": float(h4.iloc[-1]["close"]),
             "m15_bos_time": str(m15_setup["bos_time"]),
             "m15_structure_type": m15_setup.get("setup_type", "BOS_CONTINUATION"),
