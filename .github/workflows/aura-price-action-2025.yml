@@ -1,12 +1,12 @@
 # Re-run on the optimized incremental AURA PRICE ACTION engine; CI UTC schedule tests corrected.
-name: AURA PRICE ACTION 2003-2025 Backtest
+name: AURA PRICE ACTION 2020-2025 Backtest
 
-# Premium/Discount MSS path: run the full validated 2003-2025 AURA PRICE ACTION suite on this exact strategy revision.
+# Premium/Discount MSS path: run the full validated 2020-2025 AURA PRICE ACTION suite on this exact strategy revision.
 # Final test correction: keep the single continuous run on the exact tested revision.
-# The XAUUSD M1 source begins in May 2003; 2001-2002 are not available at this resolution from this provider.
+# The XAUUSD M1 source begins in May 2020; 2001-2002 are not available at this resolution from this provider.
 # Entry-lag guard: use the latest M15 retest and reject M3 confirmation extensions above 0.5R.
 
-run-name: AURA PRICE ACTION — corrected engine, continuous 2003 to 2025
+run-name: AURA PRICE ACTION — corrected engine, continuous 2020 to 2025
 
 on:
   workflow_dispatch:
@@ -24,12 +24,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: aura-price-action-2005-2025-${{ github.ref }}
+  group: aura-price-action-2020-2025-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  price-action-2003-2025:
-    name: AURA PRICE ACTION — 2003 to 2025 (continuous)
+  price-action-2020-2025:
+    name: AURA PRICE ACTION — 2020 to 2025 (continuous)
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -46,11 +46,11 @@ jobs:
           pip install -r requirements.txt
       - name: Run complete automated tests
         run: python -m unittest discover -s tests -v
-      - name: Download and prepare continuous XAUUSD history from 2003 through 2025
+      - name: Download and prepare continuous XAUUSD history from 2020 through 2025
         run: |
           mkdir -p download results
-          npx --yes dukascopy-node -i xauusd -from 2003-05-05 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
-          SOURCE="download/xauusd-m1-bid-2003-05-05T00-01-2026-01-01.csv"
+          npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
+          SOURCE="download/xauusd-m1-bid-2020-01-01T00-01-2026-01-01.csv"
           test -f "$SOURCE"
           SOURCE="$SOURCE" python - <<'PY'
           import os
@@ -61,40 +61,40 @@ jobs:
           raw = pd.read_csv(source)
           utc = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
           if utc.isna().any():
-              raise SystemExit("Invalid UTC timestamps in 2003-2025 history")
+              raise SystemExit("Invalid UTC timestamps in 2020-2025 history")
           engine_time = utc.dt.tz_convert("Etc/GMT+5").dt.tz_localize(None)
           data = pd.DataFrame({
               "time": engine_time, "open": raw["open"], "high": raw["high"],
               "low": raw["low"], "close": raw["close"]
           })
           data = data.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
-          if data.empty or data["time"].iloc[0] > pd.Timestamp("2003-05-06"):
-              raise SystemExit(f"History does not start in 2003: {data['time'].iloc[0] if len(data) else 'empty'}")
+          if data.empty or data["time"].iloc[0] > pd.Timestamp("2020-01-02"):
+              raise SystemExit(f"History does not start in 2020: {data['time'].iloc[0] if len(data) else 'empty'}")
           if data["time"].iloc[-1] < pd.Timestamp("2025-12-30"):
               raise SystemExit(f"History does not cover end of 2025: {data['time'].iloc[-1] if len(data) else 'empty'}")
           result = validate_market_data(data)
           if not result["valid"]:
               raise SystemExit(str(result))
-          target = Path("download/xauusd-m1-2003-2025-engine-clock.csv")
+          target = Path("download/xauusd-m1-2020-2025-engine-clock.csv")
           data.to_csv(target, index=False)
           print({
-              "period": "2003-05-05 through 2025-12-31",
+              "period": "2020-01-01 through 2025-12-31",
               "rows": len(data),
               "first": str(data["time"].iloc[0]),
               "last": str(data["time"].iloc[-1]),
               "validation": result
           })
           PY
-      - name: Run ONE continuous AURA PRICE ACTION backtest for 2003-2025
+      - name: Run ONE continuous AURA PRICE ACTION backtest for 2020-2025
         run: |
-          AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2003_2025_continuous_ledger.csv" \
-            python -u run_aura_price_backtest.py "download/xauusd-m1-2003-2025-engine-clock.csv" \
-            2>&1 | tee "results/aura_price_action_xauusd_2003_2025_continuous.log"
+          AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2020_2025_continuous_ledger.csv" \
+            python -u run_aura_price_backtest.py "download/xauusd-m1-2020-2025-engine-clock.csv" \
+            2>&1 | tee "results/aura_price_action_xauusd_2020_2025_continuous.log"
       - name: Enforce minimum of 100 real closed trades
         run: |
           python - <<'PY'
           import pandas as pd
-          path = "results/aura_price_action_xauusd_2003_2025_continuous_ledger.csv"
+          path = "results/aura_price_action_xauusd_2020_2025_continuous_ledger.csv"
           ledger = pd.read_csv(path)
           closed = ledger[ledger["status"] == "CLOSED"]
           count = len(closed)
@@ -107,13 +107,13 @@ jobs:
       - name: Analyse les performances par jour et heure de Côte d'Ivoire
         run: |
           python -u analyze_strategy_performance.py \
-            --input AURA_PRICE_ACTION results/aura_price_action_xauusd_2003_2025_continuous_ledger.csv \
+            --input AURA_PRICE_ACTION results/aura_price_action_xauusd_2020_2025_continuous_ledger.csv \
             --output results/aura_price_action_performance_by_day_hour_ci.csv
-      - name: Upload continuous 2003-2025 report and ledger
+      - name: Upload continuous 2020-2025 report and ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-price-action-xauusd-2003-2025-continuous
+          name: aura-price-action-xauusd-2020-2025-continuous
           path: results/
           if-no-files-found: warn
           retention-days: 30
