@@ -50,8 +50,13 @@ jobs:
         run: |
           mkdir -p download results
           npx --yes dukascopy-node -i xauusd -from 2020-01-01 -to 2026-01-01 -t m1 -f csv --retries 3 --cache
-          SOURCE="download/xauusd-m1-bid-2020-01-01-2026-01-01.csv"
-          test -f "$SOURCE"
+          SOURCE="$(find download -maxdepth 1 -type f -name 'xauusd-m1-bid-2020-01-01*2026-01-01.csv' -print -quit)"
+          if [ -z "$SOURCE" ]; then
+            echo "Dukascopy download completed but the expected XAUUSD M1 CSV was not found."
+            find download -maxdepth 1 -type f -print
+            exit 1
+          fi
+          echo "Using downloaded history: $SOURCE"
           SOURCE="$SOURCE" python - <<'PY'
           import os
           from pathlib import Path
