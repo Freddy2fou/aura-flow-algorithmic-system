@@ -6,7 +6,7 @@ name: AURA PRICE ACTION 2003-2025 Backtest
 # Fresh rerun requested after confirming all prior runs are cancelled.
 # Entry-lag guard: use the latest M15 retest and reject M3 confirmation extensions above 0.5R.
 
-run-name: AURA PRICE ACTION — continuous full backtest 2003 to 2025
+run-name: AURA PRICE ACTION — corrected engine, continuous 2003 to 2025
 
 on:
   workflow_dispatch:
