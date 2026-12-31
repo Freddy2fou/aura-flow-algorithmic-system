@@ -90,6 +90,11 @@ jobs:
           AURA_PRICE_LEDGER_PATH="results/aura_price_action_xauusd_2003_2025_continuous_ledger.csv" \
             python -u run_aura_price_backtest.py "download/xauusd-m1-2003-2025-engine-clock.csv" \
             2>&1 | tee "results/aura_price_action_xauusd_2003_2025_continuous.log"
+      - name: Analyse les performances par jour et heure de Côte d'Ivoire
+        run: |
+          python -u analyze_strategy_performance.py \
+            --input AURA_PRICE_ACTION results/aura_price_action_xauusd_2003_2025_continuous_ledger.csv \
+            --output results/aura_price_action_performance_by_day_hour_ci.csv
       - name: Upload continuous 2003-2025 report and ledger
         if: always()
         uses: actions/upload-artifact@v4
