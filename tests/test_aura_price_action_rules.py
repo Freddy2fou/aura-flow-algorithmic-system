@@ -5,7 +5,7 @@ import pandas as pd
 
 from engine.aura_price_action import (
     _first_zone_touch, _last_bos_setup, _last_bos_mss_setup, _select_h4_context,
-    _select_m15_setup_branch,
+    _select_m15_setup_branch, _latest_h4_setup,
     reset_aura_price_action_cache, detect_m3_wedge_breakout,
 )
 from engine.backtest_runner import run_backtest
@@ -476,6 +476,42 @@ class TestAuraPriceActionRules(unittest.TestCase):
             return_value=swing_data,
         ):
             self.assertIsNone(detect_m3_wedge_breakout(frame, "BULLISH"))
+
+
+    def test_latest_opposite_h4_bos_overrides_an_older_mss(self):
+        frame = pd.DataFrame({
+            "time": pd.date_range("2025-01-01", periods=20, freq="4h"),
+            "open": [100.0] * 20,
+            "high": [101.0] * 20,
+            "low": [99.0] * 20,
+            "close": [100.0] * 20,
+        })
+        structure = pd.DataFrame({
+            "bos": [None] * 18 + ["BEARISH"] + [None],
+            "mss": [None] * 10 + ["BULLISH"] + [None] * 9,
+        })
+        expected = {
+            "direction": "BEARISH",
+            "bos_time": frame.iloc[18]["time"],
+            "fib_equilibrium": 100.0,
+            "zones": [{"bottom": 101.0, "top": 101.0}],
+        }
+        with patch(
+            "engine.aura_price_action.detect_market_structure",
+            return_value=structure,
+        ), patch(
+            "engine.aura_price_action._last_bos_setup",
+            return_value=expected,
+        ) as continuation, patch(
+            "engine.aura_price_action._last_bos_mss_setup",
+        ) as reversal:
+            reset_aura_price_action_cache()
+            result = _latest_h4_setup(frame)
+        self.assertEqual(result, expected)
+        continuation.assert_called_once()
+        self.assertEqual(continuation.call_args.args[1], "BEARISH")
+        reversal.assert_not_called()
+        reset_aura_price_action_cache()
 
 
 if __name__ == "__main__":
