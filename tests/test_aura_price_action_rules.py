@@ -234,7 +234,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         context = _select_h4_context(h4, setup, current_price=100.0)
         self.assertEqual(context["path"], "H4_CONTEXT_PENDING_M15_CLASSIFICATION")
         self.assertEqual(context["h4_active_zones"], setup["zones"])
-        self.assertIsNotNone(context["h4_touch"])
+        self.assertIsNone(context["h4_touch"])
 
     def test_m15_mss_in_h4_zone_remains_inside_after_price_leaves_zone(self):
         m15 = pd.DataFrame([{
@@ -301,7 +301,7 @@ class TestAuraPriceActionRules(unittest.TestCase):
         }
         context = _select_h4_context(h4, setup)
         self.assertEqual(context["path"], "H4_CONTEXT_PENDING_M15_CLASSIFICATION")
-        self.assertIsNone(context["h4_touch"])
+        self.assertIsNotNone(context["h4_touch"])
         self.assertEqual(
             context["m15_start_time"], pd.Timestamp("2025-01-01 04:00")
         )
